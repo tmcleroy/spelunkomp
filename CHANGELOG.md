@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art** (Game > Gadgets): the game's own pictures beside the picture in a wide window, its title screen and
+  the pictures between its stages, made from your ROM set the first time it is on (the game program run again unseen
+  for a few seconds) and kept in the game's folder; nothing from the game is shipped. One each side, or one split
+  across both sides; whole over a blurred copy of itself, or zoomed to fill the side. Your own left.png, right.png or
+  split.png in the folder are shown instead.
 - **Gadgets in fourteen more games**: ESP Ra.De. (score items and how far the counter goes, the power shot's
   multiplier and its time, the barrier), Espgaluda (Kakusei's multiplier, Overmode's level, gold and its step),
   Espgaluda II (Overmode's level, gold), every set of Mushihimesama Futari (the rank as a graph and what it is made
