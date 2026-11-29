@@ -11,6 +11,8 @@ rom/
 *.png
 !docs/screenshots/*.png
 !recomp-common/launcher/flags.png
+!assets/icon/png/icon-*.png
+!android/app/src/main/res/mipmap-*/ic_launcher*.png
 .DS_Store
 .claude/
 tools/m68k/__pycache__/
