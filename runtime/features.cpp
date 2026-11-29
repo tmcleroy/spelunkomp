@@ -7,6 +7,7 @@
 
 #include "../recomp-common/menu_turn.h"
 #include "board_settings.h"
+#include "romset.h"
 
 namespace spelunk {
 
@@ -247,6 +248,39 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                             ". None when the picture fills the window's width; never over the picture, and the game "
                             "runs as it does without them.",
                         0, {"Off", "On"}});
+#ifndef __ANDROID__
+        // (port/side_art.h: the game's own pictures, made from the player's ROM set by the game program)
+        list.push_back({"side_art", kGadgetsPage, "Side art",
+                        "The game's own pictures in the space beside the picture: its title screen, and in some games the "
+                        "pictures between its stages. On: one each side. Split: one picture across both sides, its left half "
+                        "on the left and its right half on the right. Made from your ROM set the first time (a few seconds, "
+                        "unseen), kept in the game's folder (side-art/); your own left.png, right.png or split.png there is "
+                        "shown instead. With the gadgets on too, they are drawn over it.",
+                        0, {"Off", "On", "Split"}});
+        list.push_back({"side_art_size", kGadgetsPage, "Side art size",
+                        "Fit: each picture whole, as large as fits, over a blurred copy of itself. Fill: made as large as "
+                        "fills the side, cut where it is larger.",
+                        0, {"Fit", "Fill"}});
+        {
+            // (the game's pictures by name: game.cfg's side_art_N)
+            recomp::FeatureInfo pick{"side_art_picture", kGadgetsPage, "Side art picture",
+                                     "Which picture: as the game has them (the first on the left, the second on the right; "
+                                     "Split: the first), or one of them for both sides.",
+                                     0, {"As the game has them"}};
+            for (int i = 1; i <= 8; i++) {
+                const std::string moment = GameConfigValue(("side_art_" + std::to_string(i)).c_str());
+                if (!moment.empty()) {
+                    pick.choices.push_back(moment.substr(0, moment.find('|')));
+                    while (!pick.choices.back().empty() && pick.choices.back().back() == ' ') {
+                        pick.choices.back().pop_back();
+                    }
+                }
+            }
+            if (pick.choices.size() > 2) {
+                list.push_back(pick);
+            }
+        }
+#endif
         // (the Board page's, from game.cfg, after the game's own; the Controls page's autofire after the toolkit's:
         // runtime/board_settings.h)
         const std::vector<recomp::FeatureInfo> board = BoardSettingFeatures(), autofire = AutofireFeatures();

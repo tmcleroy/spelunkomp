@@ -47,6 +47,7 @@
 #include "shading.h"
 #include "sound_filter.h"
 #include "gadgets.h"
+#include "side_art.h"
 #include "touch.h"
 #ifdef __ANDROID__
 #include "android.h"
@@ -71,6 +72,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <sstream>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -417,6 +419,8 @@ int main(int argc, char **argv) {
     std::string windowShotNow, pictureLog; // (--picture-log FILE: a line per frame, the frame and a hash of the picture shown)
     std::string soundLog; // (--sound-log FILE: the sound as the board made it, each frame's, raw: checks)
     std::string startState; // (--load-state FILE: the board as a headless runner's state, at the start)
+    std::string sideArtOut; // (--make-side-art FOLDER: the run through game.cfg's side art moments, unseen: port/side_art.h)
+    bool hiddenWindow = false;
     std::string inputLog; // (--input-log FILE: a line per frame, the board's frame and the controls the game was given: checks)
     std::string stateLog; // (--state-log FILE: a line per game frame, the board's frame and its state's hash after it: checks)
     struct Held {
@@ -532,6 +536,8 @@ int main(int argc, char **argv) {
             beginNowAt = strtoull(argv[++i], nullptr, 0); // (tests: the menu's Begin at the stage chosen at this frame)
         } else if (a == "--window-size" && i + 1 < argc) {
             sscanf(argv[++i], "%dx%d", &windowSizeW, &windowSizeH); // (checks: the window's size in points, WxH)
+        } else if (a == "--make-side-art" && i + 1 < argc) {
+            sideArtOut = argv[++i];
         } else if (a == "--features" && i + 1 < argc) {
             forcedFeatures = argv[++i]; // name=N (or a choice by name),name,-name whatever settings.ini says (checks)
         }
@@ -560,6 +566,37 @@ int main(int argc, char **argv) {
     }
     const int rotate = atoi(config["rotate"].c_str());
     const std::string gameId = config.count("id") ? config["id"] : "cv1000";
+    // Side art's moments (port/side_art.h); with --make-side-art the run is theirs: from the power on with the board's
+    // settings as a new board has them, free play and the moments' features and controls, no window shown, no sound,
+    // and each moment's picture written; then the program ends
+    const port::SideArtPlan sideArtPlan = port::ReadSideArtPlan(config);
+    std::map<uint64_t, const port::SideArtMoment *> sideArtAt;
+    size_t sideArtSaved = 0;
+    if (!sideArtOut.empty()) {
+        if (sideArtPlan.moments.empty()) {
+            fprintf(stderr, "side art: none for this game (game.cfg has no side_art_1)\n");
+            return 2;
+        }
+        settingsPath.clear();
+        forcedFeatures = "free_play" + (sideArtPlan.features.empty() ? std::string() : "," + sideArtPlan.features);
+        mute = true;
+        softwareOnly = true;
+        hiddenWindow = true;
+        held.clear();
+        std::stringstream presses(sideArtPlan.press);
+        for (std::string p; presses >> p;) {
+            const bool system = p[0] == 's';
+            unsigned long long from = 0, count = 1;
+            unsigned bits = 0;
+            int player = 1;
+            sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d", &from, &count, &bits, &player);
+            held.push_back({from, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+        }
+        for (const port::SideArtMoment &m : sideArtPlan.moments) {
+            sideArtAt[m.frame] = &m;
+            stopAfter = std::max(stopAfter, m.frame + 1);
+        }
+    }
 
     // The features, as settings.ini (from the launcher) has them
     std::vector<int> features(AllFeatures().size(), 0);
@@ -768,7 +805,7 @@ int main(int argc, char **argv) {
         const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off;
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (fullNow ? SDL_WINDOW_FULLSCREEN : 0) |
-                                  (opengl ? SDL_WINDOW_OPENGL : 0) | (getenv("SPELUNK_HIDDEN_WINDOW") ? SDL_WINDOW_HIDDEN : 0));
+                                  (opengl ? SDL_WINDOW_OPENGL : 0) | (getenv("SPELUNK_HIDDEN_WINDOW") || hiddenWindow ? SDL_WINDOW_HIDDEN : 0));
         SDL_Window *made = SDL_CreateWindowWithProperties(properties);
         SDL_DestroyProperties(properties);
 #ifndef __ANDROID__
@@ -894,6 +931,12 @@ int main(int argc, char **argv) {
     // gadgetsStale: their picture to be handed on at the next present; layerIsGadgets: what the layer shows now
     port::Gadgets gadgets;
     bool gadgetsStale = false, layerIsGadgets = false;
+    // Side art (port/side_art.h): in the same place, the gadgets drawn over it where both are on. Its pictures are in the
+    // game's folder; made, where there are none for game.cfg's moments yet, by this program run again unseen
+    port::SideArt sideArt;
+    SDL_Process *sideArtMaking = nullptr;
+    bool sideArtTried = false;
+    const std::string sideArtFolder = (savesFolder.empty() ? std::string(".") : savesFolder) + "/side-art";
     const size_t touchAt = FeatureIndex("touch_controls");
     // The picture: the native renderer, or (--software, or no GPU that will do) the software blitter's through SDL's
     // renderer; or either's through a shader preset (port/shading.h), the native renderer then with no window of its
@@ -1148,8 +1191,13 @@ int main(int argc, char **argv) {
             return;
         }
         if (touchChanged || gadgetsStale) {
-            layerIsGadgets = !gadgets.pixels.empty();
-            setWindowLayer(layerIsGadgets ? gadgets.pixels.data() : nullptr, gadgets.width, gadgets.height, true);
+            layerIsGadgets = !gadgets.pixels.empty() || !sideArt.pixels.empty();
+            if (!sideArt.pixels.empty()) {
+                // (the side art, and the gadgets over it where both are on: one layer, port/side_art.h's With)
+                setWindowLayer(sideArt.With(gadgets.pixels, gadgets.width, gadgets.height, true), sideArt.width, sideArt.height, true);
+            } else {
+                setWindowLayer(gadgets.pixels.empty() ? nullptr : gadgets.pixels.data(), gadgets.width, gadgets.height, true);
+            }
             gadgetsStale = false;
         }
     };
@@ -1597,7 +1645,7 @@ int main(int argc, char **argv) {
         // (the Gadgets page under Game: the panels beside the picture, port/gadgets.h; for any play, not only training)
         mc.pages.push_back({kGadgetsPage, "Game",
                             "Panels beside the picture, in the space a wide window leaves at its sides: the game's hidden "
-                            "counters, the score each stage made, the controls held."});
+                            "counters, the score each stage made, the controls held; or the game's own pictures (Side art)."});
         // (the Scene export page under Game: port/scene.h)
         mc.pages.push_back({kScenePage, "Game",
                             "The picture taken apart: each of the board's layers by itself, as pictures with nothing where a layer "
@@ -3373,7 +3421,7 @@ int main(int argc, char **argv) {
             hw.Sound().clear();
             continue; // (not shown)
         }
-        if (booting && !pictures && !shots.count(frameCount) && !windowShots.count(frameCount) && !ramDumps.count(frameCount) &&
+        if (booting && !pictures && !shots.count(frameCount) && !sideArtAt.count(frameCount) && !windowShots.count(frameCount) && !ramDumps.count(frameCount) &&
             std::none_of(menuTests.begin(), menuTests.end(), [&](const MenuTest &t) { return t.frame == frameCount; })) {
             hw.Sound().clear();
             if (stopAfter && frameCount >= stopAfter && !waitingHost) {
@@ -3395,7 +3443,7 @@ int main(int argc, char **argv) {
         // (nor stopped, a frame on at a time, slowed or faster: there the frame shown is the game's own, as cps2recomp's)
         const bool aheadMay = !(checkVideo || rewinding || unseen || booting || paused || speed != recomp::layout::kFull);
         const int ahead = aheadMay ? aheadSet() : 0;
-        const bool wantPixels = (!useGpu && !shading) || pictures || shots.count(frameCount);
+        const bool wantPixels = (!useGpu && !shading) || pictures || shots.count(frameCount) || sideArtAt.count(frameCount);
         uint32_t aheadHeld[3] = {};
         const bool keepAhead = (ahead == 1 || ahead == 2) && !netOn && controls.Sample(aheadHeld) && aheadKeepable() &&
                                static_cast<int>(aheadKept.frames.size()) <= ahead;
@@ -3501,6 +3549,57 @@ int main(int argc, char **argv) {
                 }
             } else if (gadgets.Off()) {
                 gadgetsStale = true;
+            }
+            // (side art, where the gadgets show nothing: port/side_art.h)
+            if (const size_t at = FeatureIndex("side_art"); at < features.size() && features[at]) {
+                if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
+                    sideArtTried = true;
+                    if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
+                        // (made by this program run again, unseen: a few seconds; its pictures taken when it ends)
+                        // (this program: as it was started, where that names its folder, as the launcher's does; else
+                        // beside the base path. Not the base path in a macOS app, which is its Resources)
+                        const std::string started = argv[0];
+                        const char *base = SDL_GetBasePath();
+                        const std::string self = started.find_first_of("/\\") != std::string::npos
+                                                     ? started
+                                                     : std::string(base ? base : "") + started;
+                        std::vector<std::string> args = {self, "--make-side-art", sideArtFolder};
+                        if (!romFolder.empty()) {
+                            args.insert(args.end(), {"--roms", romFolder});
+                        }
+                        if (!configPath.empty()) {
+                            args.insert(args.end(), {"--game", configPath});
+                        }
+                        std::vector<const char *> argList;
+                        for (const std::string &arg : args) {
+                            argList.push_back(arg.c_str());
+                        }
+                        argList.push_back(nullptr);
+                        sideArtMaking = SDL_CreateProcess(argList.data(), false);
+                        say(sideArtMaking ? "MAKING SIDE ART FROM THE GAME..." : "SIDE ART COULD NOT BE MADE");
+                    } else {
+                        sideArt.Load(sideArtFolder);
+                    }
+                }
+                if (sideArtMaking) {
+                    int code = 0;
+                    if (SDL_WaitProcess(sideArtMaking, false, &code)) {
+                        SDL_DestroyProcess(sideArtMaking);
+                        sideArtMaking = nullptr;
+                        say(code == 0 && sideArt.Load(sideArtFolder) ? "SIDE ART MADE" : "SIDE ART COULD NOT BE MADE");
+                    }
+                }
+                auto value = [&](const char *name) { return FeatureIndex(name) < features.size() ? features[FeatureIndex(name)] : 0; };
+                sideArt.Choose(features[at] == 2, value("side_art_size") == 1, value("side_art_picture"));
+                int ow = 0, oh = 0;
+                SDL_GetWindowSizeInPixels(window, &ow, &oh);
+                if (sideArt.Frame(place(), ow, oh)) {
+                    gadgetsStale = true;
+                }
+            } else if (sideArt.Off()) {
+                gadgetsStale = true;
+                sideArtTried = false; // (on again later: looked for again, the player's own pictures too)
+                sideArt.Clear();
             }
             const bool changed = hud.Changed();
             if (changed) {
@@ -3669,6 +3768,13 @@ int main(int argc, char **argv) {
         if (const auto it = shots.find(frameCount); it != shots.end()) {
             WritePng(it->second.c_str(), turned.data(), static_cast<uint32_t>(turnedW), static_cast<uint32_t>(turnedH));
         }
+        if (const auto it = sideArtAt.find(frameCount); it != sideArtAt.end()) {
+            if (port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
+                sideArtSaved++;
+            } else {
+                fprintf(stderr, "side art: %s not written\n", it->second->file.c_str());
+            }
+        }
         for (const MenuTest &test : menuTests) {
             if (test.frame != frameCount) {
                 continue;
@@ -3747,6 +3853,22 @@ int main(int argc, char **argv) {
     }
     if (netLog) {
         fclose(netLog);
+    }
+    if (sideArtMaking) {
+        SDL_KillProcess(sideArtMaking, true);
+        SDL_DestroyProcess(sideArtMaking);
+    }
+    if (!sideArtOut.empty()) {
+        // (all the moments' pictures, or the run failed: side-art.txt only for a whole set, so it is tried again)
+        if (sideArtSaved != sideArtPlan.moments.size()) {
+            fprintf(stderr, "side art: %zu of %zu pictures made\n", sideArtSaved, sideArtPlan.moments.size());
+            return 1;
+        }
+        // (a pixel's shape: the picture as the player sees it is a 4:3 monitor's, stood up or not)
+        const double shown = turnedH > turnedW ? 3.0 / 4.0 : 4.0 / 3.0;
+        port::FinishSideArt(sideArtOut, sideArtPlan, turnedW > 0 ? shown * turnedH / turnedW : 1.0);
+        printf("side art: %zu pictures in %s\n", sideArtSaved, sideArtOut.c_str());
+        return 0;
     }
     saveKept();
     if (inputs) {
