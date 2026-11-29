@@ -26,6 +26,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
   many frames were run at each level. The row is kept by name now: a saved setting keeps its meaning, and an
   older build reads Auto as Off.
 - **SPEED**, a gadget every game has: the game's speed as a graph, so the slowdown shows where it comes.
+- **Processor between frames is Full by default** (Game page), for the most speed: on a Steam Deck, frames over
+  16.7 ms in Akai Katana's lighter stretches 5 to 6% against Light's 21 to 22%, at 1.6 to 2.7 W more. Light gives the
+  battery life back. A settings file keeps its Off and Full, and a Light chosen from now on; a Light from before (the
+  old default, written down whenever another setting was changed) is read as Full.
 
 ## 0.6.0-beta.1
 
