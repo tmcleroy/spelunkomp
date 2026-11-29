@@ -632,7 +632,8 @@ int main(int argc, char **argv) {
             }
         }
         settingsPath.clear();
-        forcedFeatures = "free_play" + (sideArtPlan.features.empty() ? std::string() : "," + sideArtPlan.features) +
+        // (run-ahead off: the run's scripted controls are read as the frames run, none run again)
+        forcedFeatures = "free_play,-run_ahead" + (sideArtPlan.features.empty() ? std::string() : "," + sideArtPlan.features) +
                          (first->features.empty() ? std::string() : "," + first->features);
         mute = true;
         softwareOnly = true;
