@@ -85,6 +85,10 @@
 using namespace spelunk;
 
 namespace {
+// A player's controls as the board's input is made from them: its stick and buttons, and Rapid shot (made into
+// presses of the first button by Autofire, never given to the board as itself)
+constexpr uint32_t kBoardBits = 0xFFu | port::kRapidBit;
+static_assert(port::kRapidBit == kInRapidShot, "Rapid shot's bit, the same in the port and in Autofire");
 
 // The Alternative modes' Attract mode page (its Start: the port's own, every game's)
 constexpr const char *kAttractPage = "Attract mode";
@@ -309,8 +313,8 @@ struct Controls {
         }
         const uint32_t p1 = port::BoundBits(*table, *bindings, 0, keys, pads[0]);
         const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
-        out[0] = (p1 & 0xFF) | scripted[0];
-        out[1] = (p2 & 0xFF) | scripted[1];
+        out[0] = (p1 & kBoardBits) | scripted[0];
+        out[1] = (p2 & kBoardBits) | scripted[1];
         out[2] = scriptedSystem;
         const bool switches = ((p1 | p2) & (port::kStartBit | port::kCoinBit)) || coinHeld || coinFrames > 0 || testFrames > 0 ||
                               keys[SDL_SCANCODE_F2] || keys[SDL_SCANCODE_F3] || (nineService && keys[SDL_SCANCODE_9]);
@@ -330,6 +334,10 @@ struct Controls {
             if (forcedAutofire && features) {
                 board->inputs[0] = Autofire(board->inputs[0], board->frame, *features);
                 board->inputs[1] = Autofire(board->inputs[1], board->frame, *features);
+            } else {
+                // (Rapid shot is never the board's: controls given as they are, the boot's scripted ones, without it)
+                board->inputs[0] &= ~kInRapidShot;
+                board->inputs[1] &= ~kInRapidShot;
             }
             return;
         }
@@ -341,8 +349,12 @@ struct Controls {
             p1 |= touch->Read(false);
         }
         const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
-        board->inputs[0] = (p1 & 0xFF) | scripted[0];
-        board->inputs[1] = (p2 & 0xFF) | scripted[1];
+        board->inputs[0] = (p1 & kBoardBits) | scripted[0];
+        board->inputs[1] = (p2 & kBoardBits) | scripted[1];
+        if (!features) {
+            board->inputs[0] &= ~kInRapidShot;
+            board->inputs[1] &= ~kInRapidShot;
+        }
         // (autofire: the buttons it is on for let go on some frames while held, by the board's frame number, so a
         // replay of what was read, rewind and run-ahead's frames have the same)
         if (features) {
@@ -1639,7 +1651,7 @@ int main(int argc, char **argv) {
                             "The picture taken apart: each of the board's layers by itself, as pictures with nothing where a layer "
                             "has nothing, for one frame or a few seconds, to open in the scene diorama.",
                             false});
-        mc.pages.push_back({"Controls", "", "The controls: autofire for each of the game's buttons."});
+        mc.pages.push_back({"Controls", "", "The controls: autofire for each of the game's buttons, and Rapid shot's frames."});
         // (the Arcade monitor page under Display, as cps2recomp has it; none on a phone)
         if (FeatureIndex("crt_resolution") < AllFeatures().size()) {
             mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the board's own resolution: set on the launcher."});
@@ -2354,8 +2366,8 @@ int main(int argc, char **argv) {
         const int me = net ? net->Local() : 0;
         static const std::vector<int> none;
         const std::vector<int> &theirs = net ? net->TheirFeatures() : none;
-        const uint32_t forced[3] = {Autofire(players[0] & 0xFFu, board->frame, me == 0 ? features : theirs),
-                                    Autofire(players[1] & 0xFFu, board->frame, me == 1 ? features : theirs),
+        const uint32_t forced[3] = {Autofire(players[0] & kBoardBits, board->frame, me == 0 ? features : theirs),
+                                    Autofire(players[1] & kBoardBits, board->frame, me == 1 ? features : theirs),
                                     ((players[0] & port::kStartBit) ? kSysStart1 : 0u) | ((players[1] & port::kStartBit) ? kSysStart2 : 0u) |
                                         ((players[0] & port::kCoinBit) ? kSysCoin1 : 0u) | ((players[1] & port::kCoinBit) ? kSysCoin2 : 0u)};
         controls.forced = forced;
@@ -2399,7 +2411,7 @@ int main(int argc, char **argv) {
             bits |= port::kCoinBit;
         }
         localIn = localIn || (bits & port::kStartBit);
-        return static_cast<uint16_t>(bits & 0x3FF);
+        return static_cast<uint16_t>(bits & (0x3FFu | port::kRapidBit));
     };
     FILE *netHashes = online.hashes.empty() ? nullptr : fopen(online.hashes.c_str(), "w");
     FILE *netLog = online.log.empty() ? nullptr : fopen(online.log.c_str(), "w");
@@ -2770,13 +2782,13 @@ int main(int argc, char **argv) {
     while (running) {
         const uint64_t workFrom = SDL_GetTicksNS() - aheadPastNs; // (with an early run's time past the frame's)
         aheadPastNs = 0;
-        // (Processor between frames, port/keep_awake.h: Light (0), Off (1), Full (2); Light is Full with run-ahead's 2
+        // (Processor between frames, port/keep_awake.h: Full (0), Light (1), Off (2); Light is Full with run-ahead's 2
         // frames or more, and with Auto, whatever its level: its measure is the machine at its speed, port/auto_ahead.h)
         {
             static const size_t keepAwakeAt = FeatureIndex(std::string("keep_awake"));
             const int chosen = keepAwakeAt < features.size() ? features[keepAwakeAt] : 0;
             const int runAhead = features[FeatureIndex(ToolkitFeature::RunAhead)];
-            awake::Use(chosen == 1 ? 0 : chosen == 2 || (net == nullptr && (spelunk::RunAheadFrames(runAhead) >= 2 || runAhead == spelunk::kRunAheadAuto)) ? 2 : 1);
+            awake::Use(chosen == 2 ? 0 : chosen == 0 || (net == nullptr && (spelunk::RunAheadFrames(runAhead) >= 2 || runAhead == spelunk::kRunAheadAuto)) ? 2 : 1);
         }
         boardNsTop = boardTime.ns; // (the board's frames run in this frame's time: Auto's)
         // (run-ahead's kept frame: taken as the game's next, or the board put back, before anything else of the loop

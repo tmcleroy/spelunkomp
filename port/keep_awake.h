@@ -5,8 +5,9 @@
 // good part of each frame, waiting for the next: on a Steam Machine (amd-pstate-epp) from 4.8 GHz to 3.7 in play, so
 // that the next frame's work, and run-ahead's frames run again above all, starts on a slow core. The modes:
 //   0  Off: the waits as ever (the frame pacing sleeps, the GPU's waits block)
-//   1  Light: the frame pacing sleeps until 3 ms before the next frame, then spins to it (the default)
-//   2  Full: every wait spins: the frame pacing, the GPU's fences (EndFrame, SubmitWork), the swapchain's acquire
+//   1  Light: the frame pacing sleeps until 3 ms before the next frame, then spins to it
+//   2  Full (the default): every wait spins: the frame pacing, the GPU's fences (EndFrame, SubmitWork), the
+//      swapchain's acquire
 // The spin pauses the core (x86 PAUSE, ARM YIELD) and yields to the system every 50 microseconds. Nothing of the
 // game's is touched: only when the main thread goes on (the same frames, state and pictures in every mode). On
 // Windows, SDL sets the timer's resolution to 1 ms (SDL_HINT_TIMER_RESOLUTION's default), so the sleep before
