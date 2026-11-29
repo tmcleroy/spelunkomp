@@ -421,6 +421,7 @@ int main(int argc, char **argv) {
     std::string startState; // (--load-state FILE: the board as a headless runner's state, at the start)
     std::string sideArtOut; // (--make-side-art FOLDER: the run through game.cfg's side art moments, unseen: port/side_art.h)
     bool hiddenWindow = false;
+    int sideArtRun = -1;
     std::string inputLog; // (--input-log FILE: a line per frame, the board's frame and the controls the game was given: checks)
     std::string stateLog; // (--state-log FILE: a line per game frame, the board's frame and its state's hash after it: checks)
     struct Held {
@@ -538,6 +539,8 @@ int main(int argc, char **argv) {
             sscanf(argv[++i], "%dx%d", &windowSizeW, &windowSizeH); // (checks: the window's size in points, WxH)
         } else if (a == "--make-side-art" && i + 1 < argc) {
             sideArtOut = argv[++i];
+        } else if (a == "--side-art-run" && i + 1 < argc) {
+            sideArtRun = atoi(argv[++i]); // (--make-side-art's: only the moments of this run of theirs, port/side_art.h)
         } else if (a == "--features" && i + 1 < argc) {
             forcedFeatures = argv[++i]; // name=N (or a choice by name),name,-name whatever settings.ini says (checks)
         }
@@ -572,18 +575,70 @@ int main(int argc, char **argv) {
     const port::SideArtPlan sideArtPlan = port::ReadSideArtPlan(config);
     std::map<uint64_t, const port::SideArtMoment *> sideArtAt;
     size_t sideArtSaved = 0;
+    const std::vector<std::string> sideArtRuns = sideArtPlan.Runs();
     if (!sideArtOut.empty()) {
         if (sideArtPlan.moments.empty()) {
             fprintf(stderr, "side art: none for this game (game.cfg has no side_art_1)\n");
             return 2;
         }
+        if (sideArtRuns.size() > 1 && sideArtRun < 0) {
+            // (moments that need runs of their own: this program run again for each, one after another, then
+            // side-art.txt once every picture is made)
+            std::vector<std::string> args = {argv[0], "--make-side-art", sideArtOut, "--side-art-run", "0"};
+            if (romFolder != "rom") {
+                args.insert(args.end(), {"--roms", romFolder});
+            }
+            if (!configPath.empty()) {
+                args.insert(args.end(), {"--game", configPath});
+            }
+            for (size_t r = 0; r < sideArtRuns.size(); r++) {
+                args[4] = std::to_string(r);
+                std::vector<const char *> list;
+                for (const std::string &arg : args) {
+                    list.push_back(arg.c_str());
+                }
+                list.push_back(nullptr);
+                SDL_Process *run = SDL_CreateProcess(list.data(), false);
+                int code = 1;
+                if (!run || !SDL_WaitProcess(run, true, &code) || code != 0) {
+                    fprintf(stderr, "side art: run %zu of %zu failed\n", r + 1, sideArtRuns.size());
+                    if (run) {
+                        SDL_DestroyProcess(run);
+                    }
+                    return 1;
+                }
+                SDL_DestroyProcess(run);
+            }
+            double aspect = 1;
+            if (FILE *f = fopen((sideArtOut + "/.pixel-shape").c_str(), "r")) {
+                if (fscanf(f, "%lf", &aspect) != 1) {
+                    aspect = 1;
+                }
+                fclose(f);
+            }
+            port::FinishSideArt(sideArtOut, sideArtPlan, aspect);
+            printf("side art: %zu pictures in %zu runs in %s\n", sideArtPlan.moments.size(), sideArtRuns.size(), sideArtOut.c_str());
+            return 0;
+        }
+        const size_t run = sideArtRun < 0 ? 0 : static_cast<size_t>(sideArtRun);
+        if (run >= sideArtRuns.size()) {
+            fprintf(stderr, "side art: there is no run %zu\n", run);
+            return 2;
+        }
+        const port::SideArtMoment *first = nullptr;
+        for (const port::SideArtMoment &m : sideArtPlan.moments) {
+            if (m.Run() == sideArtRuns[run] && !first) {
+                first = &m;
+            }
+        }
         settingsPath.clear();
-        forcedFeatures = "free_play" + (sideArtPlan.features.empty() ? std::string() : "," + sideArtPlan.features);
+        forcedFeatures = "free_play" + (sideArtPlan.features.empty() ? std::string() : "," + sideArtPlan.features) +
+                         (first->features.empty() ? std::string() : "," + first->features);
         mute = true;
         softwareOnly = true;
         hiddenWindow = true;
         held.clear();
-        std::stringstream presses(sideArtPlan.press);
+        std::stringstream presses(first->press);
         for (std::string p; presses >> p;) {
             const bool system = p[0] == 's';
             unsigned long long from = 0, count = 1;
@@ -593,8 +648,10 @@ int main(int argc, char **argv) {
             held.push_back({from, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
         }
         for (const port::SideArtMoment &m : sideArtPlan.moments) {
-            sideArtAt[m.frame] = &m;
-            stopAfter = std::max(stopAfter, m.frame + 1);
+            if (m.Run() == sideArtRuns[run]) {
+                sideArtAt[m.frame] = &m;
+                stopAfter = std::max(stopAfter, m.frame + 1);
+            }
         }
     }
 
@@ -3590,7 +3647,12 @@ int main(int argc, char **argv) {
                     }
                 }
                 auto value = [&](const char *name) { return FeatureIndex(name) < features.size() ? features[FeatureIndex(name)] : 0; };
-                sideArt.Choose(features[at] == 2, value("side_art_size") == 1, value("side_art_picture"));
+                // (Follow the stage: the choice after the first where the game has it, runtime/features.cpp)
+                const size_t pickAt = FeatureIndex("side_art_picture");
+                const bool follow = pickAt < AllFeatures().size() && AllFeatures()[pickAt].choices.size() > 1 &&
+                                    AllFeatures()[pickAt].choices[1] == "Follow the stage";
+                sideArt.Choose(features[at] == 2, value("side_art_size") == 1, value("side_art_picture"), follow,
+                               follow && ThisGame().stage ? ThisGame().stage(*board) : -1);
                 int ow = 0, oh = 0;
                 SDL_GetWindowSizeInPixels(window, &ow, &oh);
                 if (sideArt.Frame(place(), ow, oh)) {
@@ -3860,13 +3922,23 @@ int main(int argc, char **argv) {
     }
     if (!sideArtOut.empty()) {
         // (all the moments' pictures, or the run failed: side-art.txt only for a whole set, so it is tried again)
-        if (sideArtSaved != sideArtPlan.moments.size()) {
-            fprintf(stderr, "side art: %zu of %zu pictures made\n", sideArtSaved, sideArtPlan.moments.size());
+        if (sideArtSaved != sideArtAt.size()) {
+            fprintf(stderr, "side art: %zu of %zu pictures made\n", sideArtSaved, sideArtAt.size());
             return 1;
         }
         // (a pixel's shape: the picture as the player sees it is a 4:3 monitor's, stood up or not)
         const double shown = turnedH > turnedW ? 3.0 / 4.0 : 4.0 / 3.0;
-        port::FinishSideArt(sideArtOut, sideArtPlan, turnedW > 0 ? shown * turnedH / turnedW : 1.0);
+        const double aspect = turnedW > 0 ? shown * turnedH / turnedW : 1.0;
+        if (sideArtRun >= 0) {
+            // (one run of several: its pictures, and their shape for the side-art.txt the first run's caller writes)
+            if (FILE *f = fopen((sideArtOut + "/.pixel-shape").c_str(), "w")) {
+                fprintf(f, "%.6f\n", aspect);
+                fclose(f);
+            }
+            printf("side art: run %d, %zu pictures\n", sideArtRun, sideArtSaved);
+            return 0;
+        }
+        port::FinishSideArt(sideArtOut, sideArtPlan, aspect);
         printf("side art: %zu pictures in %s\n", sideArtSaved, sideArtOut.c_str());
         return 0;
     }

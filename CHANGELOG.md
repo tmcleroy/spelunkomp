@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art follows the stage**: Side art picture's Follow the stage shows the stage's own picture while it is
+  played (Mushihimesama's five stage illustrations first). A side art moment can need a run of its own (a later
+  stage's, begun there), each made in turn.
 - **Side art** (Game > Gadgets): the game's own pictures beside the picture in a wide window, its title screen and
   the pictures between its stages, made from your ROM set the first time it is on (the game program run again unseen
   for a few seconds) and kept in the game's folder; nothing from the game is shipped. One each side, or one split
