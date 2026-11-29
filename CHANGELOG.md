@@ -5,6 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art follows the stage**: Side art picture's Follow the stage shows the stage's own picture while it is
+  played (Mushihimesama's five stage illustrations). A side art moment can need a run of its own (a later stage's,
+  begun there), each made in turn.
+- **More side art**: Guwange's player select, story drawings and stage 1 card; Ketsui's Type-A pilots; the Rose
+  sisters in both Ibara; Futari's stage 1 illustration in all four sets; the launch in the three Dai-Fukkatsu and
+  DoDonPachi; SaiDaiOuJou's Element Doll; DoDonPachi II's pilot and stage 1 card.
 - **An icon**: a bullet pattern, long pink and blue bullets curling out of a round one. On macOS, Windows, Linux
   and Android, and on each game's window.
 - **Side art** (Game > Gadgets): the game's own pictures beside the picture in a wide window, its title screen and

@@ -267,15 +267,25 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                                      "Which picture: as the game has them (the first on the left, the second on the right; "
                                      "Split: the first), or one of them for both sides.",
                                      0, {"As the game has them"}};
+            std::vector<std::string> names;
+            bool stages = false;
             for (int i = 1; i <= 8; i++) {
                 const std::string moment = GameConfigValue(("side_art_" + std::to_string(i)).c_str());
                 if (!moment.empty()) {
-                    pick.choices.push_back(moment.substr(0, moment.find('|')));
-                    while (!pick.choices.back().empty() && pick.choices.back().back() == ' ') {
-                        pick.choices.back().pop_back();
+                    std::string name = moment.substr(0, moment.find('|'));
+                    while (!name.empty() && name.back() == ' ') {
+                        name.pop_back();
                     }
+                    stages = stages || name.rfind("Stage ", 0) == 0;
+                    names.push_back(name);
                 }
             }
+            // (Follow the stage: where the game's facts say the stage played and it has a picture of a stage)
+            if (stages && ThisGame().stage) {
+                pick.choices.push_back("Follow the stage");
+                pick.description += " Follow the stage: the stage's own picture while it is played.";
+            }
+            pick.choices.insert(pick.choices.end(), names.begin(), names.end());
             if (pick.choices.size() > 2) {
                 list.push_back(pick);
             }

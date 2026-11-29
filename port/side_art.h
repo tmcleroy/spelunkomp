@@ -8,6 +8,11 @@
 //
 //   side_art_1 = Title | 2650 | 0 0 240 244      (its name, the frame, then the part kept: x y width height, in the
 //                                                 picture as the player sees it, stood up; none: all of it)
+//   side_art_3 = Stage 2 | 4830 | 0 34 240 268 | start_stage=2
+//                                                (then, if it needs them, the features of a run of its own, as
+//                                                 side_art_features names them, and that run's controls, as
+//                                                 side_art_press: none, side_art_press's. The moments that need the
+//                                                 same are made in one run, and each set of them in a run of its own)
 //   side_art_2 = ...                              (up to 8: the first on the left, the second on the right)
 //   side_art_features = start_stage=2             (the features the run has, as --features names them; free play always)
 //   side_art_press = 3000:4:0x10 4100:2:0x10:2    (the controls held, as --press: FRAME:COUNT:BITS[:PLAYER]; a
@@ -41,6 +46,8 @@ namespace port {
 
 struct SideArtMoment {
     std::string name, file; // (file: the name made safe, "title.png")
+    std::string features, press; // (its run's, beside side_art_features: the 4th and 5th fields)
+    std::string Run() const { return features + "\n" + press; } // (moments with the same are made in one run)
     uint64_t frame = 0;
     int x = 0, y = 0, w = 0, h = 0; // (w 0: the whole picture)
 };
@@ -49,12 +56,22 @@ struct SideArtPlan {
     std::vector<SideArtMoment> moments;
     std::string features, press;
     std::string Key() const { // (what the pictures were made from: they are made again when it changes)
-        std::string key = "2|" + features + "|" + press;
+        std::string key = "3|" + features + "|" + press;
         for (const SideArtMoment &m : moments) {
             key += "|" + m.name + ":" + std::to_string(m.frame) + ":" + std::to_string(m.x) + "," + std::to_string(m.y) + "," +
-                   std::to_string(m.w) + "," + std::to_string(m.h);
+                   std::to_string(m.w) + "," + std::to_string(m.h) + ":" + m.features + ":" + m.press;
         }
         return key;
+    }
+    // The runs the moments need, in the order of their first moments
+    std::vector<std::string> Runs() const {
+        std::vector<std::string> runs;
+        for (const SideArtMoment &m : moments) {
+            if (std::find(runs.begin(), runs.end(), m.Run()) == runs.end()) {
+                runs.push_back(m.Run());
+            }
+        }
+        return runs;
     }
 };
 
@@ -81,6 +98,12 @@ inline SideArtPlan ReadSideArtPlan(const std::map<std::string, std::string> &con
         if (fields.size() > 2) {
             sscanf(fields[2].c_str(), "%d %d %d %d", &m.x, &m.y, &m.w, &m.h);
         }
+        if (fields.size() > 3) {
+            m.features = fields[3];
+        }
+        if (fields.size() > 4) {
+            m.press = fields[4];
+        }
         for (char c : m.name) {
             m.file += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '-';
         }
@@ -92,6 +115,11 @@ inline SideArtPlan ReadSideArtPlan(const std::map<std::string, std::string> &con
     }
     if (const auto it = config.find("side_art_press"); it != config.end()) {
         plan.press = it->second;
+    }
+    for (SideArtMoment &m : plan.moments) {
+        if (m.press.empty()) {
+            m.press = plan.press;
+        }
     }
     return plan;
 }
@@ -144,13 +172,27 @@ public:
     // How they are shown (the features: runtime/features.cpp): `split` one picture cut in two, its left half on the
     // left and its right half on the right, each against the game's picture (else one each side); `fill` each made as
     // large as fills its side, cut where it is larger (else all of it, as large as fits, over a blurred copy);
-    // `pick` 0 the game's own order (the first on the left, the second on the right; split: the first), or the
-    // picture of that number for both sides (or split)
-    void Choose(bool split, bool fill, int pick) {
-        if (split != m_split || fill != m_fill || pick != m_pick) {
+    // `pick` 0 the game's own order (the first on the left, the second on the right; split: the first); with
+    // `follow` 1 the stage's own picture (a moment named "Stage N") for both sides while that stage is played
+    // (`stage`: the game's, 0 the first, -1 none played), the game's order otherwise; then the picture of that number
+    // for both sides (or split)
+    void Choose(bool split, bool fill, int pick, bool follow, int stage) {
+        int picked = -1; // (a made picture's place, or -1: the game's order)
+        if (follow && pick == 1) {
+            if (stage >= 0) {
+                for (size_t i = 0; i < m_stageOf.size(); i++) {
+                    if (m_stageOf[i] == stage + 1 && i < m_made.size() && !m_made[i].pixels.empty()) {
+                        picked = static_cast<int>(i);
+                    }
+                }
+            }
+        } else if (pick > 0) {
+            picked = pick - (follow ? 2 : 1);
+        }
+        if (split != m_split || fill != m_fill || picked != m_picked) {
             m_split = split;
             m_fill = fill;
-            m_pick = pick;
+            m_picked = picked;
             m_shapeW = m_shapeH = -1;
         }
     }
@@ -159,6 +201,7 @@ public:
     // split.png); false: none
     bool Load(const std::string &folder) {
         m_made.clear();
+        m_stageOf.clear();
         m_left = m_right = m_whole = Art{};
         std::ifstream in(SideArtPath(folder) / "side-art.txt");
         std::string line;
@@ -168,10 +211,12 @@ public:
                 std::string file;
                 double aspect = 1;
                 if (words >> file >> aspect) {
+                    // (kept in game.cfg's order even where one could not be read: the choices are by number)
                     Art a;
-                    if (Read(SideArtPath(folder) / file, aspect, a)) {
-                        m_made.push_back(std::move(a));
-                    }
+                    Read(SideArtPath(folder) / file, aspect, a);
+                    m_made.push_back(std::move(a));
+                    int stage = 0;
+                    m_stageOf.push_back(sscanf(file.c_str(), "stage-%d.png", &stage) == 1 ? stage : 0);
                 }
             }
         }
@@ -213,13 +258,15 @@ public:
         height = (oh + s - 1) / s;
         const int left = px0 / s, right = (px1 + s - 1) / s;
         const int least = std::max(8, height / 12); // (a side narrower than this: none there)
-        const Art *picked = m_pick > 0 && static_cast<size_t>(m_pick) <= m_made.size() ? &m_made[m_pick - 1] : nullptr;
+        const Art *picked = m_picked >= 0 && static_cast<size_t>(m_picked) < m_made.size() && !m_made[m_picked].pixels.empty()
+                                ? &m_made[m_picked]
+                                : nullptr;
         const Art *l = nullptr, *r = nullptr;
         if (m_split) {
-            l = r = !m_whole.pixels.empty() ? &m_whole : picked ? picked : !m_made.empty() ? &m_made[0] : nullptr;
+            l = r = !m_whole.pixels.empty() ? &m_whole : picked ? picked : Made(0);
         } else {
-            l = !m_left.pixels.empty() ? &m_left : picked ? picked : !m_made.empty() ? &m_made[0] : nullptr;
-            r = !m_right.pixels.empty() ? &m_right : picked ? picked : m_made.size() > 1 ? &m_made[1] : l;
+            l = !m_left.pixels.empty() ? &m_left : picked ? picked : Made(0);
+            r = !m_right.pixels.empty() ? &m_right : picked ? picked : Made(1) ? Made(1) : l;
         }
         const bool drawLeft = l && left >= least, drawRight = r && width - right >= least;
         if (!drawLeft && !drawRight) {
@@ -301,9 +348,11 @@ private:
         double aspect = 1; // (a pixel's width over its height)
     };
     std::vector<Art> m_made;
+    const Art *Made(size_t i) const { return i < m_made.size() && !m_made[i].pixels.empty() ? &m_made[i] : nullptr; }
+    std::vector<int> m_stageOf; // (each made picture's stage, from its name "Stage N"; 0: none)
     Art m_left, m_right, m_whole; // (the player's own)
     bool m_split = false, m_fill = false;
-    int m_pick = 0;
+    int m_picked = -1;
     int m_shapeW = -1, m_shapeH = -1, m_px0 = 0, m_px1 = 0;
 
     static bool Read(const std::filesystem::path &path, double aspect, Art &art) {
