@@ -25,7 +25,7 @@ Input lag is never acceptable in these ports. The rule, and how it is kept:
 ## Run-ahead
 
 The games themselves answer late: Mushihimesama shows a press in the picture two frames after the frame that reads
-it, on the board as here. The Run-ahead feature (Game page; Off, 1 to 4 frames) takes that out: each frame, after
+it, on the board as here. The Run-ahead feature (Game page; Off, Auto, 1 to 4 frames) takes that out: each frame, after
 the real frame is run and its sound taken, the board is kept (`Cv1000::KeepNow`: main RAM copied, the small state
 archived, VRAM kept by the rows written, the sound chip held still), run on that many frames with the controls as
 they are, its picture shown, and put back (`PutBack`). The game itself is untouched: the same frames, scores and

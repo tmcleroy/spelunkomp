@@ -2605,7 +2605,7 @@ int main(int argc, char **argv) {
     // (the frames ahead as set: the setting's, or Auto's level)
     auto aheadSet = [&]() {
         const int set = features[FeatureIndex(ToolkitFeature::RunAhead)];
-        return set == spelunk::kRunAheadAuto ? autoAhead.Level() : set;
+        return set == spelunk::kRunAheadAuto ? autoAhead.Level() : spelunk::RunAheadFrames(set);
     };
     // (the scripted controls, --press and --system, as they are at frame `f`: checks)
     auto scriptAt = [&](uint64_t f) {
@@ -2728,7 +2728,7 @@ int main(int argc, char **argv) {
             static const size_t keepAwakeAt = FeatureIndex(std::string("keep_awake"));
             const int chosen = keepAwakeAt < features.size() ? features[keepAwakeAt] : 0;
             const int runAhead = features[FeatureIndex(ToolkitFeature::RunAhead)];
-            awake::Use(chosen == 1 ? 0 : chosen == 2 || (net == nullptr && (runAhead >= 2 || runAhead == spelunk::kRunAheadAuto)) ? 2 : 1);
+            awake::Use(chosen == 1 ? 0 : chosen == 2 || (net == nullptr && (spelunk::RunAheadFrames(runAhead) >= 2 || runAhead == spelunk::kRunAheadAuto)) ? 2 : 1);
         }
         boardNsTop = boardTime.ns; // (the board's frames run in this frame's time: Auto's)
         // (run-ahead's kept frame: taken as the game's next, or the board put back, before anything else of the loop

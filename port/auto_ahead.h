@@ -30,8 +30,14 @@
 
 namespace spelunk {
 
-// The Run-ahead setting's choice that is Auto (after Off and 1 to 4 frames: runtime/features.cpp)
-inline constexpr int kRunAheadAuto = 5;
+// The Run-ahead setting's choices (runtime/features.cpp): Off, Auto, then 1 to 4 frames. Kept by name (ids off, auto,
+// 1 to 4), so a file's old numbers (0 to 4: Off and the frames) keep their meaning, and Auto is written with no
+// number, which an older build reads as its default, Off
+inline constexpr int kRunAheadAuto = 1;
+// ... and the frames ahead a choice that is not Auto sets
+inline constexpr int RunAheadFrames(int choice) {
+    return choice >= 2 ? choice - 1 : 0;
+}
 
 class AutoAhead {
 public:

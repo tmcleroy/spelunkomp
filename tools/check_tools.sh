@@ -38,7 +38,7 @@ for g in $GAMES; do
     run() { # name frames [more...]
         name=$1; frames=$2; shift 2
         SPELUNK_HIDDEN_WINDOW=1 SPELUNK_REPORT_STATE=1 $BUILDS/$g/$g --roms "$ROMS" --mute $MODE --frames $frames --shot $frames:$out/$name.png $PLAY "$@" \
-            2>&1 | grep '^state:' > $out/$name.txt || true
+            2>&1 | tee $out/$name.log | grep '^state:' > $out/$name.txt || true
     }
     same() { # what a b
         if [ -s $out/$2.txt ] && cmp -s $out/$2.txt $out/$3.txt && cmp -s $out/$2.png $out/$3.png; then
@@ -83,17 +83,22 @@ for g in $GAMES; do
         ahead ra0 0 &
         ahead ra2 2 &
         wait
-        SPELUNK_AHEAD_FORCE_CYCLE=7 ahead auto7 5 &
-        SPELUNK_AHEAD_FORCE_CYCLE=1 ahead auto1 5 &
+        SPELUNK_AHEAD_FORCE_CYCLE=7 ahead auto7 auto &
+        SPELUNK_AHEAD_FORCE_CYCLE=1 ahead auto1 auto &
         wait
         autos="auto7 auto1"
         if [ -n "$REALTIME" ]; then
-            SPELUNK_AHEAD_FORCE_CYCLE=5 SPELUNK_AHEAD_EARLY_LATE=1 ahead autort 5 --real-time
+            SPELUNK_AHEAD_FORCE_CYCLE=5 SPELUNK_AHEAD_EARLY_LATE=1 ahead autort auto --real-time
             autos="$autos autort"
         fi
         for a in ra2 $autos; do
+            # (Auto's runs must have been Auto's, its level changing: the program's line at its end)
+            used=$(sed -n 's/^run-ahead auto: .*; \([0-9]*\) changes.*/\1/p' $out/$a.log)
+            if [ "$a" != ra2 ] && [ "${used:-0}" -eq 0 ]; then
+                echo "$g$MODE: run-ahead $a: FAIL: not run as Auto, or its level never changed ($out/$a.log)"; fail=1; continue
+            fi
             if [ -s $out/ra0.states ] && cmp -s $out/ra0.txt $out/$a.txt && cmp -s $out/ra0.states $out/$a.states && cmp -s $out/ra0.sound $out/$a.sound; then
-                echo "$g$MODE: run-ahead $a: ok, as run-ahead 0 ($(wc -l < $out/$a.states | tr -d ' ') frames' states, $(wc -c < $out/$a.sound | tr -d ' ') bytes of sound)"
+                echo "$g$MODE: run-ahead $a: ok, as run-ahead 0 ($(wc -l < $out/$a.states | tr -d ' ') frames' states, $(wc -c < $out/$a.sound | tr -d ' ') bytes of sound${used:+; the level changed $used times})"
             else
                 echo "$g$MODE: run-ahead $a: FAIL: states $(cmp $out/ra0.states $out/$a.states 2>&1 | head -1) / sound $(cmp $out/ra0.sound $out/$a.sound 2>&1 | head -1)"; fail=1
             fi

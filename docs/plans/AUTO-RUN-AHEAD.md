@@ -7,9 +7,15 @@ as soon as frames start coming in late, and goes back up slowly once the next le
 
 ## Design
 
-- **The row.** Game > Run-ahead offers Off, 1 to 4 frames, and Auto. Auto is choice 5, `spelunk::kRunAheadAuto` in
-  `port/auto_ahead.h`. Adding it at the end keeps saved settings as they were. An older build reads 5 as Off: a choice
-  a feature doesn't have is read as 0 (`recomp-common/settings.h`). The default is still Off.
+- **The row.** Game > Run-ahead offers Off, Auto, then 1 to 4 frames. It is kept by name: ids `off`, `auto`, `1` to
+  `4`, with the old numbers `off`, `1` to `4` (runtime/features.cpp).
+  - A saved number keeps its meaning: an old `run_ahead = 2` is 2 frames.
+  - Auto is written `run_ahead_id = auto` with `run_ahead =` empty, which an older build reads as its default, Off.
+  - Internally the value is the choice's place. `spelunk::kRunAheadAuto` (1) and `spelunk::RunAheadFrames()` in
+    `port/auto_ahead.h` turn it into frames.
+  - `--features run_ahead=N` still means N frames (N is matched as an id first); `run_ahead=auto` is Auto.
+  - Online, the row is Share::Off and set to 0 (Off) for a match, whatever it is.
+  - The default is still Off.
 - **Where the level is chosen.** `port/main.cpp` chooses the level once per frame, at the frame's end, after
   `EndAhead`. It applies from the next frame on.
   - Every reader of the setting reads the level in use instead, through `aheadSet()`. These are `aheadKeepable`,
@@ -78,6 +84,13 @@ as soon as frames start coming in late, and goes back up slowly once the next le
 
 - [x] `port/auto_ahead.h` controller; `main.cpp` wiring; Light acts as Full with Auto; the lag readout; logging.
 - [x] Menu row, its description, the Processor between frames description; es and pt-BR translations.
+- [x] Auto moved to right after Off, kept by name (decision 1).
+  - `tests/run_ahead_settings_test.cpp` (`run-ahead-settings-test`, in CI) checks it:
+    - old files' numbers 0 to 4 read as those frames;
+    - every choice written and read back is itself;
+    - an older build reads each as it meant, and Auto as Off;
+    - `--features run_ahead=0/1/2/auto` give Off, 1 frame, 2 frames, Auto.
+  - The forced-cycle check_tools case was re-run with `run_ahead=auto`.
 - [x] docs/LAG.md section, docs/FEATURES.md row, CHANGELOG Unreleased. The README's run-ahead line still holds, so it
       is unchanged.
 - [x] `tests/auto_ahead_test.cpp` (`auto-ahead-test`), added to CI on Linux, macOS and Windows.
@@ -92,7 +105,7 @@ as soon as frames start coming in late, and goes back up slowly once the next le
   - both sides on Auto with faked lag 40:10:2;
   - hosting from the menu with Auto on the host.
 - [x] `tools/audit.sh` and `sync-common --check`: ok.
-- [x] CI green on PR #106 (all 4 checks at 2bf94da).
+- [x] CI green on PR #106 at 2bf94da (all 4 checks).
 - [x] The keep cost at level 0: measured, and no change is needed. The step-up estimate holds.
   - The setup: akatana stage 1 (frame 12000, a headless state as the Deck's), the game program on the M4, the stick
     moving, unpaced (so no early runs: every change is paid at the frame). 1,741 frames at each of run-ahead 0, 1 and 2.
@@ -109,7 +122,7 @@ as soon as frames start coming in late, and goes back up slowly once the next le
   - A trap for whoever repeats it: in zsh an unquoted `$STICK` is one word, so `--press` lists must be run from sh, as
     the checks are.
 - [x] The Mac memcheck, with Auto on in every run, passes.
-  - The command: `MEMCHECK_FEATURES=run_ahead=5 tools/release/memcheck.sh mac`. `MEMCHECK_FEATURES` is new: more
+  - The command: `MEMCHECK_FEATURES=run_ahead=auto tools/release/memcheck.sh mac`. `MEMCHECK_FEATURES` is new: more
     features for every run.
   - The programs: Release builds of mmpork, ddpsdoj, ddonpach and ket (ddonpach and ket interpreted), in an app
     folder.
@@ -121,8 +134,13 @@ as soon as frames start coming in late, and goes back up slowly once the next le
 - [x] Deck package finished: `STEPS.txt`, `SHA256SUMS` and `README.md` written.
   - The programs are unchanged since a71cde9, so the tarball was not rebuilt.
   - About 17 minutes on the Deck: 4 for the states, then 8 runs of about 95 s.
-- [ ] **Next:** run the package on a Deck (the coordinator or the user does that). Then fill in the Deck numbers,
-      revisit the thresholds and the row's Deck advice, and mark #106 ready.
+- [ ] If the Deck package is rebuilt from a commit after the ids came in, change run-auto.sh's `rv=5` to `rv=auto`.
+      (5 is a71cde9's Auto; with the ids, 5 is 4 frames.)
+- [x] Run on the Deck (the table below). The thresholds were checked against it and kept; the row's Deck advice is
+      updated.
+- [x] After the reorder: the forced-cycle check_tools case re-run on akatana and ket, with REALTIME=1. It now also
+      checks that Auto's runs were Auto (ket: 627 and 4,380 changes). `run-ahead-settings-test` passes.
+- [ ] CI green on the head, then `gh pr ready 106` (not merged).
 - [ ] To resume: the PR body for when it goes ready is spelunkomp-data `research/auto-ra/PR-READY-BODY.md`. The
       temporary debug print for the keep-cost question (per-frame host, in-frame board time, per-board-frame time) is
       `research/auto-ra/dbg.patch`; apply it with `git apply`, and never commit it.
@@ -147,10 +165,10 @@ for r in "ra0 0" "ra2 2" "auto7 5 7" "autoreal 5"; do set -- $r
     build/akatana/akatana --roms $ROMS --real-time --frames 5700 <check_tools.sh's PLAY and STICK> \
     --features -practice_point,-rewind,run_ahead=$2 --state-log $1.states --sound-log $1.sound > $1.log 2>&1
 done   # then: sum "left out"/"ran dry" in the audio: lines; cmp the .states and .sound files with ra0's
-EXTRA="--features run_ahead=5" FAKE=40:10:2 tools/check_online.sh $ROMS akatana ddonpach
-HOSTMENU=1 HOSTEXTRA="--features run_ahead=5" tools/check_online.sh $ROMS akatana ddonpach
+EXTRA="--features run_ahead=auto" FAKE=40:10:2 tools/check_online.sh $ROMS akatana ddonpach
+HOSTMENU=1 HOSTEXTRA="--features run_ahead=auto" tools/check_online.sh $ROMS akatana ddonpach
 tools/audit.sh && make check
-MEMCHECK_FEATURES=run_ahead=5 MEMCHECK_MAC_APP=<an app folder with Contents/MacOS/<id>> MEMCHECK_MAC_ROMS=$ROMS tools/release/memcheck.sh mac
+MEMCHECK_FEATURES=run_ahead=auto MEMCHECK_MAC_APP=<an app folder with Contents/MacOS/<id>> MEMCHECK_MAC_ROMS=$ROMS tools/release/memcheck.sh mac
 ```
 
 ## Deck package (spelunkomp-data `research/auto-ra/`)
@@ -189,11 +207,51 @@ MEMCHECK_FEATURES=run_ahead=5 MEMCHECK_MAC_APP=<an app folder with Contents/MacO
   - The states are made headless on the Deck.
   - About 15 minutes in all.
 
-## Open questions for the user
+## Deck results (2026-11-29, a71cde9; spelunkomp-data `research/auto-ra/`: deck-auto-printed.txt, auto-ra-out.tar.gz)
 
-1. Auto is at the end of the list (Off, 1, 2, 3, 4 frames, Auto). Placing it after Off would need ids on the row.
-2. With Auto, Light acts as Full: about +2 W on a Deck (deck-pace). The alternative is to keep Light and accept that
-   Auto reads the machine as slower than it is.
-3. Should the row's Deck advice become "Auto" once the Deck numbers are in?
-4. Should Auto go up to 3 or 4 on Cave's 68000 board and the PGM, which can take any? It stops at 2 for now, per the
-   issue.
+Steam Deck, Game Mode, windowed Vulkan. Each run is 5,100 frames (85 s) from the state, with the shot held and the
+stick moved every 2 to 9 frames. Light acts as Full at run-ahead 2 and with Auto. The median and p95 are the first
+minute's host line.
+
+| run | frames over 16.7 ms | median / p95 ms | sound left out | Auto |
+| --- | --- | --- | --- | --- |
+| akatana stage 1, RA0 Light | 586 (11.5%) | 12.5 / 20.1 | 2 | |
+| akatana stage 1, RA2 | 1,309 (25.7%) | 12.2 / 38.3 (most 80) | 32 | |
+| akatana stage 1, Auto | 274 (5.4%) | 10.7 / 17.9 | 0 | at 0 for all 5,100 frames, 0 changes |
+| akatana stage 1, RA0 Full | 278 (5.5%) | 10.7 / 17.8 | 0 | |
+| ddpsdoj boss, RA0 Light | 242 (4.7%) | 11.0 / 16.6 | 0 | |
+| ddpsdoj boss, RA2 | 1,053 (20.6%) | 8.6 / 28.0 (most 61) | 14 | |
+| ddpsdoj boss, Auto | 137 (2.7%) | 8.1 / 13.1 | 0 | 90.1% at 0, 9.9% at 1 (503 frames, 8.4 s), never 2; 4 changes |
+| ddpsdoj boss, RA0 Full | 126 (2.5%) | 8.1 / 12.8 | 0 | |
+
+Reading it:
+- **Auto matches RA0 Full.** It runs at Full's clock, and on the Deck it seldom has room for a frame ahead. Fixed RA2
+  drops a fifth to a quarter of the frames, and its sound with them.
+- **akatana:** a board frame's 95th percentile is over 7.1 ms (half of 85% of the frame), so Auto never steps up.
+  This is right: the run's p95 is 17.9 ms at 0.
+- **ddpsdoj, the four changes:**
+  - Frame 2866: 0 → 1, predicted 0.1 + 2 × 7.0 = 14.1 ms against a limit of 14.2 (at the margin's edge). Taken back
+    63 frames later on 3 late frames. As a step up taken back within 10 s, it doubled the wait to 6 s.
+  - Frame 3767: 0 → 1 again, predicted 13.7 ms. Held 440 frames (7.3 s), then taken back. The wait doubled again, to
+    12 s.
+  - At 1, frames came in late at the same rate as at 0: 14 of 503 (2.8%) against 123 of 4,597 (2.7%). No cluster of
+    late frames beyond the 3 that each step down needs. No flapping: 4 changes in 85 s, with the waits doubling.
+  - Decision: the thresholds stay. The data does not clearly call for a change. The marginal first step was taken back
+    within a second at a cost of 3 late frames, which is the design.
+- The row's Deck advice now says so.
+
+## Decided (the user, 2026-11-29)
+
+1. Auto goes right after Off on the Run-ahead row, kept by name so saved settings, older builds and online read it
+   right. Done; `tests/run_ahead_settings_test.cpp` checks it.
+2. With Auto, Light acts as Full: keep it. Another PR changes Processor between frames' default to Full; #106 leaves
+   keep_awake's default alone.
+3. The row's Deck advice is updated from the Deck numbers: "on a Steam Deck 2 frames drops frames and sound, and Auto
+   mostly stays at 0" (es, pt-BR too). Done.
+4. Auto stays capped at 2 on every board.
+
+## Known gap
+
+- Issue #108: in the game program, akatana's scripted Start never gets into play from the title (on main too). So
+  check_tools' akatana runs stay at the title, and its auto case is exercised in play only on ket and ddonpach. The
+  akatana gameplay measurements used a headless state (frame 12000) instead.

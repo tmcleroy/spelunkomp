@@ -36,7 +36,7 @@
 #            MEMCHECK_ENV_FROM=a process of it, steam by default)
 #   macOS:   MEMCHECK_MAC_APP=the unpacked Spelunkomp.app  MEMCHECK_MAC_ROMS=the ROM folder
 #   MEMCHECK_OUT=build/memcheck (the logs: <system>.log, and the Mac's runs)  MEMCHECK_SSH_OPTS (more for ssh/scp)
-#   MEMCHECK_FEATURES (more --features for every run: run_ahead=5, say), MEMCHECK_GAMES, MEMCHECK_SECONDS=120, MEMCHECK_REWIND=ddpsdoj (none: no rewind run), MEMCHECK_LIMIT_MB=1024,
+#   MEMCHECK_FEATURES (more --features for every run: run_ahead=auto, say), MEMCHECK_GAMES, MEMCHECK_SECONDS=120, MEMCHECK_REWIND=ddpsdoj (none: no rewind run), MEMCHECK_LIMIT_MB=1024,
 #   MEMCHECK_VRAM_LIMIT_MB=1536, MEMCHECK_SLOPE_MB_MIN=150, MEMCHECK_REWIND_MARGIN_MB=450
 # Exits non-zero if any run fails, or a system named cannot be run.
 set -u
