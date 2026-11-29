@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Export pictures** (Game > Pictures): the game's pictures, its title and illustrations as Side art has them, written
+  as PNG files to exports/pictures beside your saves, made from your ROM set the first time; Show pictures folder
+  opens it (not on Android).
 - **Side art follows the stage**: Side art picture's Follow the stage shows the stage's own picture while it is
   played (Mushihimesama's five stage illustrations). A side art moment can need a run of its own (a later stage's,
   begun there), each made in turn.
