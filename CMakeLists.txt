@@ -141,6 +141,8 @@ endif()
 
 # The ARM7 interpreter's self-test (tests/arm7_test.cpp; tools/check_arm.sh runs it): built only when asked for
 add_executable(arm7-test EXCLUDE_FROM_ALL tests/arm7_test.cpp machine/arm7.cpp)
+# Run-ahead's Auto on made-up frame times (tests/auto_ahead_test.cpp, port/auto_ahead.h): built only when asked for
+add_executable(auto-ahead-test EXCLUDE_FROM_ALL tests/auto_ahead_test.cpp)
 # A set checked as the launcher checks it (tests/romset_test.cpp; tools/check_split_sets.sh runs it): built only when
 # asked for
 add_executable(romset-test EXCLUDE_FROM_ALL tests/romset_test.cpp)
@@ -158,6 +160,9 @@ if(EXISTS ${WORK_DIR}/${GAME}/dodge_patterns.inc)
   target_include_directories(spelunk_game PRIVATE ${WORK_DIR}/${GAME})
 endif()
 target_link_libraries(spelunk_game PUBLIC spelunk_machine spelunk_game_config) # (runtime/board_settings.cpp: game.cfg)
+# The Run-ahead row's settings kept by name (tests/run_ahead_settings_test.cpp): built only when asked for
+add_executable(run-ahead-settings-test EXCLUDE_FROM_ALL tests/run_ahead_settings_test.cpp)
+target_link_libraries(run-ahead-settings-test spelunk_game spelunk_machine spelunk_gen spelunk_game_config)
 target_link_libraries(spelunk_game_config PUBLIC spelunk_machine)
 
 # The game program and the launcher need SDL3; without it only the board, the headless runner and the checks are built

@@ -12,6 +12,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
   (the rank as a graph) Deathsmiles and its MegaBlack Label (the level chosen for each stage) and Akai Katana (Phantom
   form's energy as a number), each with the score by stage. Read from the game's memory, never written:
   tools/check_gadgets.sh plays a game with them on and off and finds every frame the same.
+- **Run-ahead: Auto** (Game > Run-ahead, right after Off; issue #105): 0 to 2 frames ahead as this machine keeps up. Three frames
+  over the board's frame in half a second take a frame off at once; after 3 s with the next level's cost (counted as a
+  change of the controls costs it: two frames' work for 1, three for 2) within 85% of the board's frame, one is put
+  back. A step up taken back soon waits longer before the next. So a heavy stretch brings back a frame or two of lag
+  instead of dropped frames. The game is the same frame for frame at any level (the state, the sound: the check
+  below), and the input lag readout says the level in use. Online none is run, as before. With Auto, Light is Full
+  (Processor between frames), as at run-ahead 2. `tools/check_tools.sh` checks it with the level forced to change
+  every few frames (`SPELUNK_AHEAD_FORCE_CYCLE`); `SPELUNK_AHEAD_LOG=1` says each change, and the program's end how
+  many frames were run at each level. The row is kept by name now: a saved setting keeps its meaning, and an
+  older build reads Auto as Off.
 - **SPEED**, a gadget every game has: the game's speed as a graph, so the slowdown shows where it comes.
 
 ## 0.6.0-beta.1
