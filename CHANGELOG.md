@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **An icon**: a bare green circuit board with its chips and gold contacts, a C on its label in the menu's dot font,
+  drawn after recomp-common's icon guide (assets/icon/icon.py): spelunkomp-launcher.exe's and every game's program's
+  on Windows, the macOS app's, the Android app's, and icon.png beside the Linux programs.
 - **Gadgets in fourteen more games**: ESP Ra.De. (score items and how far the counter goes, the power shot's
   multiplier and its time, the barrier), Espgaluda (Kakusei's multiplier, Overmode's level, gold and its step),
   Espgaluda II (Overmode's level, gold), every set of Mushihimesama Futari (the rank as a graph and what it is made

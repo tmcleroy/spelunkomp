@@ -29,7 +29,8 @@ check "nothing made from a game (translated code, recordings, listings, memory d
 # (a file a tool makes from recordings of the game's play holds the game's own data: its patterns, its palettes)
 check "no data recorded from a game's play" "$(grep_files -l -e '^// Made by .* from recordings of play' || true)"
 check "every game has its game.cfg" "$(grep -E '^games/[^/]+/' "$LIST" | cut -d/ -f2 | sort -u | while read -r g; do [ -f "games/$g/game.cfg" ] || echo "games/$g"; done)"
-check "no pictures but the README's, no sound or video" "$(grep -iE '\.(png|jpe?g|gif|bmp|ppm|tga|webp|mp4|mov|webm|wav|ogg|mp3|flac)$' "$LIST" | grep -vE '^docs/screenshots/([a-z0-9_]+/)?[a-z0-9_-]+\.(png|jpg|gif)$' | grep -vx 'recomp-common/launcher/flags\.png' || true)"
+# (and the programs' icon, drawn from scratch by assets/icon/icon.py, and its Android forms)
+check "no pictures but the README's, no sound or video" "$(grep -iE '\.(png|jpe?g|gif|bmp|ppm|tga|webp|mp4|mov|webm|wav|ogg|mp3|flac)$' "$LIST" | grep -vE '^docs/screenshots/([a-z0-9_]+/)?[a-z0-9_-]+\.(png|jpg|gif)$' | grep -vx 'recomp-common/launcher/flags\.png' | grep -vE '^assets/icon/png/icon-[0-9]+\.png$' | grep -vE '^android/app/src/main/res/mipmap-[a-z]+/ic_launcher(_round|_foreground)?\.png$' || true)"
 # (the hashes of the files recomp-common's copy holds, and the checksums of what the builds download, are not keys)
 check "no key-like hex strings (32 digits or more)" "$(grep_files '(^|[^0-9a-fA-F.])[0-9a-fA-F]{32,}([^0-9a-fA-F]|$)' | grep -vE 'URL_HASH SHA256=[0-9a-f]{64}|SHA256=[0-9a-f]{64}|_SHA256: [0-9a-f]{64}|_COMMIT=[0-9a-f]{40}$|^\.github/workflows/' \
     | grep -vE '^games/[^/]+/game\.cfg:[0-9]+:cipher_sha1 = [0-9a-f]{40}$' || true)"

@@ -48,6 +48,8 @@ copy_programs "$BUILD" "$APP/Contents/MacOS" ""
 strip -x "$APP/Contents/MacOS/"*
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@NAME@/$NAME/g" -e "s/@APP_ID@/$APP_ID/g" -e "s/@EXE@/$EXE-launcher/g" \
     "$ROOT/tools/release/Info.plist" > "$APP/Contents/Info.plist"
+# (the app's icon, Info.plist's CFBundleIconFile: assets/icon, drawn by assets/icon/icon.py)
+cp "$ROOT/assets/icon/icon.icns" "$APP/Contents/Resources/"
 add_notices "$APP/Contents/Resources" "$BUILD/launcher"
 add_librashader "$APP/Contents/Frameworks" librashader.dylib "$APP/Contents/Resources" "$APP/Contents/Resources/licenses"
 # (the launcher's Tools: the scene diorama, tools/diorama)

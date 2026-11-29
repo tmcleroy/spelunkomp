@@ -52,6 +52,7 @@ pgo_build build
 STAGE="$BUILD/stage/$ARCHIVE"
 rm -rf "$BUILD/stage" && mkdir -p "$STAGE"
 copy_programs "$BUILD" "$STAGE" ""
+cp "$ROOT/assets/icon/png/icon-256.png" "$STAGE/icon.png" # (for a .desktop file's Icon=: assets/icon)
 strip "$STAGE/$EXE-launcher" $(for game in $GAMES; do echo "$STAGE/$game"; done)
 # (nothing but the system's own libraries: no C++ runtime, no SDL)
 for program in "$STAGE/$EXE-launcher" $(for game in $GAMES; do echo "$STAGE/$game"; done); do
