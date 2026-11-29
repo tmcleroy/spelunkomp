@@ -92,7 +92,7 @@ as soon as frames start coming in late, and goes back up slowly once the next le
   - both sides on Auto with faked lag 40:10:2;
   - hosting from the menu with Auto on the host.
 - [x] `tools/audit.sh` and `sync-common --check`: ok.
-- [ ] CI green on PR #106. a71cde9: audit, build-unix ubuntu and build-unix macOS passed; Windows was still running.
+- [x] CI green on PR #106 (all 4 checks at 2bf94da).
 - [x] The keep cost at level 0: measured, and no change is needed. The step-up estimate holds.
   - The setup: akatana stage 1 (frame 12000, a headless state as the Deck's), the game program on the M4, the stick
     moving, unpaced (so no early runs: every change is paid at the frame). 1,741 frames at each of run-ahead 0, 1 and 2.
@@ -108,15 +108,21 @@ as soon as frames start coming in late, and goes back up slowly once the next le
   - The earlier 2.1 against 4.4 ms was different content (the title against play), not the keep.
   - A trap for whoever repeats it: in zsh an unquoted `$STICK` is one word, so `--press` lists must be run from sh, as
     the checks are.
-- [ ] Mac memcheck. `tools/release/memcheck.sh mac` needs a release build, so it was not run.
-  - Peak memory in the 60 s real-time runs: RA2 1.10 GB, forced Auto 1.11 GB, Auto as it runs 1.12 GB, RA0 0.79 GB.
-    That is the same as RA2 (the kept states), and there are no signs of a leak.
+- [x] The Mac memcheck, with Auto on in every run, passes.
+  - The command: `MEMCHECK_FEATURES=run_ahead=5 tools/release/memcheck.sh mac`. `MEMCHECK_FEATURES` is new: more
+    features for every run.
+  - The programs: Release builds of mmpork, ddpsdoj, ddonpach and ket (ddonpach and ket interpreted), in an app
+    folder.
+  - Peak memory: mmpork 155 MB, ddpsdoj 169, ddonpach 85, ket 153, ddpsdoj with rewind 153.
+  - Auto in those runs: at 2 for 93 to 95% of each 2-minute run.
 - [x] Deck build: `auto-a71cde9.tar.gz` (commit a71cde9, the code before this doc) and `run-auto.sh`.
   - Tested in an amd64 Ubuntu container: with no steam it exits 2; ONLY_STATES=1 made both states, akatana at frame
     12000 and ddpsdoj at 10601.
-- [ ] **Where work stopped (2026-11-29 ~03:00):** the auto-ra folder still needs `STEPS.txt`, `SHA256SUMS` and
-      `README.md`. The tarball has to be rebuilt if the code changes again; it is a71cde9's.
-  - Not run on a Deck yet: that is for the coordinator or the user.
+- [x] Deck package finished: `STEPS.txt`, `SHA256SUMS` and `README.md` written.
+  - The programs are unchanged since a71cde9, so the tarball was not rebuilt.
+  - About 17 minutes on the Deck: 4 for the states, then 8 runs of about 95 s.
+- [ ] **Next:** run the package on a Deck (the coordinator or the user does that). Then fill in the Deck numbers,
+      revisit the thresholds and the row's Deck advice, and mark #106 ready.
 - [ ] To resume: the PR body for when it goes ready is spelunkomp-data `research/auto-ra/PR-READY-BODY.md`. The
       temporary debug print for the keep-cost question (per-frame host, in-frame board time, per-board-frame time) is
       `research/auto-ra/dbg.patch`; apply it with `git apply`, and never commit it.
@@ -144,7 +150,7 @@ done   # then: sum "left out"/"ran dry" in the audio: lines; cmp the .states and
 EXTRA="--features run_ahead=5" FAKE=40:10:2 tools/check_online.sh $ROMS akatana ddonpach
 HOSTMENU=1 HOSTEXTRA="--features run_ahead=5" tools/check_online.sh $ROMS akatana ddonpach
 tools/audit.sh && make check
-tools/release/memcheck.sh mac      # needs the release download, unpacked (docs/RELEASING.md)
+MEMCHECK_FEATURES=run_ahead=5 MEMCHECK_MAC_APP=<an app folder with Contents/MacOS/<id>> MEMCHECK_MAC_ROMS=$ROMS tools/release/memcheck.sh mac
 ```
 
 ## Deck package (spelunkomp-data `research/auto-ra/`)
