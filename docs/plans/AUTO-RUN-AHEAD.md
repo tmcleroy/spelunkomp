@@ -93,11 +93,21 @@ as soon as frames start coming in late, and goes back up slowly once the next le
   - hosting from the menu with Auto on the host.
 - [x] `tools/audit.sh` and `sync-common --check`: ok.
 - [ ] CI green on PR #106. a71cde9: audit, build-unix ubuntu and build-unix macOS passed; Windows was still running.
-- [ ] Check whether `boardMs` measured at level 0 leaves out the keep cost (`hw.NetKeep`, about 2 ms on an M4 for
-      akatana) that levels 1 and 2 pay. If it does, the 0 → 1 step's prediction is low by that much.
-  - Seen on the M4: at level 0 the board frame was 2.1 ms p95; at level 1 it was 4.4 ms, with otherMs near 0.
-  - Under investigation with a temporary debug print (not committed). The fix would be to add a measured keep cost to
-    the prediction.
+- [x] The keep cost at level 0: measured, and no change is needed. The step-up estimate holds.
+  - The setup: akatana stage 1 (frame 12000, a headless state as the Deck's), the game program on the M4, the stick
+    moving, unpaced (so no early runs: every change is paid at the frame). 1,741 frames at each of run-ahead 0, 1 and 2.
+    The script and the debug patch are in spelunkomp-data `research/auto-ra/` (`keepcost.sh`, `dbg.patch`).
+  - `hw.NetKeep` costs 0.05 ms at run-ahead 1 and 0.06 at 2, against a 3.6 to 4.0 ms board frame (1 to 2%).
+  - The frame's other work is 0.02 to 0.15 ms at its 95th percentile: the picture's encoding is inside the board frame
+    (`AfterFrame`).
+  - The estimate against what came:
+    - 0 → 1: predicted from run-ahead 0, 0.03 + 2 × 5.89 = 11.8 ms. Run-ahead 1's change frames came at 12.1 ms (p95),
+      about 3% low, within the 15% margin.
+    - 1 → 2: predicted from run-ahead 1, 0.14 + 3 × 6.08 = 18.4 ms. Run-ahead 2's change frames came at 17.6 ms, so the
+      estimate is high.
+  - The earlier 2.1 against 4.4 ms was different content (the title against play), not the keep.
+  - A trap for whoever repeats it: in zsh an unquoted `$STICK` is one word, so `--press` lists must be run from sh, as
+    the checks are.
 - [ ] Mac memcheck. `tools/release/memcheck.sh mac` needs a release build, so it was not run.
   - Peak memory in the 60 s real-time runs: RA2 1.10 GB, forced Auto 1.11 GB, Auto as it runs 1.12 GB, RA0 0.79 GB.
     That is the same as RA2 (the kept states), and there are no signs of a leak.
