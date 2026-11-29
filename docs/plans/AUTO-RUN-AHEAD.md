@@ -140,7 +140,7 @@ as soon as frames start coming in late, and goes back up slowly once the next le
       updated.
 - [x] After the reorder: the forced-cycle check_tools case re-run on akatana and ket, with REALTIME=1. It now also
       checks that Auto's runs were Auto (ket: 627 and 4,380 changes). `run-ahead-settings-test` passes.
-- [ ] CI green on the head, then `gh pr ready 106` (not merged).
+- [x] CI green at d6a2ac5 (all 4 checks); #106 marked ready (not merged).
 - [ ] To resume: the PR body for when it goes ready is spelunkomp-data `research/auto-ra/PR-READY-BODY.md`. The
       temporary debug print for the keep-cost question (per-frame host, in-frame board time, per-board-frame time) is
       `research/auto-ra/dbg.patch`; apply it with `git apply`, and never commit it.
