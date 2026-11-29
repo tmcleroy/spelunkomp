@@ -102,12 +102,20 @@ board's frame, and the changes.
 **The processor between frames** (Game: Processor between frames). A frame's work done, the program waits for the
 next, and a processor idle for a good part of each frame has its clock turned down by its power management: a Steam
 Machine (amd-pstate-epp, balance_performance) ran SaiDaiOuJou's boss at 3.68 GHz in play against 4.78 headless, and
-run-ahead's frames run again then start on a slow core. Light, the default, spends the last 3 ms of each wait busy
-(the core paused in a loop, port/keep_awake.h); Full the whole wait, the GPU's waits too; with run-ahead at 2 frames
-or more, Light is Full. On that Steam Machine, at the boss: run-ahead off, 7.8 ms a frame (median) with it off, 6.0
+run-ahead's frames run again then start on a slow core. Full, the default, spends the whole wait busy (the core
+paused in a loop, port/keep_awake.h), the GPU's waits too; Light only the last 3 ms of each wait; with run-ahead at 2
+frames or more, Light is Full. On that Steam Machine, at the boss: run-ahead off, 7.8 ms a frame (median) with it off, 6.0
 Light, 5.45 Full; run-ahead 2 with the stick moving, the frames over the board's 16.7 ms from 540 to 270 (Full) and
 a frame run again from 18.3 to 15.4 ms. The frames, state and pictures are the same in every mode (the state and
 VRAM hashes compared).
+
+Full is the default for the most speed, at the battery's cost; Light gives battery life back. On a Steam Deck (the
+APU's power; 4.71 W idle): Akai Katana 6.6 W on Light against 8.2 to 8.3 on Full, SaiDaiOuJou 5.1 against 7.8. With
+Light, amd-pstate-epp takes the clock down to about 2.4 GHz, against 3.4 to 3.5 on Full, and frames over 16.7 ms in
+Akai Katana's lighter stretches are 21 to 22% against 5 to 6% on Full (SaiDaiOuJou 4.3% against 0.7%); in its
+heaviest stretch both are about 15%, the emulation being the limit there. No thermal limit was reached (59 to 65 °C).
+A settings file from before Full was the default reads its Off and Full as they were, and its Light as Full: until
+then Light was written down as the default whenever another setting was changed, so it is not known to be chosen.
 
 ## Measured, not assumed
 

@@ -75,16 +75,20 @@ namespace {
              "(the input lag readout shows the number in use). Online none is run, Auto or not: rollback does its work.",
              0, {"Off", "Auto", "1 frame", "2 frames", "3 frames", "4 frames"}, {"off", "auto", "1", "2", "3", "4"},
              {"off", "1", "2", "3", "4"}},
-            // (port/keep_awake.h. The first choice, 0, is the default, Light, as Slowdown's On; each machine's own
-            // online, port/netplay.cpp)
+            // (port/keep_awake.h. The first choice, 0, is the default, Full, as Slowdown's On; each machine's own
+            // online, port/netplay.cpp. Kept by name: before Full was the default, 0 was Light, the default, 1 Off and
+            // 2 Full. An old 0, which a file has whenever another setting was changed, is read as Full, the default
+            // now; Light is written with no number, which an older build reads as its default, Light. Off's id is
+            // "rest": an id "off" is read as the first choice, recomp-common/settings.cpp)
             {"keep_awake", "Game", "Processor between frames",
              "Between frames this machine waits for the next, and its processor, idle meanwhile, can turn its clock down: the "
-             "next frame's work then starts slow, and run-ahead's frames run again above all. Light: the last 3 ms before each "
+             "next frame's work then starts slow, and run-ahead's frames run again above all. Full: all the wait spent busy, "
+             "for the most speed; it uses more power, and on a battery more of it. Light: only the last 3 ms before each "
              "frame are spent busy, which keeps the clock up on most machines (a Steam Machine's frames about a fifth "
-             "quicker). Full: all the wait spent busy, for the most speed; it uses more power, and on a battery more of it. "
+             "quicker) and gives back battery life: on a Steam Deck, about 1.6 to 2.7 W less, with more frames late. "
              "With run-ahead at 2 frames or more, or Auto, Light is Full. Off: the processor rests as it will. The game plays exactly "
              "the same with any.",
-             0, {"Light", "Off", "Full"}},
+             0, {"Full", "Light", "Off"}, {"full", "light", "rest"}, {"", "rest", "full"}},
             {"input_lag", "Display", "Input lag readout",
              "At the bottom of the picture: how many frames the game itself takes to show a press (found in play, by running "
              "the next frames from one moment with the stick pushed and without, unseen, every few seconds), what run-ahead "
