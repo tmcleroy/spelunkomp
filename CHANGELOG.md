@@ -12,6 +12,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   (the rank as a graph) Deathsmiles and its MegaBlack Label (the level chosen for each stage) and Akai Katana (Phantom
   form's energy as a number), each with the score by stage. Read from the game's memory, never written:
   tools/check_gadgets.sh plays a game with them on and off and finds every frame the same.
+- **Rapid shot**: a control of its own that presses the shot for some frames and lets it go for some while held, the
+  frames chosen on the Controls page (the PC ports' Trigger time and Interval: 4 and 3 frames at first, their 3 and 2).
+  Held with full auto, for Mushihimesama's super shot. Online each player's own.
 - **Run-ahead: Auto** (Game > Run-ahead, right after Off; issue #105): 0 to 2 frames ahead as this machine keeps up. Three frames
   over the board's frame in half a second take a frame off at once; after 3 s with the next level's cost (counted as a
   change of the controls costs it: two frames' work for 1, three for 2) within 85% of the board's frame, one is put

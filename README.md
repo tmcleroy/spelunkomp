@@ -112,7 +112,8 @@ The games' names are their owners' trademarks.
 - **Slow motion and frame advance** for study: down to 1/8 speed, or a frame at a time, the game's frames unchanged.
 - **Attract mode**: the game's own show on a loop, as a cabinet nobody is playing.
 - **The board's settings and autofire**: a game's own test-menu settings (difficulty, lives, extends) on a Board page,
-  without the test menu, and autofire for each button at 30, 20 or 15 shots a second, online too.
+  without the test menu, autofire for each button at 30, 20 or 15 shots a second, and a Rapid shot control with its
+  pressed and let-go frames your own (the PC ports' Trigger time and Interval, for the super shot), online too.
 - **Scene export**: any moment of any game saved as its layers, each a see-through PNG (the tile layers and the sprites
   by priority; the CV1000's draws in the order the game made them), or a few seconds of them, to open in 3D in the scene
   diorama ([more](docs/FEATURES.md#scene-export)).
@@ -179,6 +180,7 @@ Please don't attach ROM sets, save states or anything else from the game.
 | Pause, a frame on | P, O | (stopped) right trigger |
 | Set the practice point, back to it, replay | `\`, Backspace, `]` | right shoulder, left shoulder, right stick click |
 | Rewind (hold), fast forward (hold) | R, Tab | left trigger, right trigger |
+| Rapid shot (hold) | S | (choose one) |
 | Full screen | F11 | |
 | Screenshot, save scene, record a scene clip | F12, Shift+F12, Ctrl+F12 | (the menu) |
 
