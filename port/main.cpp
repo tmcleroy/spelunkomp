@@ -20,6 +20,7 @@
 //
 // Input lag (docs/LAG.md): the host's devices are read when the game reads its ports (once a frame, in its vertical
 // sync interrupt), not at the top of the host's loop, and each frame is shown as soon as it is done.
+#include "auto_ahead.h"
 #include "keep_awake.h"
 #include "../machine/board.h"
 #include "../machine/zip.h"
@@ -417,6 +418,7 @@ int main(int argc, char **argv) {
     std::string soundLog; // (--sound-log FILE: the sound as the board made it, each frame's, raw: checks)
     std::string startState; // (--load-state FILE: the board as a headless runner's state, at the start)
     std::string inputLog; // (--input-log FILE: a line per frame, the board's frame and the controls the game was given: checks)
+    std::string stateLog; // (--state-log FILE: a line per game frame, the board's frame and its state's hash after it: checks)
     struct Held {
         uint64_t from, count;
         uint32_t bits;
@@ -486,6 +488,8 @@ int main(int argc, char **argv) {
             startState = argv[++i]; // (checks, profiling: the board from a state the headless runner saved, --save-state)
         } else if (a == "--input-log" && i + 1 < argc) {
             inputLog = argv[++i];
+        } else if (a == "--state-log" && i + 1 < argc) {
+            stateLog = argv[++i];
         } else if (a == "--window-shot" && i + 1 < argc) {
             const std::string v = argv[++i];
             windowShots[strtoull(v.substr(0, v.find(':')).c_str(), nullptr, 0)] = v.substr(v.find(':') + 1);
@@ -1324,6 +1328,7 @@ int main(int argc, char **argv) {
             int place;          // (the board as it was before this frame: hw.NetKeep's place)
             uint32_t held[3];   // (the controls it was given, as held)
             bool late;          // (it had no new picture: the speed readout's)
+            uint64_t frame = 0, hash = 0; // (the board's frame and state hash after it: --state-log's)
             std::vector<int16_t> sound;
         };
         std::deque<Frame> frames; // (the frames run ahead of the game's own, oldest first; the board after the last)
@@ -1796,7 +1801,7 @@ int main(int argc, char **argv) {
         board->system = heldBefore[2];
         lag.look++;
     };
-    auto lagLine = [&](int ahead) {
+    auto lagLine = [&](int ahead, bool autoAhead) {
         char text[96];
         const double frameMs = std::chrono::duration<double, std::milli>(Hw::kFrameTime).count();
         if (!lag.game) {
@@ -1806,7 +1811,10 @@ int main(int argc, char **argv) {
         // (the frame the press is first read in is the port's time; the game's frames after it, less run-ahead's)
         const int after = std::max(0, lag.game - 1 - ahead);
         const double port = lag.presses ? lag.portMs : frameMs;
-        if (ahead) {
+        if (autoAhead) {
+            // (Auto: the level in use now)
+            snprintf(text, sizeof text, "INPUT LAG  GAME %dF  RUN-AHEAD AUTO -%d  PORT %.0f MS  = %.0f MS", lag.game, ahead, port, after * frameMs + port);
+        } else if (ahead) {
             snprintf(text, sizeof text, "INPUT LAG  GAME %dF  RUN-AHEAD -%d  PORT %.0f MS  = %.0f MS", lag.game, ahead, port, after * frameMs + port);
         } else {
             snprintf(text, sizeof text, "INPUT LAG  GAME %dF  PORT %.0f MS  = %.0f MS", lag.game, port, after * frameMs + port);
@@ -2532,6 +2540,7 @@ int main(int argc, char **argv) {
     };
     FILE *pictures = pictureLog.empty() ? nullptr : fopen(pictureLog.c_str(), "w");
     FILE *inputs = inputLog.empty() ? nullptr : fopen(inputLog.c_str(), "w");
+    FILE *states = stateLog.empty() ? nullptr : fopen(stateLog.c_str(), "w");
     const auto frameTime = Hw::kFrameTime;
     // (the host's own time a frame, port/host_time.h: game.log a minute at a time, and the speed readout's second number)
     port::HostTime hostTime(std::chrono::duration<double, std::milli>(frameTime).count());
@@ -2593,6 +2602,23 @@ int main(int argc, char **argv) {
         return true;
     };
     const bool aheadKeep = !getenv("SPELUNK_NO_AHEAD_KEEP");
+    // ---- Run-ahead's Auto (port/auto_ahead.h): the frames ahead as this machine keeps up, from 0 to 2, chosen at
+    // each frame's end for the frames from the next on. SPELUNK_AHEAD_LOG=1: each change said, with why;
+    // SPELUNK_AHEAD_FORCE_CYCLE=N (a check's): the level 0, 2, 1, 0, 1, 2 by turns, changed every N frames, whatever
+    // the time
+    spelunk::AutoAhead autoAhead(std::chrono::duration<double, std::milli>(Hw::kFrameTime).count());
+    bool autoWas = false;
+    const int aheadCycle = getenv("SPELUNK_AHEAD_FORCE_CYCLE") ? atoi(getenv("SPELUNK_AHEAD_FORCE_CYCLE")) : 0;
+    const bool aheadLog = getenv("SPELUNK_AHEAD_LOG") != nullptr;
+    struct {
+        uint64_t ns = 0, count = 0;
+    } boardTime; // (the board's frames run, the game's own and those ahead, and their time: Auto's measure)
+    uint64_t boardNsTop = 0, boardNsSeen = 0, boardCountSeen = 0;
+    // (the frames ahead as set: the setting's, or Auto's level)
+    auto aheadSet = [&]() {
+        const int set = features[FeatureIndex(ToolkitFeature::RunAhead)];
+        return set == spelunk::kRunAheadAuto ? autoAhead.Level() : spelunk::RunAheadFrames(set);
+    };
     // (the scripted controls, --press and --system, as they are at frame `f`: checks)
     auto scriptAt = [&](uint64_t f) {
         controls.scripted[0] = controls.scripted[1] = controls.scriptedSystem = 0;
@@ -2606,7 +2632,7 @@ int main(int argc, char **argv) {
     auto aheadKeepable = [&]() {
         const bool toolsOn = features[FeatureIndex(ToolkitFeature::PracticePoint)] || features[FeatureIndex(ToolkitFeature::Rewind)] ||
                              features[FeatureIndex(ToolkitFeature::FastForward)];
-        return aheadKeep && (features[FeatureIndex(ToolkitFeature::RunAhead)] == 1 || features[FeatureIndex(ToolkitFeature::RunAhead)] == 2) && !checkVideo && !paused && !menu.IsOpen() &&
+        return aheadKeep && (aheadSet() == 1 || aheadSet() == 2) && !checkVideo && !paused && !menu.IsOpen() &&
                speed == recomp::layout::kFull && !toolsOn && !lagOn() && !rollbackTest && !replaying && !net && !waitingHost &&
                !attract && !booting && !(ThisGame().unseen && ThisGame().unseen(*board, features) >= 0);
     };
@@ -2629,6 +2655,10 @@ int main(int argc, char **argv) {
         hw.BeforeFrame();
         board->RunFrame();
         f.late = hw.AfterFrame(false);
+        if (states) {
+            f.frame = board->frame;
+            f.hash = board->StateHash();
+        }
         if (!controls.readThisFrame) {
             controls.Read();
         }
@@ -2642,6 +2672,8 @@ int main(int argc, char **argv) {
         aheadKept.frames.push_back(std::move(f));
         const double ns = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - from).count());
         aheadFrameNs = aheadFrameNs == 0 ? ns : std::max(ns, aheadFrameNs * 0.9 + ns * 0.1); // (a busy frame counts at once)
+        boardTime.ns += static_cast<uint64_t>(ns);
+        boardTime.count++;
     };
     // ---- Run-ahead's frames run again early (SPELUNK_NO_AHEAD_EARLY=1: never): in the wait for the next frame, the
     // controls are looked at every half millisecond; when they are no longer those the frames ahead were run with, and
@@ -2657,7 +2689,7 @@ int main(int argc, char **argv) {
     uint64_t aheadEarly = 0, aheadEarlyLate = 0;
     uint64_t aheadPastNs = 0; // (an early run's time past the frame's: the frame's own time, as the port's)
     auto waitAhead = [&](std::chrono::steady_clock::time_point until) {
-        const int ahead = features[FeatureIndex(ToolkitFeature::RunAhead)];
+        const int ahead = aheadSet();
         const auto slice = std::chrono::microseconds(500);
         for (;;) {
             const auto now = std::chrono::steady_clock::now();
@@ -2703,13 +2735,14 @@ int main(int argc, char **argv) {
         const uint64_t workFrom = SDL_GetTicksNS() - aheadPastNs; // (with an early run's time past the frame's)
         aheadPastNs = 0;
         // (Processor between frames, port/keep_awake.h: Light (0), Off (1), Full (2); Light is Full with run-ahead's 2
-        // frames or more)
+        // frames or more, and with Auto, whatever its level: its measure is the machine at its speed, port/auto_ahead.h)
         {
             static const size_t keepAwakeAt = FeatureIndex(std::string("keep_awake"));
             const int chosen = keepAwakeAt < features.size() ? features[keepAwakeAt] : 0;
             const int runAhead = features[FeatureIndex(ToolkitFeature::RunAhead)];
-            awake::Use(chosen == 1 ? 0 : chosen == 2 || (net == nullptr && runAhead >= 2) ? 2 : 1);
+            awake::Use(chosen == 1 ? 0 : chosen == 2 || (net == nullptr && (spelunk::RunAheadFrames(runAhead) >= 2 || runAhead == spelunk::kRunAheadAuto)) ? 2 : 1);
         }
+        boardNsTop = boardTime.ns; // (the board's frames run in this frame's time: Auto's)
         // (run-ahead's kept frame: taken as the game's next, or the board put back, before anything else of the loop
         // can touch the board)
         if (!aheadKept.frames.empty()) {
@@ -3282,9 +3315,12 @@ int main(int argc, char **argv) {
         if (ThisGame().beforeFrame) {
             ThisGame().beforeFrame(*board, features);
         }
+        const uint64_t boardFrom = SDL_GetTicksNS();
         hw.BeforeFrame();
         board->RunFrame();
         lateFrame = hw.AfterFrame(rewindOn);
+        boardTime.ns += SDL_GetTicksNS() - boardFrom;
+        boardTime.count++;
         }
         // (the game's own speed: whether it had a new picture this frame, over the last second)
         lateFrames -= late[lateAt];
@@ -3293,6 +3329,11 @@ int main(int argc, char **argv) {
         lateAt = (lateAt + 1) % 60;
         if (inputs) {
             fprintf(inputs, "%llu %02X %02X %03X\n", static_cast<unsigned long long>(board->frame), board->inputs[0], board->inputs[1], board->system);
+        }
+        if (states && !netOn) {
+            // (the game's frame just run, or the one ahead taken as it: its frame and hash as they were after it)
+            const uint64_t f = frameTaken ? aheadKept.took.frame : board->frame, h = frameTaken ? aheadKept.took.hash : board->StateHash();
+            fprintf(states, "%llu %016llx\n", static_cast<unsigned long long>(f), static_cast<unsigned long long>(h));
         }
         if (point.IsSet() && attempt.size() < 60 * 60 * 30) {
             attempt.push_back({{board->inputs[0], board->inputs[1], board->system}});
@@ -3352,9 +3393,8 @@ int main(int argc, char **argv) {
             continue; // (straight to the title: the boot not shown; a check's picture of a frame of it still is)
         }
         // (nor stopped, a frame on at a time, slowed or faster: there the frame shown is the game's own, as cps2recomp's)
-        const int ahead = checkVideo || rewinding || unseen || booting || paused || speed != recomp::layout::kFull
-                              ? 0
-                              : features[FeatureIndex(ToolkitFeature::RunAhead)];
+        const bool aheadMay = !(checkVideo || rewinding || unseen || booting || paused || speed != recomp::layout::kFull);
+        const int ahead = aheadMay ? aheadSet() : 0;
         const bool wantPixels = (!useGpu && !shading) || pictures || shots.count(frameCount);
         uint32_t aheadHeld[3] = {};
         const bool keepAhead = (ahead == 1 || ahead == 2) && !netOn && controls.Sample(aheadHeld) && aheadKeepable() &&
@@ -3376,7 +3416,10 @@ int main(int argc, char **argv) {
                 if (ThisGame().beforeFrame) {
                     ThisGame().beforeFrame(*board, features);
                 }
+                const uint64_t from = SDL_GetTicksNS();
                 hw.AheadFrame();
+                boardTime.ns += SDL_GetTicksNS() - from;
+                boardTime.count++;
             }
         }
         // What is written over the picture (the tools' notes), from the frame shown (with run-ahead, the frame ahead)
@@ -3407,7 +3450,7 @@ int main(int argc, char **argv) {
                 hud.Corner(words);
             }
             if (lagOn() && !replaying) {
-                hud.Line(lagLine(ahead).c_str());
+                hud.Line(lagLine(ahead, features[FeatureIndex(ToolkitFeature::RunAhead)] == spelunk::kRunAheadAuto).c_str());
             }
             if (fpsAt < features.size() && features[fpsAt]) {
                 char words[16];
@@ -3512,9 +3555,12 @@ int main(int argc, char **argv) {
                            !(stopAfter && !realTime);
         setVsync(paced);
         arcade.WorkDone();
-        if (!paused && !menu.IsOpen()) {
+        const bool frameCounted = !paused && !menu.IsOpen();
+        uint64_t frameWorkNs = 0;
+        if (frameCounted) {
             const uint64_t workTo = SDL_GetTicksNS();
-            hostTime.Add(workTo - workFrom, workTo);
+            frameWorkNs = workTo - workFrom;
+            hostTime.Add(frameWorkNs, workTo);
         }
         presentPicture();
         fpsFrames++;
@@ -3535,6 +3581,33 @@ int main(int argc, char **argv) {
         if (ahead > 0 && aheadKept.frames.empty()) {
             hw.EndAhead();
         }
+        // (run-ahead's Auto: its level for the frames from the next on, from this frame's time, port/auto_ahead.h. Only
+        // here, between frames: the frames still ahead are kept or put back at the next as at a change in the menu)
+        if (features[FeatureIndex(ToolkitFeature::RunAhead)] == spelunk::kRunAheadAuto && !net) {
+            if (!autoWas) {
+                autoAhead.Reset();
+                autoWas = true;
+            }
+            const double hostMs = static_cast<double>(frameWorkNs) / 1e6;
+            bool changed = false;
+            if (aheadCycle > 0) {
+                static const int kCycle[] = {0, 2, 1, 0, 1, 2}; // (every change of level: 0-2, 2-1, 1-0, 0-1, 1-2, 2-0)
+                changed = autoAhead.Force(kCycle[(frameCount / static_cast<uint64_t>(aheadCycle)) % 6], hostMs);
+            } else if (frameCounted && aheadMay && !fast) {
+                const double inFrame = static_cast<double>(boardTime.ns - boardNsTop) / 1e6;
+                const double each = boardTime.count > boardCountSeen
+                                        ? static_cast<double>(boardTime.ns - boardNsSeen) / 1e6 / static_cast<double>(boardTime.count - boardCountSeen)
+                                        : -1;
+                changed = autoAhead.Frame(hostMs, std::max(0.0, hostMs - inFrame), each);
+            }
+            if (changed && aheadLog) {
+                fprintf(stderr, "run-ahead auto: frame %llu: %s\n", static_cast<unsigned long long>(frameCount), autoAhead.Why());
+            }
+        } else {
+            autoWas = false;
+        }
+        boardNsSeen = boardTime.ns;
+        boardCountSeen = boardTime.count;
         // (a moment of the timeline is kept once the frame is on show, so keeping it never holds the picture up)
         if (rewindOn && !rewinding && (!timeline.Begun() || timeline.Frames() >= kMomentFrames)) {
             timed("keep", [&] { hw.TimelineKeep(); });
@@ -3679,6 +3752,9 @@ int main(int argc, char **argv) {
     if (inputs) {
         fclose(inputs);
     }
+    if (states) {
+        fclose(states);
+    }
     if (pictures) {
         fclose(pictures);
     }
@@ -3694,6 +3770,7 @@ int main(int argc, char **argv) {
         hw.NetBack(aheadKept.frames.front().place); // (the game's own frame, for what is said and kept at the end)
         aheadForget();
     }
+    autoAhead.Report(stdout);
     if (aheadKept.kept + aheadKept.again) {
         printf("run-ahead: %llu frames kept, %llu run again\n", static_cast<unsigned long long>(aheadKept.kept),
                static_cast<unsigned long long>(aheadKept.again));

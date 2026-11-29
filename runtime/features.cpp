@@ -60,14 +60,21 @@ namespace {
              "the picture stood up first and then shaded, so the lines run across the screen. A game made for an upright "
              "monitor (Akai Katana, Deathsmiles) is the same any way.",
              0, {"Auto", "Vertical", "Horizontal"}, {"auto", "vertical", "horizontal"}, {"auto", "horizontal"}},
+            // (kept by name: before Auto the numbers were Off and the frames, 0 to 4, and they still are; Auto is written
+            // with no number, which an older build reads as its default, Off. port/auto_ahead.h)
             {"run_ahead", "Game", "Run-ahead",
              "Takes out lag the game itself has. These games show the result of a press some frames after it; with run-ahead "
              "the port runs the game that many frames further each frame, unseen, and shows that picture, so the screen answers "
              "sooner. The game plays exactly the same (the same frames, scores and slowdown); only the picture is ahead. "
              "Too many frames shows a jump when you press; the right number is the game's own lag. Costs processor time, on "
-             "the CV1000 with Slowdown as the board a lot: on a Steam Deck keep it Off; a Steam Machine takes 1 frame (some frames "
-             "late in Deathsmiles and SDOJ, many in Akai Katana). Cave's 68000 board and the PGM take any.",
-             0, {"Off", "1 frame", "2 frames", "3 frames", "4 frames"}},
+             "the CV1000 with Slowdown as the board a lot: on a Steam Deck 2 frames drops frames and sound, and Auto mostly stays at "
+             "0; a Steam Machine takes 1 frame (some frames "
+             "late in Deathsmiles and SDOJ, many in Akai Katana). Cave's 68000 board and the PGM take any. Auto: as many as "
+             "this machine has time for, from none to 2: fewer as soon as frames start coming late, more again once a few "
+             "seconds show the next fits, so a heavy stretch brings back a frame or two of lag instead of dropping frames "
+             "(the input lag readout shows the number in use). Online none is run, Auto or not: rollback does its work.",
+             0, {"Off", "Auto", "1 frame", "2 frames", "3 frames", "4 frames"}, {"off", "auto", "1", "2", "3", "4"},
+             {"off", "1", "2", "3", "4"}},
             // (port/keep_awake.h. The first choice, 0, is the default, Light, as Slowdown's On; each machine's own
             // online, port/netplay.cpp)
             {"keep_awake", "Game", "Processor between frames",
@@ -75,7 +82,7 @@ namespace {
              "next frame's work then starts slow, and run-ahead's frames run again above all. Light: the last 3 ms before each "
              "frame are spent busy, which keeps the clock up on most machines (a Steam Machine's frames about a fifth "
              "quicker). Full: all the wait spent busy, for the most speed; it uses more power, and on a battery more of it. "
-             "With run-ahead at 2 frames or more, Light is Full. Off: the processor rests as it will. The game plays exactly "
+             "With run-ahead at 2 frames or more, or Auto, Light is Full. Off: the processor rests as it will. The game plays exactly "
              "the same with any.",
              0, {"Light", "Off", "Full"}},
             {"input_lag", "Display", "Input lag readout",

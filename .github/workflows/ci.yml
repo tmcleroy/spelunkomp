@@ -86,6 +86,10 @@ jobs:
         run: tools/ci_smoke.sh
       - name: The ARM7 interpreter's self-test (no game data)
         run: ninja -C build/ddp2 arm7-test && build/ddp2/arm7-test
+      - name: Run-ahead's Auto on made-up frame times (no game data)
+        run: ninja -C build/ddp2 auto-ahead-test && build/ddp2/auto-ahead-test
+      - name: The Run-ahead row's settings, kept by name (no game data)
+        run: ninja -C build/ddp2 run-ahead-settings-test && build/ddp2/run-ahead-settings-test
 
   build-windows:
     runs-on: windows-latest
@@ -108,3 +112,7 @@ jobs:
         run: tools/ci_smoke.sh
       - name: The ARM7 interpreter's self-test (no game data)
         run: ninja -C build/ddp2 arm7-test && build/ddp2/arm7-test.exe
+      - name: Run-ahead's Auto on made-up frame times (no game data)
+        run: ninja -C build/ddp2 auto-ahead-test && build/ddp2/auto-ahead-test.exe
+      - name: The Run-ahead row's settings, kept by name (no game data)
+        run: ninja -C build/ddp2 run-ahead-settings-test && build/ddp2/run-ahead-settings-test.exe
