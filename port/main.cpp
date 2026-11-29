@@ -919,7 +919,7 @@ int main(int argc, char **argv) {
     // gadgetsStale: their picture to be handed on at the next present; layerIsGadgets: what the layer shows now
     port::Gadgets gadgets;
     bool gadgetsStale = false, layerIsGadgets = false;
-    // Side art (port/side_art.h): in the same place, when the gadgets have nothing there. Its pictures are in the
+    // Side art (port/side_art.h): in the same place, the gadgets drawn over it where both are on. Its pictures are in the
     // game's folder; made, where there are none for game.cfg's moments yet, by this program run again unseen
     port::SideArt sideArt;
     SDL_Process *sideArtMaking = nullptr;
@@ -1180,10 +1180,11 @@ int main(int argc, char **argv) {
         }
         if (touchChanged || gadgetsStale) {
             layerIsGadgets = !gadgets.pixels.empty() || !sideArt.pixels.empty();
-            if (!gadgets.pixels.empty()) {
-                setWindowLayer(gadgets.pixels.data(), gadgets.width, gadgets.height, true);
+            if (!sideArt.pixels.empty()) {
+                // (the side art, and the gadgets over it where both are on: one layer, port/side_art.h's With)
+                setWindowLayer(sideArt.With(gadgets.pixels, gadgets.width, gadgets.height, true), sideArt.width, sideArt.height, true);
             } else {
-                setWindowLayer(sideArt.pixels.empty() ? nullptr : sideArt.pixels.data(), sideArt.width, sideArt.height, false);
+                setWindowLayer(gadgets.pixels.empty() ? nullptr : gadgets.pixels.data(), gadgets.width, gadgets.height, true);
             }
             gadgetsStale = false;
         }
@@ -3538,14 +3539,18 @@ int main(int argc, char **argv) {
                 gadgetsStale = true;
             }
             // (side art, where the gadgets show nothing: port/side_art.h)
-            if (const size_t at = FeatureIndex("side_art"); at < features.size() && features[at] && gadgets.pixels.empty()) {
+            if (const size_t at = FeatureIndex("side_art"); at < features.size() && features[at]) {
                 if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
                     sideArtTried = true;
                     if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
                         // (made by this program run again, unseen: a few seconds; its pictures taken when it ends)
+                        // (this program: as it was started, where that names its folder, as the launcher's does; else
+                        // beside the base path. Not the base path in a macOS app, which is its Resources)
+                        const std::string started = argv[0];
                         const char *base = SDL_GetBasePath();
-                        const std::string self = std::string(base ? base : "") +
-                                                 std::filesystem::path(argv[0]).filename().string();
+                        const std::string self = started.find_first_of("/\\") != std::string::npos
+                                                     ? started
+                                                     : std::string(base ? base : "") + started;
                         std::vector<std::string> args = {self, "--make-side-art", sideArtFolder};
                         if (!romFolder.empty()) {
                             args.insert(args.end(), {"--roms", romFolder});

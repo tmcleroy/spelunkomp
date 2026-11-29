@@ -251,7 +251,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                         "pictures between its stages. On: one each side. Split: one picture across both sides, its left half "
                         "on the left and its right half on the right. Made from your ROM set the first time (a few seconds, "
                         "unseen), kept in the game's folder (side-art/); your own left.png, right.png or split.png there is "
-                        "shown instead. The gadgets come first where both are on.",
+                        "shown instead. With the gadgets on too, they are drawn over it.",
                         0, {"Off", "On", "Split"}});
         list.push_back({"side_art_size", kGadgetsPage, "Side art size",
                         "Fit: each picture whole, as large as fits, over a blurred copy of itself. Fill: made as large as "
