@@ -30,6 +30,7 @@
 #include "../recomp-common/menu_sdl.h"
 #include "../recomp-common/menu_turn.h"
 #include "../recomp-common/own_shaders.h"
+#include "../assets/icon/icon_png.h"
 #include "../runtime/board_settings.h"
 #include "../runtime/dodge.h"
 #include "../runtime/game.h"
@@ -85,6 +86,20 @@
 using namespace spelunk;
 
 namespace {
+// The window's icon: assets/icon's picture (icon_png.h, without its tile). recomp-common's icon.h does this once this
+// repository's copy of it is synced past recomp-common #109
+void SetWindowIcon(SDL_Window *window) {
+    SDL_Surface *loaded = window ? SDL_LoadPNG_IO(SDL_IOFromConstMem(kIconPng, kIconPngSize), true) : nullptr;
+    if (!loaded) {
+        return;
+    }
+    if (SDL_Surface *icon = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32)) {
+        SDL_SetWindowIcon(window, icon);
+        SDL_DestroySurface(icon);
+    }
+    SDL_DestroySurface(loaded);
+}
+
 // A player's controls as the board's input is made from them: its stick and buttons, and Rapid shot (made into
 // presses of the first button by Autofire, never given to the board as itself)
 constexpr uint32_t kBoardBits = 0xFFu | port::kRapidBit;
@@ -867,6 +882,7 @@ int main(int argc, char **argv) {
         SDL_Window *made = SDL_CreateWindowWithProperties(properties);
         SDL_DestroyProperties(properties);
 #ifndef __ANDROID__
+        SetWindowIcon(made); // (assets/icon: the task bar's, the dock's, a Linux desktop's)
         if (made) {
             arcade.SetFullscreen(made, choices, full);
             if (full && !fullNow) {

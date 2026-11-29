@@ -11,6 +11,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **More side art**: Guwange's player select, story drawings and stage 1 card; Ketsui's Type-A pilots; the Rose
   sisters in both Ibara; Futari's stage 1 illustration in all four sets; the launch in the three Dai-Fukkatsu and
   DoDonPachi; SaiDaiOuJou's Element Doll; DoDonPachi II's pilot and stage 1 card.
+- **An icon**: a bullet pattern, long pink and blue bullets curling out of a round one. On macOS, Windows, Linux
+  and Android, and on each game's window.
 - **Side art** (Game > Gadgets): the game's own pictures beside the picture in a wide window, its title screen and
   the pictures between its stages, made from your ROM set the first time it is on (the game program run again unseen
   for a few seconds) and kept in the game's folder; nothing from the game is shipped. One each side, or one split
