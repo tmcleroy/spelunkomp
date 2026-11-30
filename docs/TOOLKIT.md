@@ -53,7 +53,7 @@ host's board). A declaration that cannot be read stops the program and `--list-f
 runs; it also checks every declaration is listed. Each game's were found by changing each setting in its test menu and
 reading back the EEPROM (the saves folder's `eeprom.bin`) or the battery RAM (`--dump-ram`).
 
-**Autofire** (the Controls page, every game): a choice for each of the game's buttons (game.cfg's `buttons`), Off or 30,
+**Autofire** (the launcher's Controllers page, every game): a choice for each of the game's buttons (game.cfg's `buttons`), Off or 30,
 20 or 15 presses a second of the board's frames (pressed one frame of two; two of three; two of four). It is put into
 the controls the game is given by the board's frame number, where the frame reads them (`Controls::Read`), so a
 replay of what was read, rewind and run-ahead have the same, and the practice point's replay too. Online each player's
