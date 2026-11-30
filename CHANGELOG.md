@@ -18,6 +18,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **FPS**, a gadget every game has (Game > Gadgets): this machine's frame rate as a graph over the last half minute, with
   the rate as a number and a red bar where a frame came late, so you can see when your system drops frames. It times
   the frames shown, not the game's own speed, which the SPEED gadget shows: a game that slows down on its own stays flat here.
+- **Side art: Blurred game.** A new choice for Side art in every game, with no pictures to make: each side shows the
+  game's own picture as it plays, enlarged to cover the side, blurred and dimmed, never over the picture. It is drawn by
+  the graphics card (the picture made smaller in a few tiny passes, then stretched over the window), so there is no lag and
+  no cost to speak of, at any window size; the shader's path and a vertical (stood-up) picture have it too, and the
+  gadgets are drawn over it.
 - **Make side art** (the launcher's Games page, Tools): every game's side art made from your ROM sets at once, two
   games at a time, with a bar, instead of the first time each is played. Side art is made 2.5 times faster, and shows
   each picture as soon as it is made.
