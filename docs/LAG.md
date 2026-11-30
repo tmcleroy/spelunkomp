@@ -9,11 +9,11 @@ Input lag is never acceptable in these ports. The rule, and how it is kept:
   frames wait in a queue (SDL_GPU with at most one frame in flight, immediate or mailbox presentation where the
   display allows, VRR where it has it). Each present waits for the GPU to have finished the frame two before it,
   whatever the presentation (port/gpu_base.h): when the GPU keeps up that frame is long done and nothing waits; when
-  it does not, the game is held back instead of frames piling up. The one exception is chosen: full screen at an arcade monitor's mode (the
-  launcher's Arcade monitor settings) is synced to the screen, each picture waiting for its refresh so that none is shown twice or
+  it does not, the game is held back instead of frames piling up. The one exception is chosen: full screen on a CRT (the
+  launcher's CRT output setting) is synced to the screen, each picture waiting for its refresh so that none is shown twice or
   torn; there the frame delay (Windows, where the system says when the screen refreshes) holds each frame back until
   just before its refresh, so its controls are read late and the wait is taken out of the lag again, as GroovyMAME's
-  frame delay does. *Keep the board's pace* turns it off.
+  frame delay does.
 - **Less than the board, as a choice.** A CV1000 game draws a frame into VRAM beside the one on show and moves the
   screen's window to it afterwards, and the blitter takes time to finish; the picture a player sees is frames behind
   the input that caused it. The port knows the moment a frame's draw list is complete and can show it then. That

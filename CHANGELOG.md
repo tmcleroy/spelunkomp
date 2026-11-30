@@ -5,6 +5,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **CRTs with one setting, nothing to install**: the Arcade monitor page's six options are now two, **CRT output**
+  (Off, TV, Arcade monitor) and **CRT screen** (Auto finds the CRT by its low-resolution desktop). On Windows the game
+  makes its own mode with Switchres as it starts, at its own lines and exact rate (320 x 240 at 60.018 Hz on the
+  CV1000, 57.445 Hz on Cave's 68000 board, 448 x 224 at 59.186 Hz on the PGM), as GroovyMAME does, so CRT Emudriver
+  with EDID emulation is all it needs. It always goes full screen on the CRT, synced to the screen with the frame
+  delay (no lag added), the menu compact, a vertical game as the board sends it. The old options (resolution, make
+  the mode, monitor, keep the board's pace, compact menu, screen) are gone; saved values of them are ignored.
+- **CRT picture**: the picture's size and place on the CRT, set on the CRT itself from the menu (Display > Arcade
+  monitor; Windows, with the CRT output on): a test grid, the d-pad moving it and the shoulders sizing it, kept for every
+  game on the computer, the other recomp ports too.
 - **Side art's Follow the stage in more games**: a picture for every stage in DoDonPachi II, Deathsmiles and its
   MegaBlack Label (each place's opening view, whatever order you play them in), Guwange and Mushihimesama Matsuri; it is
   offered only where a game has pictures of two stages or more (not the Futari games, which show none after the first).
