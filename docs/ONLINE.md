@@ -73,7 +73,7 @@ it); over the internet, the host's public address with UDP port 7845 forwarded t
   game is sent at power-on, while a CV1000's VRAM is still empty (74 KB), not at the title (some 11 MB). Each side's
   controls go on being sent while it runs the boot, so a slower machine's few seconds of it aren't taken for a drop.
   The other player's own EEPROM is left as it was: nothing of the match is written into it.
-- **Autofire is each player's own** (the Controls page): each side tells the other its own in the hello or the
+- **Autofire is each player's own** (the launcher's Controllers page): each side tells the other its own in the hello or the
   welcome, sends its controls as held, and both sides put each player's autofire in the same way, by the board's frame
   number, as the frame is run (rollback's frames too). Held buttons stay held in what is sent, so the other side's
   guesses of them stay right and autofire costs no rollbacks.

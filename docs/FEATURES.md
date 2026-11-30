@@ -5,7 +5,7 @@ title" are on to begin with, and can be turned off): with them all off a game pl
 the in-game menu while playing (Esc, F1, a gamepad's Guide, or Start and Select together; the Controllers page's
 Menu button can add the left stick's click, or leave only Start and Select), where each is under one of its tabs
 (Game, Display, Sound, Online, Training, Modes, Cheats, Capture). The launcher's **Settings** page has only what is set
-before a game starts: the renderer and the arcade monitor's mode; a game's own board settings are on its page. A game's program lists its own with `--list-features`.
+before a game starts, and what is set once: the renderer, the arcade monitor's mode, how the monitor stands, how the game starts and runs (Slowdown as the board, Start, Processor between frames), the match's readouts and the export sizes; a game's own board settings are a card on its page, and autofire is on the Controllers page. The in-game menu keeps what a player changes while playing, the most changed first. A game's program lists its own with `--list-features`.
 
 ## The games
 

@@ -10,7 +10,7 @@ Input lag is never acceptable in these ports. The rule, and how it is kept:
   display allows, VRR where it has it). Each present waits for the GPU to have finished the frame two before it,
   whatever the presentation (port/gpu_base.h): when the GPU keeps up that frame is long done and nothing waits; when
   it does not, the game is held back instead of frames piling up. The one exception is chosen: full screen at an arcade monitor's mode (the
-  Arcade monitor page) is synced to the screen, each picture waiting for its refresh so that none is shown twice or
+  launcher's Arcade monitor settings) is synced to the screen, each picture waiting for its refresh so that none is shown twice or
   torn; there the frame delay (Windows, where the system says when the screen refreshes) holds each frame back until
   just before its refresh, so its controls are read late and the wait is taken out of the lag again, as GroovyMAME's
   frame delay does. *Keep the board's pace* turns it off.

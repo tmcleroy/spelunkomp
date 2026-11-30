@@ -50,6 +50,9 @@ launcher::Description describe_game(const char *config) {
     d.board_category = "Board";
     d.features_name = "Settings";
     d.layout = launcher::Description::Layout::Tabs;
+    // (the autofire, set once: the Controllers page's, not the in-game menu's)
+    d.controller_features = {"autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6",
+                             "autofire_rapid_pressed", "autofire_rapid_let_go"};
     d.file_heading = "ROM SET";
 #ifdef __ANDROID__
     // (Android: the set is copied into the app's folder; the screen's controls have a Menu button, and Back opens it)

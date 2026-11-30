@@ -5,10 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
-- **Hotkeys for the in-game menu's options**: H (or a gamepad's Y) on an option's row asks for a key or button; while
-  playing it then steps that option (run-ahead through its frames, the shader through its list, a switch on and off;
-  Shift with a key goes back), and what it is now shows at the bottom. Keys and buttons that play the game, and the
-  menu's own, can't be one; off during online play, where the match decides. Kept per game in settings.ini.
+- **A leaner in-game menu**: each tab keeps what a player changes while playing, the most changed first (Game: free
+  play, run-ahead; Display: the shader, the picture's shape and scaling, the readouts). Set-once settings moved to the
+  launcher: the board's settings (a Board card on the game's page), the arcade monitor, how the monitor stands (Screen,
+  Menu orientation, Scanline direction), Slowdown as the board, Start, Processor between frames, the renderer, the
+  match's readouts (Ping, Input delay, Hide names), Clip length and Side art size. Autofire is on the Controllers
+  page. The Online tab is Host a match alone. Hotkeys for options are off for now.
 - The menu on a stood-up (vertical) picture fits: its top row no longer runs into itself.
 - **The in-game menu in tabs.** Back, Save state, Load state, Slot, Reset game, Quit game and Resume stay in a row at
   the top; every option is under one of the tabs, the same in every game and in cps2recomp: Game, Display, Sound,
