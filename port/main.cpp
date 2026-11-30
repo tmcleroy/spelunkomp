@@ -984,6 +984,23 @@ int main(int argc, char **argv) {
     };
     int startW = 720, startH = 960;
     windowSizeFor(0, startW, startH);
+    // (the panels beside the picture, gadgets or side art, on: the window wide, 16:9, as tall, or the most of the
+    // display it may take, for the room beside the picture they are drawn in)
+    auto featureOn = [&](const char *name) { return FeatureIndex(name) < features.size() && features[FeatureIndex(name)] != 0; };
+    if ((featureOn("gadgets") || featureOn("side_art")) && startW * 9 < startH * 16) {
+        SDL_Rect usable{0, 0, 1280, 800};
+        SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
+        const float scale = std::min({1.0f, usable.w * 0.9f / (startH * 16 / 9.0f), usable.h * 0.9f / startH});
+        startH = static_cast<int>(std::lround(startH * scale));
+        startW = startH * 16 / 9;
+    }
+#ifdef __linux__
+    // (gamescope, the Steam Deck's and Steam Machine's Game Mode: it scales any window to the screen with bars of its
+    // own, so a window shaped like the picture has no room beside it; full screen there is the screen's own shape)
+    if (const char *desktop = getenv("XDG_CURRENT_DESKTOP"); (desktop && strcmp(desktop, "gamescope") == 0) || getenv("GAMESCOPE_WAYLAND_DISPLAY")) {
+        fullscreen = fullscreen || sideArtOut.empty(); // (not side art's run, hidden)
+    }
+#endif
     if (windowSizeW > 0 && windowSizeH > 0) {
         startW = windowSizeW;
         startH = windowSizeH;
