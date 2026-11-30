@@ -176,6 +176,14 @@ const Game &ThisGame() {
         };
         g.score = [](const Board &board) -> long long { return Playing(board) ? Score(board) : -1; };
         g.stage = [](const Board &board) { return Playing(board) ? StageNow(board) : -1; };
+        // (Side art's Follow the stage: the place's picture, "Stage N" the Nth of f.stages, whatever order they are played in)
+        g.stagePicture = [](const Board &board) {
+            if (!Playing(board)) {
+                return -1;
+            }
+            const uint32_t place = Long(board, dsmbl::kStages + static_cast<uint32_t>(StageNow(board) * dsmbl::kStageEntry));
+            return place < std::size(dsmbl::kPlaceNames) ? static_cast<int>(place) : -1;
+        };
         return g;
     }();
     return game;

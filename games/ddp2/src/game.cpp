@@ -214,6 +214,11 @@ const Game &ThisGame() {
                 board.ram[ddp2::kBombs & (board.ram.size() - 1)] = ddp2::kEnergyFull;
             }
         };
+        // (the stage played, for Side art's Follow the stage: its place in the mode's order, FFFF before a game)
+        g.stage = [](const Board &board) {
+            const int place = Word(board, ddp2::kStageOrder);
+            return place < 7 ? place : -1;
+        };
         return g;
     }();
     return game;

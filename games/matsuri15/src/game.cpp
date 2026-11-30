@@ -4,6 +4,8 @@
 #include "../../../runtime/shmup.h"
 #include "matsuri15.h"
 
+#include <algorithm>
+
 namespace spelunk {
 
 namespace {
@@ -90,7 +92,14 @@ const Game &ThisGame() {
         f.hitTest = matsuri15::kHitTest;
         f.hitBoxes = HitBoxes;
         f.hitKinds |= 1u << HitBox::Ground | 1u << HitBox::Shot;
-        return shmup::MakeGame(matsuri15::kCredits, f);
+        Game g = shmup::MakeGame(matsuri15::kCredits, f);
+        // (the stage played, for Side art's Follow the stage: while a ship is set up, as Mushihimesama's)
+        g.stage = [](const Board &board) {
+            const bool playing = Long(board, matsuri15::kShipRecord) != 0 && Long(board, matsuri15::kShipX) != 0;
+            return playing ? static_cast<int>(std::min<uint32_t>(Long(board, matsuri15::kStage), 4)) : -1;
+        };
+        g.stageNames = f.stages;
+        return g;
     }();
     return game;
 }
