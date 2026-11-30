@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Make side art** (the launcher's Games page, Tools): every game's side art made from your ROM sets at once, two
+  games at a time, with a bar, instead of the first time each is played. Side art is made 2.5 times faster, and shows
+  each picture as soon as it is made.
+- **Gadgets and side art in Steam's Game Mode**: the games open full screen there, so the room beside the picture is
+  theirs (gamescope's own bars had it); elsewhere the window opens wide with either on.
 - **Export pictures** (Game > Pictures): the game's pictures, its title and illustrations as Side art has them, written
   as PNG files to exports/pictures beside your saves, made from your ROM set the first time; Show pictures folder
   opens it (not on Android).

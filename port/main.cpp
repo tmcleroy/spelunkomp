@@ -436,7 +436,7 @@ int main(int argc, char **argv) {
     std::string soundLog; // (--sound-log FILE: the sound as the board made it, each frame's, raw: checks)
     std::string startState; // (--load-state FILE: the board as a headless runner's state, at the start)
     std::string sideArtOut; // (--make-side-art FOLDER: the run through game.cfg's side art moments, unseen: port/side_art.h)
-    bool hiddenWindow = false;
+    bool hiddenWindow = false, sideArtHere = false;
     int sideArtRun = -1;
     std::string inputLog; // (--input-log FILE: a line per frame, the board's frame and the controls the game was given: checks)
     std::string stateLog; // (--state-log FILE: a line per game frame, the board's frame and its state's hash after it: checks)
@@ -557,6 +557,8 @@ int main(int argc, char **argv) {
             sscanf(argv[++i], "%dx%d", &windowSizeW, &windowSizeH); // (checks: the window's size in points, WxH)
         } else if (a == "--make-side-art" && i + 1 < argc) {
             sideArtOut = argv[++i];
+        } else if (a == "--make-side-art-here") {
+            sideArtHere = true; // (the launcher's Make side art: into the saves folder's side-art/, unless made already)
         } else if (a == "--side-art-run" && i + 1 < argc) {
             sideArtRun = atoi(argv[++i]); // (--make-side-art's: only the moments of this run of theirs, port/side_art.h)
         } else if (a == "--features" && i + 1 < argc) {
@@ -594,6 +596,13 @@ int main(int argc, char **argv) {
     std::map<uint64_t, const port::SideArtMoment *> sideArtAt;
     size_t sideArtSaved = 0;
     const std::vector<std::string> sideArtRuns = sideArtPlan.Runs();
+    if (sideArtHere) {
+        sideArtOut = (savesFolder.empty() ? std::string(".") : savesFolder) + "/side-art";
+        if (!sideArtPlan.moments.empty() && port::SideArtMade(sideArtOut, sideArtPlan)) {
+            printf("side art: made already in %s\n", sideArtOut.c_str());
+            return 0;
+        }
+    }
     if (!sideArtOut.empty()) {
         if (sideArtPlan.moments.empty()) {
             fprintf(stderr, "side art: none for this game (game.cfg has no side_art_1)\n");
