@@ -13,7 +13,7 @@
 //                                                 side_art_features names them, and that run's controls, as
 //                                                 side_art_press: none, side_art_press's. The moments that need the
 //                                                 same are made in one run, and each set of them in a run of its own)
-//   side_art_2 = ...                              (up to 8: the first on the left, the second on the right)
+//   side_art_2 = ...                              (up to 32: the first on the left, the second on the right)
 //   side_art_features = start_stage=2             (the features the run has, as --features names them; free play always)
 //   side_art_press = 3000:4:0x10 4100:2:0x10:2    (the controls held, as --press: FRAME:COUNT:BITS[:PLAYER]; a
 //                                                 FRAME:COUNT:BITS written s... is the switches', as --system)
@@ -78,7 +78,7 @@ struct SideArtPlan {
 // game.cfg's moments (none: the game has no side art yet)
 inline SideArtPlan ReadSideArtPlan(const std::map<std::string, std::string> &config) {
     SideArtPlan plan;
-    for (int i = 1; i <= 8; i++) {
+    for (int i = 1; i <= 32; i++) {
         const auto it = config.find("side_art_" + std::to_string(i));
         if (it == config.end()) {
             continue;

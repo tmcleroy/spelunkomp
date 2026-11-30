@@ -16,6 +16,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Side art follows the stage**: Side art picture's Follow the stage shows the stage's own picture while it is
   played (Mushihimesama's five stage illustrations). A side art moment can need a run of its own (a later stage's,
   begun there), each made in turn.
+- **Side art everywhere**: every game has its own now (Deathsmiles, its MegaBlack Label and Akai Katana had none),
+  128 pictures in all: each ship type, pilot and element doll on the select screens (DoDonPachi Dai-Ou-Jou's
+  Type-B, Shotia, Leinyan and Exy; SaiDaiOuJou's three girls; Futari's Palm; Ketsui's Type-B; Deathsmiles' five;
+  ESP Ra.De.'s three; Guwange's three and their stories; Mazinger Z's robots; Air Gallet's comic panels), up to 32 a
+  game.
 - **More side art**: Guwange's player select, story drawings and stage 1 card; Ketsui's Type-A pilots; the Rose
   sisters in both Ibara; Futari's stage 1 illustration in all four sets; the launch in the three Dai-Fukkatsu and
   DoDonPachi; SaiDaiOuJou's Element Doll; DoDonPachi II's pilot and stage 1 card.

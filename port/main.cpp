@@ -593,7 +593,7 @@ int main(int argc, char **argv) {
     // settings as a new board has them, free play and the moments' features and controls, no window shown, no sound,
     // and each moment's picture written; then the program ends
     const port::SideArtPlan sideArtPlan = port::ReadSideArtPlan(config);
-    std::map<uint64_t, const port::SideArtMoment *> sideArtAt;
+    std::multimap<uint64_t, const port::SideArtMoment *> sideArtAt; // (several may share a frame)
     size_t sideArtSaved = 0;
     const std::vector<std::string> sideArtRuns = sideArtPlan.Runs();
     if (sideArtHere) {
@@ -681,7 +681,7 @@ int main(int argc, char **argv) {
         }
         for (const port::SideArtMoment &m : sideArtPlan.moments) {
             if (m.Run() == sideArtRuns[run]) {
-                sideArtAt[m.frame] = &m;
+                sideArtAt.emplace(m.frame, &m);
                 stopAfter = std::max(stopAfter, m.frame + 1);
             }
         }
@@ -3956,7 +3956,7 @@ int main(int argc, char **argv) {
         if (const auto it = shots.find(frameCount); it != shots.end()) {
             WritePng(it->second.c_str(), turned.data(), static_cast<uint32_t>(turnedW), static_cast<uint32_t>(turnedH));
         }
-        if (const auto it = sideArtAt.find(frameCount); it != sideArtAt.end()) {
+        for (auto [it, end] = sideArtAt.equal_range(frameCount); it != end; ++it) {
             if (port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
                 sideArtSaved++;
             } else {
