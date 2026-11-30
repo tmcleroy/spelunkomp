@@ -3,7 +3,7 @@
 What the collection gives for learning these games, what each part rests on and how it is checked. The list of what
 is still to come is in ROADMAP.md.
 
-Everything here is a feature (the launcher's Features page, the in-game menu's Training mode page under Alternative modes), off unless chosen: with
+Everything here is a feature (the in-game menu's Training tab, and its Modes tab for Dodge training and attract mode), off unless chosen: with
 all of them off the game plays exactly as the board. None of them adds a frame of lag: the practice point and rewind
 do their keeping after a frame is on show.
 
@@ -234,7 +234,7 @@ reads each one's value now ("" hides it).
 
 ## Gadgets (runtime/game.h: Game::gadgets; port/gadgets.h)
 
-The feature "Gadgets" (Training mode page, every game): framed panels in the space a stood-up picture leaves
+The feature "Gadgets" (the Gadgets page under Game, every game: for any play, not only training): framed panels in the space a stood-up picture leaves
 at its sides in a wide window.
 Drawn on a picture of their own a whole fraction of the window's size (about 360 lines, so each of its dots is a few
 of the window's pixels, sharp), laid over the window as the touch controls' layer is (those, while they show, come

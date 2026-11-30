@@ -132,6 +132,9 @@ namespace {
         if (name == "keep_awake") {
             return Share::Own; // (on the Game page, but this machine's: how its processor waits)
         }
+        if (name.rfind("side_art", 0) == 0) {
+            return Share::Own; // (on the Gadgets page, but only pictures beside the game's: port/side_art.h)
+        }
         if (category == "Game" || category == "Board") {
             return Share::Host; // (the Board page's settings: the host's board, its EEPROM, is the match's)
         }

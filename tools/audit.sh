@@ -29,14 +29,16 @@ check "nothing made from a game (translated code, recordings, listings, memory d
 # (a file a tool makes from recordings of the game's play holds the game's own data: its patterns, its palettes)
 check "no data recorded from a game's play" "$(grep_files -l -e '^// Made by .* from recordings of play' || true)"
 check "every game has its game.cfg" "$(grep -E '^games/[^/]+/' "$LIST" | cut -d/ -f2 | sort -u | while read -r g; do [ -f "games/$g/game.cfg" ] || echo "games/$g"; done)"
-check "no pictures but the README's, no sound or video" "$(grep -iE '\.(png|jpe?g|gif|bmp|ppm|tga|webp|mp4|mov|webm|wav|ogg|mp3|flac)$' "$LIST" | grep -vE '^docs/screenshots/([a-z0-9_]+/)?[a-z0-9_-]+\.(png|jpg|gif)$' | grep -vx 'recomp-common/launcher/flags\.png' || true)"
+# (the app's own icon, drawn from scratch by assets/icon/icon.py, and its Android forms)
+check "no pictures but the README's and the icon's, no sound or video" "$(grep -iE '\.(png|jpe?g|gif|bmp|ppm|tga|webp|mp4|mov|webm|wav|ogg|mp3|flac)$' "$LIST" | grep -vE '^docs/screenshots/([a-z0-9_]+/)?[a-z0-9_-]+\.(png|jpg|gif)$' | grep -vx 'recomp-common/launcher/flags\.png' | grep -vE '^assets/icon/png/icon-[0-9]+\.png$' | grep -vE '^android/app/src/main/res/mipmap-[a-z]+/ic_launcher(_round|_foreground)?\.png$' || true)"
 # (the hashes of the files recomp-common's copy holds, and the checksums of what the builds download, are not keys)
 check "no key-like hex strings (32 digits or more)" "$(grep_files '(^|[^0-9a-fA-F.])[0-9a-fA-F]{32,}([^0-9a-fA-F]|$)' | grep -vE 'URL_HASH SHA256=[0-9a-f]{64}|SHA256=[0-9a-f]{64}|_SHA256: [0-9a-f]{64}|_COMMIT=[0-9a-f]{40}$|^\.github/workflows/' \
     | grep -vE '^games/[^/]+/game\.cfg:[0-9]+:cipher_sha1 = [0-9a-f]{40}$' || true)"
 # (a key or a cipher's table written out as a list of numbers: 256 or more byte-sized hex numbers in one {...} or
 # [...], C's or Python's. The PGM games' tables are worked out from the player's own ROM, machine/pgm_crypt.cpp, and
-# game.cfg has only their SHA-1, above. port/shaders.inc is the SPIR-V tools/gen_shaders.py compiles our shaders to)
-check "no key-like tables (256 byte values or more in a list) outside third_party/" "$(grep -vE "$others" "$LIST" | grep -vx 'port/shaders\.inc' | while read -r f; do \
+# game.cfg has only their SHA-1, above. port/shaders.inc is the SPIR-V tools/gen_shaders.py compiles our shaders to; assets/icon/icon_png.h is the icon as a PNG, from
+# assets/icon/icon.py's drawing)
+check "no key-like tables (256 byte values or more in a list) outside third_party/" "$(grep -vE "$others" "$LIST" | grep -vx 'port/shaders\.inc' | grep -vx 'assets/icon/icon_png\.h' | while read -r f; do \
     [ -f "$f" ] && grep -qI . "$f" && echo "$f"; done | tr '\n' '\0' | LC_ALL=C xargs -0 awk '
     function look(text, name,   block, n) {
         while (match(text, /[{[][[:space:]0-9A-Fa-fxXuU,]*[]}]/)) {
@@ -82,8 +84,9 @@ check "third_party/ holds only what the notices list" "$(grep '^third_party/' "$
 check "files that name another project in their first lines are in the notices" "$(grep -vE "$others" "$LIST" | grep -E '\.(h|c|cpp|inc|py|frag|vert)$' | while read -r f; do \
     head -12 "$f" | grep -qE 'BSD-3-Clause|FBNeo|FinalBurn|Musashi|libretro|license: *BSD|SPDX-License-Identifier: (BSD|MIT|Zlib|GPL-2|LGPL|MPL)' || continue; \
     grep -qF -e "$f" -e "${f%.*}.*" -e "${f%.*}\`" THIRD_PARTY_NOTICES.md || echo "$f"; done)"
-# (third_party/'s files have their own licences, and recomp-common/ its own lines)
-check "every source file has its license and copyright lines" "$(grep -vE "$others" "$LIST" | grep -E '\.(h|c|cpp|inc|ipp|frag|vert|py|sh|mk|cmake|cfg|yml)$|CMakeLists\.txt$|(^|/)Makefile$|(^|/)Dockerfile$' | while read -r f; do \
+# (third_party/'s files have their own licences, and recomp-common/ its own lines; assets/icon/icon_png.h is written by
+# recomp-common's tools/make_icons.sh, with its licence line only)
+check "every source file has its license and copyright lines" "$(grep -vE "$others" "$LIST" | grep -vx 'assets/icon/icon_png\.h' | grep -E '\.(h|c|cpp|inc|ipp|frag|vert|py|sh|mk|cmake|cfg|yml)$|CMakeLists\.txt$|(^|/)Makefile$|(^|/)Dockerfile$' | while read -r f; do \
     head -5 "$f" | grep -q 'SPDX-License-Identifier: GPL-3.0-only' && head -5 "$f" | grep -q 'Copyright (C) 20[0-9][0-9] ' || echo "$f"; done)"
 check "the README and the notices are there" "$(for f in README.md LICENSE THIRD_PARTY_NOTICES.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md CHANGELOG.md VERSION; do [ -f "$f" ] || echo "missing: $f"; done)"
 [ "$fail" = 0 ] || { echo "audit failed"; exit 1; }

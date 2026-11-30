@@ -125,11 +125,11 @@ memcheck_all() { # DIR ROMS WORK
         id=${game%%:*} title=${game#*:}
         [ "$title" != "$game" ] || title=0
         [ -x "$1/$id" ] || { echo "error: no program $1/$id" >&2; echo "case $id"; echo "end $id missing"; continue; }
-        run_case "$id" "$id" "$title" free_play=1 "$1" "$2" "$3"
+        run_case "$id" "$id" "$title" "free_play=1${MEMCHECK_FEATURES:+,$MEMCHECK_FEATURES}" "$1" "$2" "$3"
         [ "$STUCK" = 0 ] || return 0
         [ "$id" != "$MEMCHECK_REWIND" ] || rewound=$title
     done
     if [ -n "$rewound" ]; then
-        run_case "$MEMCHECK_REWIND+rewind" "$MEMCHECK_REWIND" "$rewound" free_play=1,rewind=1 "$1" "$2" "$3"
+        run_case "$MEMCHECK_REWIND+rewind" "$MEMCHECK_REWIND" "$rewound" "free_play=1,rewind=1${MEMCHECK_FEATURES:+,$MEMCHECK_FEATURES}" "$1" "$2" "$3"
     fi
 }
