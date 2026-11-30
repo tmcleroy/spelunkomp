@@ -108,8 +108,9 @@ The games' names are their owners' trademarks.
   games themselves have ([more](docs/LAG.md)).
 - **Drawn by the GPU, exact to the pixel**, with integer scaling; the picture stood up for an ordinary screen, or as
   the cabinet has it for a screen on its side; RetroArch's CRT and scanline shaders.
-- **An arcade monitor**: full screen at the board's own resolution (or a super resolution), synced to the screen
-  with a frame delay; on Windows the mode made at the board's exact rate with Switchres, as GroovyMAME does.
+- **CRTs with one setting**: set CRT output and the game goes full screen on the CRT at its own lines and exact rate, synced
+  to the screen with a frame delay; on Windows the mode made with Switchres as it starts, as GroovyMAME does, with
+  nothing to install, and the picture's size and place set on the CRT itself.
 - **The board's slowdown**, on unless you turn it off: the CPU's time to the cycle, the CV1000's cache, bus and
   blitter, and the PGM's video memory, so the busy scenes slow down where a board does ([Accuracy](#accuracy)).
 - **Slow motion and frame advance** for study: down to 1/8 speed, or a frame at a time, the game's frames unchanged.
