@@ -450,6 +450,30 @@ struct Controls {
 
 } // namespace
 
+// The sound device's buffer, frames: small, so that little waits there (docs/LAG.md's Sound). On Android it is a
+// whole number of the device's own blocks (GameActivity.java's RECOMP_AUDIO_BURST, often 192 or 240), at least
+// 10 ms of them: 256, the size elsewhere, is no multiple of those, and AAudio given it (with room for only two) ran
+// short at a steady beat, a crackle every half second or so (a Retroid Pocket 5, cps2recomp). SPELUNK_AUDIO_FRAMES
+// sets it.
+static int AudioFrames() {
+    if (const char *forced = getenv("SPELUNK_AUDIO_FRAMES"); forced && atoi(forced) > 0) {
+        return atoi(forced);
+    }
+#ifdef __ANDROID__
+    const char *burstText = getenv("RECOMP_AUDIO_BURST");
+    const char *rateText = getenv("RECOMP_AUDIO_RATE");
+    const int burst = burstText ? atoi(burstText) : 0;
+    const int rate = rateText && atoi(rateText) > 0 ? atoi(rateText) : 48000;
+    if (burst <= 0) {
+        return rate / 50; // (not told: 20 ms, SDL's own choice on Android)
+    }
+    const int least = rate / 100;
+    return std::max(1, (least + burst - 1) / burst) * burst;
+#else
+    return 256;
+#endif
+}
+
 int main(int argc, char **argv) {
 #ifdef __ANDROID__
     port::StartOnAndroid();
@@ -886,7 +910,8 @@ int main(int argc, char **argv) {
                             SDL_HINT_OVERRIDE);
 #endif
     // (the sound device asked for small buffers, as cps2recomp asks: little waits there; docs/LAG.md's Sound)
-    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "256");
+    const int audioFrames = AudioFrames();
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(audioFrames).c_str());
 #if defined(__linux__) && !defined(__ANDROID__)
     // (started by Steam, as on a Steam Deck in Game Mode: the Deck's own controller through Steam Input's pad, not SDL's
     // HIDAPI driver for it, which every 200 updates feeds the controller's watchdog with feature reports that wait on
@@ -3976,7 +4001,8 @@ int main(int argc, char **argv) {
         // its own frame's.
         const recomp::layout::Speed rate = recomp::layout::SpeedOf(speed);
         if (audio && !muted && !fast && !unseen && !booting) {
-            constexpr double kAudioWaiting = 0.010, kAudioMost = 0.045;
+            // (a device taking bigger blocks, Android's, needs more waiting: a block must find what it takes)
+            const double kAudioWaiting = audioFrames > 256 ? 0.006 + audioFrames / 48000.0 : 0.010, kAudioMost = std::max(0.045, kAudioWaiting + 0.035);
             const double pace = paused ? 1.0 : static_cast<double>(rate.frames) / rate.ticks;
             const double waiting = SDL_GetAudioStreamQueued(audio) / (2.0 * audioRate) / pace;
             audioSeen.empty += audioSteady > 60 && waiting <= 0;
