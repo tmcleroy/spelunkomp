@@ -5,6 +5,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Make side art** (the launcher's Games page, Tools): every game's side art made from your ROM sets at once, two
+  games at a time, with a bar, instead of the first time each is played. Side art is made 2.5 times faster, and shows
+  each picture as soon as it is made.
+- **Gadgets and side art in Steam's Game Mode**: the games open full screen there, so the room beside the picture is
+  theirs (gamescope's own bars had it); elsewhere the window opens wide with either on.
+- **Export pictures** (Capture > Scene export): the game's pictures, its title and illustrations as Side art has them, written
+  as PNG files to exports/pictures beside your saves, made from your ROM set the first time; Show pictures folder
+  opens it (not on Android).
 - **A leaner in-game menu**: each tab keeps what a player changes while playing, the most changed first (Game: free
   play, run-ahead, autofire; Display: the shader, the picture's shape and scaling, the readouts). Set-once settings moved to the
   launcher: the board's settings (a Board card on the game's page), the arcade monitor, how the monitor stands (Screen,
@@ -23,6 +31,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Side art follows the stage**: Side art picture's Follow the stage shows the stage's own picture while it is
   played (Mushihimesama's five stage illustrations). A side art moment can need a run of its own (a later stage's,
   begun there), each made in turn.
+- **Side art everywhere**: every game has its own now (Deathsmiles, its MegaBlack Label and Akai Katana had none),
+  128 pictures in all: each ship type, pilot and element doll on the select screens (DoDonPachi Dai-Ou-Jou's
+  Type-B, Shotia, Leinyan and Exy; SaiDaiOuJou's three girls; Futari's Palm; Ketsui's Type-B; Deathsmiles' five;
+  ESP Ra.De.'s three; Guwange's three and their stories; Mazinger Z's robots; Air Gallet's comic panels), up to 32 a
+  game.
 - **More side art**: Guwange's player select, story drawings and stage 1 card; Ketsui's Type-A pilots; the Rose
   sisters in both Ibara; Futari's stage 1 illustration in all four sets; the launch in the three Dai-Fukkatsu and
   DoDonPachi; SaiDaiOuJou's Element Doll; DoDonPachi II's pilot and stage 1 card.

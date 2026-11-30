@@ -269,7 +269,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                                      0, {"As the game has them"}};
             std::vector<std::string> names;
             bool stages = false;
-            for (int i = 1; i <= 8; i++) {
+            for (int i = 1; i <= 32; i++) {
                 const std::string moment = GameConfigValue(("side_art_" + std::to_string(i)).c_str());
                 if (!moment.empty()) {
                     std::string name = moment.substr(0, moment.find('|'));

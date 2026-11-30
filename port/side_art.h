@@ -13,7 +13,7 @@
 //                                                 side_art_features names them, and that run's controls, as
 //                                                 side_art_press: none, side_art_press's. The moments that need the
 //                                                 same are made in one run, and each set of them in a run of its own)
-//   side_art_2 = ...                              (up to 8: the first on the left, the second on the right)
+//   side_art_2 = ...                              (up to 32: the first on the left, the second on the right)
 //   side_art_features = start_stage=2             (the features the run has, as --features names them; free play always)
 //   side_art_press = 3000:4:0x10 4100:2:0x10:2    (the controls held, as --press: FRAME:COUNT:BITS[:PLAYER]; a
 //                                                 FRAME:COUNT:BITS written s... is the switches', as --system)
@@ -78,7 +78,7 @@ struct SideArtPlan {
 // game.cfg's moments (none: the game has no side art yet)
 inline SideArtPlan ReadSideArtPlan(const std::map<std::string, std::string> &config) {
     SideArtPlan plan;
-    for (int i = 1; i <= 8; i++) {
+    for (int i = 1; i <= 32; i++) {
         const auto it = config.find("side_art_" + std::to_string(i));
         if (it == config.end()) {
             continue;
@@ -155,13 +155,37 @@ inline bool SaveSideArt(const std::string &folder, const SideArtMoment &m, const
     return WritePng(path.c_str(), cut.data(), static_cast<uint32_t>(cw), static_cast<uint32_t>(ch));
 }
 
-// side-art.txt, written last: the plan's key, then each picture made and its pixel shape
-inline void FinishSideArt(const std::string &folder, const SideArtPlan &plan, double pixelAspect) {
+// side-art.txt: the plan's key, then each picture and its pixel shape. Written after each run too (`done` false),
+// "making" in the key's place, so that the game shows the pictures made so far (one not made yet reads as none) and
+// makes them all again next time if it is stopped
+inline void FinishSideArt(const std::string &folder, const SideArtPlan &plan, double pixelAspect, bool done = true) {
     std::ofstream out(SideArtPath(folder) / "side-art.txt");
-    out << plan.Key() << "\n";
+    out << (done ? plan.Key() : std::string("making")) << "\n";
     for (const SideArtMoment &m : plan.moments) {
         out << m.file << " " << pixelAspect << "\n";
     }
+}
+
+// Export pictures (the Capture tab's): each picture made for the plan copied to `out` as "<game> <name>.png",
+// a name that is a file name everywhere; the number copied, or -1 with none copied
+inline int ExportSideArt(const std::string &folder, const SideArtPlan &plan, const std::string &out, const std::string &game) {
+    std::error_code e;
+    const std::filesystem::path to = SideArtPath(out);
+    std::filesystem::create_directories(to, e);
+    int copied = 0;
+    for (const SideArtMoment &m : plan.moments) {
+        std::string name;
+        for (const char c : game + " " + m.name) { // (other marks left out: "Ketsui: Kizuna" as "Ketsui Kizuna")
+            const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ' ';
+            if (ok && !(c == ' ' && (name.empty() || name.back() == ' '))) {
+                name += c;
+            }
+        }
+        e.clear();
+        std::filesystem::copy_file(SideArtPath(folder) / m.file, to / (name + ".png"), std::filesystem::copy_options::overwrite_existing, e);
+        copied += e ? 0 : 1;
+    }
+    return copied ? copied : -1;
 }
 
 class SideArt {

@@ -100,7 +100,8 @@ The games' names are their owners' trademarks.
   the chain and hyper gauges, chips, zan, the next drops and medals, boss life, the second loop's terms and the score
   each stage made, read from the game's own memory.
 - **Side art**: or the game's own pictures there instead: its title screen and the pictures between its stages,
-  made from your ROM set the first time, one each side or one split across both, whole or filling the side.
+  made from your ROM set the first time, one each side or one split across both, whole or filling the side; or all of
+  them exported as PNG files.
 - **Online play** with rollback: a game's two-player mode with someone on another machine, by a code or from the
   lobby. Nothing to set up on either router ([more](docs/ONLINE.md)).
 - **No added lag**: the controls are read the moment the game reads them, and run-ahead takes out the frames of lag the

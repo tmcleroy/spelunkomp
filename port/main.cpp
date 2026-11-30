@@ -485,7 +485,7 @@ int main(int argc, char **argv) {
     int windowSizeW = 0, windowSizeH = 0; // (--window-size)
     std::string shaderFile; // (--shader FILE: that preset, whatever the Shader feature says)
     bool fullscreen = false, mute = false, softwareOnly = false, checkVideo = false, rollbackTest = false;
-    uint64_t stopAfter = 0, frameCount = 0, netMenuHostAt = 0, beginNowAt = 0, attractAt = 0, commandAt = 0;
+    uint64_t stopAfter = 0, frameCount = 0, netMenuHostAt = 0, beginNowAt = 0, attractAt = 0, commandAt = 0, exportAt = 0;
     int commandAtWhich = 0;
     // (checks: --real-time, a run of --frames paced as play is, with its sound; --speed, the Speed row's place;
     // --step-test FRAME:N, stopped at FRAME and then N frames on one at a time, then on as before)
@@ -499,7 +499,7 @@ int main(int argc, char **argv) {
     std::string soundLog; // (--sound-log FILE: the sound as the board made it, each frame's, raw: checks)
     std::string startState; // (--load-state FILE: the board as a headless runner's state, at the start)
     std::string sideArtOut; // (--make-side-art FOLDER: the run through game.cfg's side art moments, unseen: port/side_art.h)
-    bool hiddenWindow = false;
+    bool hiddenWindow = false, sideArtHere = false;
     int sideArtRun = -1;
     std::string inputLog; // (--input-log FILE: a line per frame, the board's frame and the controls the game was given: checks)
     std::string stateLog; // (--state-log FILE: a line per game frame, the board's frame and its state's hash after it: checks)
@@ -621,6 +621,8 @@ int main(int argc, char **argv) {
             stepTestLeft = count;
         } else if (a == "--attract" && i + 1 < argc) {
             attractAt = strtoull(argv[++i], nullptr, 0); // (tests: Attract mode's Start chosen at this frame)
+        } else if (a == "--export-pictures" && i + 1 < argc) {
+            exportAt = strtoull(argv[++i], nullptr, 0); // (tests: the Capture tab's Export pictures chosen at this frame)
         } else if (a == "--begin-now" && i + 1 < argc) {
             beginNowAt = strtoull(argv[++i], nullptr, 0); // (tests: the menu's Begin at the stage chosen at this frame)
         } else if (a == "--command" && i + 1 < argc) {
@@ -630,6 +632,8 @@ int main(int argc, char **argv) {
             sscanf(argv[++i], "%dx%d", &windowSizeW, &windowSizeH); // (checks: the window's size in points, WxH)
         } else if (a == "--make-side-art" && i + 1 < argc) {
             sideArtOut = argv[++i];
+        } else if (a == "--make-side-art-here") {
+            sideArtHere = true; // (the launcher's Make side art: into the saves folder's side-art/, unless made already)
         } else if (a == "--side-art-run" && i + 1 < argc) {
             sideArtRun = atoi(argv[++i]); // (--make-side-art's: only the moments of this run of theirs, port/side_art.h)
         } else if (a == "--features" && i + 1 < argc) {
@@ -664,14 +668,32 @@ int main(int argc, char **argv) {
     // settings as a new board has them, free play and the moments' features and controls, no window shown, no sound,
     // and each moment's picture written; then the program ends
     const port::SideArtPlan sideArtPlan = port::ReadSideArtPlan(config);
-    std::map<uint64_t, const port::SideArtMoment *> sideArtAt;
+    std::multimap<uint64_t, const port::SideArtMoment *> sideArtAt; // (several may share a frame)
     size_t sideArtSaved = 0;
     const std::vector<std::string> sideArtRuns = sideArtPlan.Runs();
+    if (sideArtHere) {
+        sideArtOut = (savesFolder.empty() ? std::string(".") : savesFolder) + "/side-art";
+        if (!sideArtPlan.moments.empty() && port::SideArtMade(sideArtOut, sideArtPlan)) {
+            printf("side art: made already in %s\n", sideArtOut.c_str());
+            return 0;
+        }
+    }
     if (!sideArtOut.empty()) {
         if (sideArtPlan.moments.empty()) {
             fprintf(stderr, "side art: none for this game (game.cfg has no side_art_1)\n");
             return 2;
         }
+        // (a pixel's shape, which a run of several writes in .pixel-shape for the one making them)
+        auto pixelShape = [&]() {
+            double aspect = 1;
+            if (FILE *f = fopen((sideArtOut + "/.pixel-shape").c_str(), "r")) {
+                if (fscanf(f, "%lf", &aspect) != 1) {
+                    aspect = 1;
+                }
+                fclose(f);
+            }
+            return aspect;
+        };
         if (sideArtRuns.size() > 1 && sideArtRun < 0) {
             // (moments that need runs of their own: this program run again for each, one after another, then
             // side-art.txt once every picture is made)
@@ -699,15 +721,8 @@ int main(int argc, char **argv) {
                     return 1;
                 }
                 SDL_DestroyProcess(run);
+                port::FinishSideArt(sideArtOut, sideArtPlan, pixelShape(), r + 1 == sideArtRuns.size()); // (the game shows them so far)
             }
-            double aspect = 1;
-            if (FILE *f = fopen((sideArtOut + "/.pixel-shape").c_str(), "r")) {
-                if (fscanf(f, "%lf", &aspect) != 1) {
-                    aspect = 1;
-                }
-                fclose(f);
-            }
-            port::FinishSideArt(sideArtOut, sideArtPlan, aspect);
             printf("side art: %zu pictures in %zu runs in %s\n", sideArtPlan.moments.size(), sideArtRuns.size(), sideArtOut.c_str());
             return 0;
         }
@@ -741,7 +756,7 @@ int main(int argc, char **argv) {
         }
         for (const port::SideArtMoment &m : sideArtPlan.moments) {
             if (m.Run() == sideArtRuns[run]) {
-                sideArtAt[m.frame] = &m;
+                sideArtAt.emplace(m.frame, &m);
                 stopAfter = std::max(stopAfter, m.frame + 1);
             }
         }
@@ -1056,6 +1071,23 @@ int main(int argc, char **argv) {
     };
     int startW = 720, startH = 960;
     windowSizeFor(0, startW, startH);
+    // (the panels beside the picture, gadgets or side art, on: the window wide, 16:9, as tall, or the most of the
+    // display it may take, for the room beside the picture they are drawn in)
+    auto featureOn = [&](const char *name) { return FeatureIndex(name) < features.size() && features[FeatureIndex(name)] != 0; };
+    if ((featureOn("gadgets") || featureOn("side_art")) && startW * 9 < startH * 16) {
+        SDL_Rect usable{0, 0, 1280, 800};
+        SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
+        const float scale = std::min({1.0f, usable.w * 0.9f / (startH * 16 / 9.0f), usable.h * 0.9f / startH});
+        startH = static_cast<int>(std::lround(startH * scale));
+        startW = startH * 16 / 9;
+    }
+#ifdef __linux__
+    // (gamescope, the Steam Deck's and Steam Machine's Game Mode: it scales any window to the screen with bars of its
+    // own, so a window shaped like the picture has no room beside it; full screen there is the screen's own shape)
+    if (const char *desktop = getenv("XDG_CURRENT_DESKTOP"); (desktop && strcmp(desktop, "gamescope") == 0) || getenv("GAMESCOPE_WAYLAND_DISPLAY")) {
+        fullscreen = fullscreen || sideArtOut.empty(); // (not side art's run, hidden)
+    }
+#endif
     if (windowSizeW > 0 && windowSizeH > 0) {
         startW = windowSizeW;
         startH = windowSizeH;
@@ -1089,6 +1121,7 @@ int main(int argc, char **argv) {
     port::SideArt sideArt;
     SDL_Process *sideArtMaking = nullptr;
     bool sideArtTried = false;
+    std::filesystem::file_time_type sideArtListed{}; // (side-art.txt as last read while they are made)
     const std::string sideArtFolder = (savesFolder.empty() ? std::string(".") : savesFolder) + "/side-art";
     const size_t touchAt = FeatureIndex("touch_controls");
     // The picture: the native renderer, or (--software, or no GPU that will do) the software blitter's through SDL's
@@ -1437,7 +1470,10 @@ int main(int argc, char **argv) {
             }
             windowShotNow.clear();
         }
-        SDL_RenderPresent(renderer);
+        if (sideArtOut.empty()) { // (side art's run is never seen: a hidden window's present waits for a drawable the
+                                  // system gives it a few times a second, three quarters of the run on macOS)
+            SDL_RenderPresent(renderer);
+        }
     };
     auto readScreen = [&](uint32_t *out) { hw.ReadScreen(out); };
 
@@ -1674,8 +1710,21 @@ int main(int argc, char **argv) {
     const recomp::MenuCommand folderRow{kScenePage, "Show scenes folder",
                                         "Opens exports/scenes beside your saves, where Save scene and Record clip write, in your file "
                                         "manager."};
+    // (the Capture tab's, after the scene's, where the game has side art and the system can run this program again: port/side_art.h)
+    const recomp::MenuCommand exportRow{kScenePage, "Export pictures",
+                                        "Writes the game's pictures (its title, illustrations and the like, as Side art has them) as PNG "
+                                        "files, exactly as the board shows them, to exports/pictures beside your saves. Made from your "
+                                        "ROM set the first time, unseen, in a minute or so."};
+    const recomp::MenuCommand picturesFolderRow{kScenePage, "Show pictures folder",
+                                                "Opens exports/pictures beside your saves, where Export pictures writes, in your file "
+                                                "manager."};
+#ifdef __ANDROID__
+    const bool hasPictures = false; // (no running this program again on a phone)
+#else
+    const bool hasPictures = !sideArtPlan.moments.empty();
+#endif
     bool hostWanted = false, attractWanted = false;
-    int firstGameCommand = 0, stepCommand = -1, attractCommand = -1, sceneCommand = -1;
+    int firstGameCommand = 0, stepCommand = -1, attractCommand = -1, sceneCommand = -1, picturesCommand = -1;
     auto setHostRow = [&](bool hosting) {
         menuConfig.commands = {hosting ? stopRow : hostRow};
         if (ThisGame().beginNow) {
@@ -1694,6 +1743,11 @@ int main(int argc, char **argv) {
 #ifndef __ANDROID__
         menuConfig.commands.push_back(folderRow); // (a phone has no file manager to show it in)
 #endif
+        if (hasPictures) {
+            picturesCommand = static_cast<int>(menuConfig.commands.size());
+            menuConfig.commands.push_back(exportRow);
+            menuConfig.commands.push_back(picturesFolderRow);
+        }
         menu.Configure(menuConfig);
     };
     // The Display page's Your own preset, under the Shader (recomp-common/own_shaders.h): the presets in the shaders
@@ -2303,8 +2357,7 @@ int main(int argc, char **argv) {
     };
     // (the Scene export page's Show scenes folder: made if there is none yet, and opened in the file manager, as a
     // file:// link SDL hands the system)
-    auto showScenesFolder = [&]() {
-        const std::string folder = scenesFolder();
+    auto showFolder = [&](const std::string &folder) {
         std::error_code error;
         std::filesystem::create_directories(std::filesystem::path(std::u8string(folder.begin(), folder.end())), error);
         std::string url = "file://";
@@ -2325,8 +2378,52 @@ int main(int argc, char **argv) {
             }
         }
         if (!SDL_OpenURL(url.c_str())) {
-            fprintf(stderr, "scene: could not open %s: %s\n", folder.c_str(), SDL_GetError());
-            say("THE SCENES FOLDER COULD NOT BE OPENED");
+            fprintf(stderr, "could not open %s: %s\n", folder.c_str(), SDL_GetError());
+            say("THE FOLDER COULD NOT BE OPENED");
+        }
+    };
+    auto showScenesFolder = [&]() { showFolder(scenesFolder()); };
+    // Side art's pictures made (port/side_art.h): by this program run again, unseen, a minute or so; Side art takes
+    // them, or Export pictures (exportWanted), when it ends. This program: as it was started, where that names its
+    // folder, as the launcher's does; else beside the base path (not the base path in a macOS app: its Resources)
+    bool exportWanted = false;
+    auto makeSideArt = [&]() {
+        if (sideArtMaking) {
+            return true;
+        }
+        const std::string started = argv[0];
+        const char *base = SDL_GetBasePath();
+        const std::string self = started.find_first_of("/\\") != std::string::npos ? started : std::string(base ? base : "") + started;
+        std::vector<std::string> args = {self, "--make-side-art", sideArtFolder};
+        if (!romFolder.empty()) {
+            args.insert(args.end(), {"--roms", romFolder});
+        }
+        if (!configPath.empty()) {
+            args.insert(args.end(), {"--game", configPath});
+        }
+        std::vector<const char *> argList;
+        for (const std::string &arg : args) {
+            argList.push_back(arg.c_str());
+        }
+        argList.push_back(nullptr);
+        sideArtMaking = SDL_CreateProcess(argList.data(), false);
+        return sideArtMaking != nullptr;
+    };
+    auto picturesFolder = [&]() { return (savesFolder.empty() ? std::string(".") : savesFolder) + "/exports/pictures/"; };
+    auto exportPictures = [&]() {
+        const int n = port::ExportSideArt(sideArtFolder, sideArtPlan, picturesFolder(), config.count("name") ? config["name"] : gameId);
+        say(n > 0 ? std::to_string(n) + (n == 1 ? " PICTURE" : " PICTURES") + " EXPORTED TO EXPORTS/PICTURES"
+                  : "THE PICTURES COULD NOT BE EXPORTED");
+    };
+    // (the Capture tab's Export pictures: at once when made, else once they are)
+    auto wantExport = [&]() {
+        if (!sideArtMaking && port::SideArtMade(sideArtFolder, sideArtPlan)) {
+            exportPictures();
+        } else if (makeSideArt()) {
+            exportWanted = true;
+            say("MAKING THE PICTURES FROM THE GAME...");
+        } else {
+            say("THE PICTURES COULD NOT BE MADE");
         }
     };
     auto sceneClip = [&]() {
@@ -2409,6 +2506,10 @@ int main(int argc, char **argv) {
                 saveScene();
             } else if (chosen.id == sceneCommand + 1) {
                 sceneClip();
+            } else if (picturesCommand >= 0 && chosen.id == picturesCommand) {
+                wantExport();
+            } else if (picturesCommand >= 0 && chosen.id == picturesCommand + 1) {
+                showFolder(picturesFolder());
             } else if (chosen.id == sceneCommand + 2) {
                 showScenesFolder();
             } else if (chosen.id == attractCommand) {
@@ -3251,6 +3352,9 @@ int main(int argc, char **argv) {
             endAttract();
             resetBoard();
         }
+        if (exportAt && frameCount == exportAt && hasPictures) {
+            wantExport();
+        }
         if ((attractWanted || (attractAt && frameCount == attractAt)) && !netOn) {
             // (attract mode: no other mode, the board started again with no coin in)
             if (ThisGame().command) {
@@ -3822,43 +3926,44 @@ int main(int argc, char **argv) {
             } else if (gadgets.Off()) {
                 gadgetsStale = true;
             }
-            // (side art, where the gadgets show nothing: port/side_art.h)
-            if (const size_t at = FeatureIndex("side_art"); at < features.size() && features[at]) {
-                if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
-                    sideArtTried = true;
-                    if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
-                        // (made by this program run again, unseen: a few seconds; its pictures taken when it ends)
-                        // (this program: as it was started, where that names its folder, as the launcher's does; else
-                        // beside the base path. Not the base path in a macOS app, which is its Resources)
-                        const std::string started = argv[0];
-                        const char *base = SDL_GetBasePath();
-                        const std::string self = started.find_first_of("/\\") != std::string::npos
-                                                     ? started
-                                                     : std::string(base ? base : "") + started;
-                        std::vector<std::string> args = {self, "--make-side-art", sideArtFolder};
-                        if (!romFolder.empty()) {
-                            args.insert(args.end(), {"--roms", romFolder});
-                        }
-                        if (!configPath.empty()) {
-                            args.insert(args.end(), {"--game", configPath});
-                        }
-                        std::vector<const char *> argList;
-                        for (const std::string &arg : args) {
-                            argList.push_back(arg.c_str());
-                        }
-                        argList.push_back(nullptr);
-                        sideArtMaking = SDL_CreateProcess(argList.data(), false);
-                        say(sideArtMaking ? "MAKING SIDE ART FROM THE GAME..." : "SIDE ART COULD NOT BE MADE");
-                    } else {
+            // (side art, where the gadgets show nothing: port/side_art.h; its pictures made by this program run again,
+            // for it or for Export pictures, taken when that ends)
+            const size_t sideArtFeature = FeatureIndex("side_art");
+            const bool sideArtOn = sideArtFeature < features.size() && features[sideArtFeature];
+            if (sideArtMaking) {
+                int code = 0;
+                // (the pictures made so far, shown while the rest are made: side-art.txt written again after each run)
+                if (sideArtOn && frameCount % 30 == 0) {
+                    std::error_code e;
+                    const auto when = std::filesystem::last_write_time(port::SideArtPath(sideArtFolder) / "side-art.txt", e);
+                    if (!e && when != sideArtListed) {
+                        sideArtListed = when;
                         sideArt.Load(sideArtFolder);
                     }
                 }
-                if (sideArtMaking) {
-                    int code = 0;
-                    if (SDL_WaitProcess(sideArtMaking, false, &code)) {
-                        SDL_DestroyProcess(sideArtMaking);
-                        sideArtMaking = nullptr;
+                if (SDL_WaitProcess(sideArtMaking, false, &code)) {
+                    SDL_DestroyProcess(sideArtMaking);
+                    sideArtMaking = nullptr;
+                    if (sideArtOn) {
                         say(code == 0 && sideArt.Load(sideArtFolder) ? "SIDE ART MADE" : "SIDE ART COULD NOT BE MADE");
+                    }
+                    if (exportWanted) {
+                        exportWanted = false;
+                        if (code == 0) {
+                            exportPictures();
+                        } else {
+                            say("THE PICTURES COULD NOT BE MADE");
+                        }
+                    }
+                }
+            }
+            if (const size_t at = sideArtFeature; sideArtOn) {
+                if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
+                    sideArtTried = true;
+                    if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
+                        say(makeSideArt() ? "MAKING SIDE ART FROM THE GAME..." : "SIDE ART COULD NOT BE MADE");
+                    } else {
+                        sideArt.Load(sideArtFolder);
                     }
                 }
                 auto value = [&](const char *name) { return FeatureIndex(name) < features.size() ? features[FeatureIndex(name)] : 0; };
@@ -4046,7 +4151,7 @@ int main(int argc, char **argv) {
         if (const auto it = shots.find(frameCount); it != shots.end()) {
             WritePng(it->second.c_str(), turned.data(), static_cast<uint32_t>(turnedW), static_cast<uint32_t>(turnedH));
         }
-        if (const auto it = sideArtAt.find(frameCount); it != sideArtAt.end()) {
+        for (auto [it, end] = sideArtAt.equal_range(frameCount); it != end; ++it) {
             if (port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
                 sideArtSaved++;
             } else {
