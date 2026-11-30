@@ -26,19 +26,20 @@ namespace {
         std::vector<Json> items;
         struct Field; // (a name and its value: defined below, where Json is whole; a pair of Json in Json is not)
         std::vector<Field> fields;
-        const Json *operator[](const char *name) const {
-            for (const auto &[key, value] : fields) {
-                if (key == name) {
-                    return &value;
-                }
-            }
-            return nullptr;
-        }
+        const Json *operator[](const char *name) const;
     };
     struct Json::Field {
         std::string key;
         Json value;
     };
+    const Json *Json::operator[](const char *name) const {
+        for (const auto &[key, value] : fields) {
+            if (key == name) {
+                return &value;
+            }
+        }
+        return nullptr;
+    }
     struct JsonReader {
         const std::string &s;
         size_t at = 0;
