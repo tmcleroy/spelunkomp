@@ -7223,11 +7223,12 @@ void App::library_grid(float width) {
         }
         loading_games_ = false;
     }
-    // (no game set up yet: where the games would be, the way to find them)
+    // (no game set up yet: the way to find them, over every game the collection has, dimmed, so a new player sees
+    // what is in it; each tile's pane has its own Choose ROM set…)
     if (collection_ && titled().empty()) {
         ui::gap(8);
         find_card(std::min(width, px(kContentMaxWidth)));
-        return;
+        ui::gap(16);
     }
     // (each game, then its mods, which have tiles of their own)
     std::vector<size_t> games;
