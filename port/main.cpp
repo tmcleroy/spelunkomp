@@ -599,6 +599,17 @@ int main(int argc, char **argv) {
             fprintf(stderr, "side art: none for this game (game.cfg has no side_art_1)\n");
             return 2;
         }
+        // (a pixel's shape, which a run of several writes in .pixel-shape for the one making them)
+        auto pixelShape = [&]() {
+            double aspect = 1;
+            if (FILE *f = fopen((sideArtOut + "/.pixel-shape").c_str(), "r")) {
+                if (fscanf(f, "%lf", &aspect) != 1) {
+                    aspect = 1;
+                }
+                fclose(f);
+            }
+            return aspect;
+        };
         if (sideArtRuns.size() > 1 && sideArtRun < 0) {
             // (moments that need runs of their own: this program run again for each, one after another, then
             // side-art.txt once every picture is made)
@@ -626,15 +637,8 @@ int main(int argc, char **argv) {
                     return 1;
                 }
                 SDL_DestroyProcess(run);
+                port::FinishSideArt(sideArtOut, sideArtPlan, pixelShape(), r + 1 == sideArtRuns.size()); // (the game shows them so far)
             }
-            double aspect = 1;
-            if (FILE *f = fopen((sideArtOut + "/.pixel-shape").c_str(), "r")) {
-                if (fscanf(f, "%lf", &aspect) != 1) {
-                    aspect = 1;
-                }
-                fclose(f);
-            }
-            port::FinishSideArt(sideArtOut, sideArtPlan, aspect);
             printf("side art: %zu pictures in %zu runs in %s\n", sideArtPlan.moments.size(), sideArtRuns.size(), sideArtOut.c_str());
             return 0;
         }
@@ -1013,6 +1017,7 @@ int main(int argc, char **argv) {
     port::SideArt sideArt;
     SDL_Process *sideArtMaking = nullptr;
     bool sideArtTried = false;
+    std::filesystem::file_time_type sideArtListed{}; // (side-art.txt as last read while they are made)
     const std::string sideArtFolder = (savesFolder.empty() ? std::string(".") : savesFolder) + "/side-art";
     const size_t touchAt = FeatureIndex("touch_controls");
     // The picture: the native renderer, or (--software, or no GPU that will do) the software blitter's through SDL's
@@ -1361,7 +1366,10 @@ int main(int argc, char **argv) {
             }
             windowShotNow.clear();
         }
-        SDL_RenderPresent(renderer);
+        if (sideArtOut.empty()) { // (side art's run is never seen: a hidden window's present waits for a drawable the
+                                  // system gives it a few times a second, three quarters of the run on macOS)
+            SDL_RenderPresent(renderer);
+        }
     };
     auto readScreen = [&](uint32_t *out) { hw.ReadScreen(out); };
 
@@ -3704,6 +3712,15 @@ int main(int argc, char **argv) {
             const bool sideArtOn = sideArtFeature < features.size() && features[sideArtFeature];
             if (sideArtMaking) {
                 int code = 0;
+                // (the pictures made so far, shown while the rest are made: side-art.txt written again after each run)
+                if (sideArtOn && frameCount % 30 == 0) {
+                    std::error_code e;
+                    const auto when = std::filesystem::last_write_time(port::SideArtPath(sideArtFolder) / "side-art.txt", e);
+                    if (!e && when != sideArtListed) {
+                        sideArtListed = when;
+                        sideArt.Load(sideArtFolder);
+                    }
+                }
                 if (SDL_WaitProcess(sideArtMaking, false, &code)) {
                     SDL_DestroyProcess(sideArtMaking);
                     sideArtMaking = nullptr;

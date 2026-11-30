@@ -155,10 +155,12 @@ inline bool SaveSideArt(const std::string &folder, const SideArtMoment &m, const
     return WritePng(path.c_str(), cut.data(), static_cast<uint32_t>(cw), static_cast<uint32_t>(ch));
 }
 
-// side-art.txt, written last: the plan's key, then each picture made and its pixel shape
-inline void FinishSideArt(const std::string &folder, const SideArtPlan &plan, double pixelAspect) {
+// side-art.txt: the plan's key, then each picture and its pixel shape. Written after each run too (`done` false),
+// "making" in the key's place, so that the game shows the pictures made so far (one not made yet reads as none) and
+// makes them all again next time if it is stopped
+inline void FinishSideArt(const std::string &folder, const SideArtPlan &plan, double pixelAspect, bool done = true) {
     std::ofstream out(SideArtPath(folder) / "side-art.txt");
-    out << plan.Key() << "\n";
+    out << (done ? plan.Key() : std::string("making")) << "\n";
     for (const SideArtMoment &m : plan.moments) {
         out << m.file << " " << pixelAspect << "\n";
     }
