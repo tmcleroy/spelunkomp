@@ -49,6 +49,12 @@ public:
     // What is laid over the whole window after that (the touch controls: port/touch.h), stretched to it smoothly; the
     // same kind of pixels. None (nullptr): nothing
     void SetWindowLayer(const uint32_t *pixels, int width, int height, bool sharp = false);
+    // The game's own picture, blurred and dimmed to cover the window, drawn under the picture shown by each Show after
+    // this (Side art: Blurred game, port/backdrop.h): the unshaded picture made smaller and smaller and blurred in a few
+    // small passes in OpenGL, never read back. Off: none
+    void SetBackdrop(bool on) {
+        m_backdrop = on;
+    }
     // Each picture shown waits for the screen's refresh (on: full screen at an arcade monitor's mode, paced by the
     // screen, recomp-common/arcade_screen.h), or (off, as Open leaves it) is shown the moment it is done
     void SetVsync(bool on);
@@ -69,6 +75,13 @@ private:
     std::vector<uint32_t> m_last;
     int m_lastWidth = 0, m_lastHeight = 0;
     void Keep();
+    // (the backdrop: its textures with a framebuffer each, a quarter of the picture as shown, an eighth and two a sixteenth,
+    // and the program that draws a pass of it)
+    bool m_backdrop = false;
+    uint32_t m_bd[4] = {}, m_bdFrame[4] = {}, m_bdProgram = 0;
+    int m_bdW[4] = {}, m_bdH[4] = {};
+    void Backdrop(const SDL_FRect &where, int turn, int windowWidth, int windowHeight);
+    void BackdropPass(uint32_t from, int frameIndex, int w, int h, int turn, float stepX, float stepY, float bright, const float *map);
     // (the overlay's texture, and the program that draws a texture into a rectangle of the window, turned or blended)
     uint32_t m_overlay = 0, m_layer = 0, m_program = 0, m_array = 0;
     int m_overlayWidth = 0, m_overlayHeight = 0, m_layerWidth = 0, m_layerHeight = 0;

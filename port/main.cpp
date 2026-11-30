@@ -51,6 +51,7 @@
 #include "sound_filter.h"
 #include "gadgets.h"
 #include "../runtime/dodge_custom.h"
+#include "backdrop.h"
 #include "side_art.h"
 #include "touch.h"
 #ifdef __ANDROID__
@@ -486,7 +487,7 @@ int main(int argc, char **argv) {
     int speedAtStart = -1;
     uint64_t stepTestAt = 0, stepTestLeft = 0;
     std::map<uint64_t, bool> sceneShots; // (--save-scene FRAME, --record-clip FRAME: the scene export at a frame)
-    std::map<uint64_t, std::string> shots, windowShots; // (--window-shot: the window's own pixels, as scaled)
+    std::map<uint64_t, std::string> shots, windowShots, gpuWindowShots; // (--window-shot: the window's own pixels, as scaled)
     std::map<uint64_t, std::string> ramDumps;           // (--dump-ram FRAME:file: main RAM as the board holds it, for finding a game's facts)
     std::string windowShotNow, pictureLog; // (--picture-log FILE: a line per frame, the frame and a hash of the picture shown)
     std::string soundLog; // (--sound-log FILE: the sound as the board made it, each frame's, raw: checks)
@@ -559,6 +560,9 @@ int main(int argc, char **argv) {
         } else if (a == "--shot" && i + 1 < argc) {
             const std::string v = argv[++i]; // FRAME:file.png (the picture as the window shows it)
             shots[strtoull(v.substr(0, v.find(':')).c_str(), nullptr, 0)] = v.substr(v.find(':') + 1);
+        } else if (a == "--gpu-window-shot" && i + 1 < argc) {
+            const std::string v = argv[++i]; // FRAME:file.png (checks: the whole window as the GPU draws it, backdrop and layers too)
+            gpuWindowShots[strtoull(v.substr(0, v.find(':')).c_str(), nullptr, 0)] = v.substr(v.find(':') + 1);
         } else if (a == "--save-scene" && i + 1 < argc) {
             sceneShots[strtoull(argv[++i], nullptr, 0)] = false; // (checks: Save scene at this frame)
         } else if (a == "--record-clip" && i + 1 < argc) {
@@ -1135,8 +1139,13 @@ int main(int argc, char **argv) {
     const bool useGpu = hw.Init(preset.empty() ? window : nullptr, softwareOnly, checkVideo);
     SDL_Renderer *renderer = nullptr;
     SDL_Texture *texture = nullptr;
-    int textureW = 0, textureH = 0;
+    int textureW = 0, textureH = 0, lastBackdropW = 0, lastBackdropH = 0;
     std::unique_ptr<port::Shading> shading;
+    // Side art's Blurred game in SDL's renderer (the GPU's and the shader's draw it themselves, port/backdrop.h): the
+    // picture halved by linear filtering into small textures, down to about 20 across, and the last stretched to cover
+    // the window, dimmed; nothing is read back
+    bool rendererBackdrop = false;
+    std::vector<SDL_Texture *> backdropTextures;
     bool overlayStale = false; // (the shader's overlay to be given the tools' writing again)
     bool rendererVsync = false; // (SDL's renderer waits for the screen's refresh: setVsync)
     // The window made again, for OpenGL or not, where it is and as large
@@ -1447,6 +1456,45 @@ int main(int argc, char **argv) {
         SDL_UpdateTexture(texture, nullptr, pixels.data(), w * 4);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
+        if (rendererBackdrop) {
+            if (backdropTextures.empty() || textureW != lastBackdropW || textureH != lastBackdropH) {
+                for (SDL_Texture *t : backdropTextures) {
+                    SDL_DestroyTexture(t);
+                }
+                backdropTextures.clear();
+                lastBackdropW = textureW;
+                lastBackdropH = textureH;
+                for (int bw = textureW / 2, bh = textureH / 2; bw >= 20 && bh >= 15; bw /= 2, bh /= 2) {
+                    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, bw, bh);
+                    if (!t) {
+                        break;
+                    }
+                    SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+                    backdropTextures.push_back(t);
+                }
+            }
+            if (!backdropTextures.empty()) {
+                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+                SDL_Texture *from = texture;
+                for (SDL_Texture *t : backdropTextures) {
+                    SDL_SetRenderTarget(renderer, t);
+                    SDL_RenderTexture(renderer, from, nullptr, nullptr);
+                    from = t;
+                }
+                SDL_SetRenderTarget(renderer, nullptr);
+                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+                int ow = 0, oh = 0;
+                SDL_GetCurrentRenderOutputSize(renderer, &ow, &oh);
+                float map[4];
+                port::BackdropCover(to.w, to.h, static_cast<float>(ow), static_cast<float>(oh), map);
+                const SDL_FRect crop{map[2] * static_cast<float>(from->w), map[3] * static_cast<float>(from->h), map[0] * static_cast<float>(from->w),
+                                     map[1] * static_cast<float>(from->h)};
+                const Uint8 level = static_cast<Uint8>(port::kBackdropBright * 255.0f + 0.5f);
+                SDL_SetTextureColorMod(from, level, level, level);
+                SDL_RenderTexture(renderer, from, &crop, nullptr);
+                SDL_SetTextureColorMod(from, 255, 255, 255);
+            }
+        }
         SDL_RenderTexture(renderer, texture, nullptr, &to);
         if (touchTexture) {
             SDL_RenderTexture(renderer, touchTexture, nullptr, nullptr);
@@ -2953,6 +3001,7 @@ int main(int argc, char **argv) {
     uint64_t fpsFrom = SDL_GetTicksNS();
     unsigned fpsFrames = 0;
     double fpsRate = 0;
+    uint64_t lastShownAt = 0; // (the last frame handed to the screen at the board's pace, for the FPS gadget)
     // The open menu answers a finger itself, the touch controls on or off (with them off and no gamepad, it is the only
     // way back to them): a finger put down on it chooses the row under it, lifted where it went down does what a click
     // does there, and slid up or down moves through the rows a row at a time. A finger on one of the touch controls'
@@ -4029,7 +4078,15 @@ int main(int argc, char **argv) {
             // (side art, where the gadgets show nothing: port/side_art.h; its pictures made by this program run again,
             // for it or for Export pictures, taken when that ends)
             const size_t sideArtFeature = FeatureIndex("side_art");
-            const bool sideArtOn = sideArtFeature < features.size() && features[sideArtFeature];
+            // (1 On and 2 Split: the game's pictures; 3 Blurred game: its own picture, live, under the window's picture
+            // in each way of showing it, port/backdrop.h)
+            const int sideArtChoice = sideArtFeature < features.size() ? features[sideArtFeature] : 0;
+            const bool sideArtOn = sideArtChoice == 1 || sideArtChoice == 2;
+            hw.gpu.SetBackdrop(sideArtChoice == 3);
+            if (shading) {
+                shading->SetBackdrop(sideArtChoice == 3);
+            }
+            rendererBackdrop = sideArtChoice == 3;
             if (sideArtMaking) {
                 int code = 0;
                 // (the pictures made so far, shown while the rest are made: side-art.txt written again after each run)
@@ -4125,6 +4182,9 @@ int main(int argc, char **argv) {
         if (const auto it = windowShots.find(frameCount); it != windowShots.end()) {
             windowShotNow = it->second;
         }
+        if (const auto it = gpuWindowShots.find(frameCount); it != gpuWindowShots.end() && useGpu && !shading) {
+            hw.gpu.SetWindowShot(it->second);
+        }
         if (useGpu && !shading && !windowShotNow.empty()) {
             int shotW = 0, shotH = 0;
             canvasSize(shotW, shotH);
@@ -4147,6 +4207,16 @@ int main(int argc, char **argv) {
         }
         presentPicture();
         fpsFrames++;
+        {
+            // (the FPS gadget's: the wall-clock time between presents, at the board's pace only; not the pause, the menu,
+            // fast forward, a check's run as fast as it goes)
+            const uint64_t shownAt = SDL_GetTicksNS();
+            const bool atPace = frameCounted && !fast && speed == recomp::layout::kFull && !unseen &&
+                                !((stopAfter && !realTime && !netOn && !waitingHost));
+            const double targetMs = std::chrono::duration<double, std::milli>(frameTime).count();
+            gadgets.HostFrame(atPace && lastShownAt ? static_cast<double>(shownAt - lastShownAt) / 1e6 : 0.0, targetMs, fpsRate);
+            lastShownAt = atPace ? shownAt : 0;
+        }
         if (const uint64_t now = SDL_GetTicksNS(); now - fpsFrom >= 500000000ull) {
             fpsRate = fpsFrames * 1e9 / static_cast<double>(now - fpsFrom);
             fpsFrom = now;

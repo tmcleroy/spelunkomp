@@ -15,6 +15,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **CRT picture**: the picture's size and place on the CRT, set on the CRT itself from the menu (Display > Arcade
   monitor; Windows, with the CRT output on): a test grid, the d-pad moving it and the shoulders sizing it, kept for every
   game on the computer, the other recomp ports too.
+- **FPS**, a gadget every game has (Game > Gadgets): this machine's frame rate as a graph over the last half minute, with
+  the rate as a number and a red bar where a frame came late, so you can see when your system drops frames. It times
+  the frames shown, not the game's own speed, which the SPEED gadget shows: a game that slows down on its own stays flat here.
+- **Side art: Blurred game.** A new choice for Side art in every game, with no pictures to make: each side shows the
+  game's own picture as it plays, enlarged to cover the side, blurred and dimmed, never over the picture. It is drawn by
+  the graphics card (the picture made smaller in a few tiny passes, then stretched over the window), so there is no lag and
+  no cost to speak of, at any window size; the shader's path and a vertical (stood-up) picture have it too, and the
+  gadgets are drawn over it.
 - **Side art's Follow the stage in more games**: a picture for every stage in DoDonPachi II, Deathsmiles and its
   MegaBlack Label (each place's opening view, whatever order you play them in), Guwange and Mushihimesama Matsuri; it is
   offered only where a game has pictures of two stages or more (not the Futari games, which show none after the first).

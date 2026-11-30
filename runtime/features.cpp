@@ -243,7 +243,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                         "Panels in the space beside the picture: what "
                         "the game keeps and does not show, read from its memory as it plays (its own: " +
                             std::string(ThisGame().gadgets.empty() ? "none yet" : GadgetTitles()) +
-                            "), the game's speed, the controls held" + (ThisGame().score ? ", the score each stage made" : "") +
+                            "), the game's speed, this machine's frame rate (red where it dropped frames), the controls held" + (ThisGame().score ? ", the score each stage made" : "") +
                             (ThisGame().readouts.empty() || !ThisGame().gadgets.empty() ? "" : ", the scoring readouts") +
                             ". None when the picture fills the window's width; never over the picture, and the game "
                             "runs as it does without them.",
@@ -251,12 +251,14 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
 #ifndef __ANDROID__
         // (port/side_art.h: the game's own pictures, made from the player's ROM set by the game program)
         list.push_back({"side_art", kGadgetsPage, "Side art",
-                        "The game's own pictures in the space beside the picture: its title screen, and in some games the "
-                        "pictures between its stages. On: one each side. Split: one picture across both sides, its left half "
+                        "What fills the space beside the picture: the game's own pictures (its title screen, and in some games "
+                        "the pictures between its stages), or a blur of the game itself. On: one each side. Split: one picture across both sides, its left half "
                         "on the left and its right half on the right. Made from your ROM set the first time (a few seconds, "
                         "unseen), kept in the game's folder (side-art/); your own left.png, right.png or split.png there is "
-                        "shown instead. With the gadgets on too, they are drawn over it.",
-                        0, {"Off", "On", "Split"}});
+                        "shown instead. Blurred game: no pictures needed, in any game: each side shows the game's own picture as "
+                        "it plays, enlarged to cover the side, blurred and dimmed, never over the picture (drawn by the "
+                        "graphics card, nothing read back: no lag). With the gadgets on too, they are drawn over it.",
+                        0, {"Off", "On", "Split", "Blurred game"}});
         list.push_back({"side_art_size", kGadgetsPage, "Side art size",
                         "Fit: each picture whole, as large as fits, over a blurred copy of itself. Fill: made as large as "
                         "fills the side, cut where it is larger.",
