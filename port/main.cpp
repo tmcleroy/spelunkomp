@@ -2953,6 +2953,7 @@ int main(int argc, char **argv) {
     uint64_t fpsFrom = SDL_GetTicksNS();
     unsigned fpsFrames = 0;
     double fpsRate = 0;
+    uint64_t lastShownAt = 0; // (the last frame handed to the screen at the board's pace, for the FPS gadget)
     // The open menu answers a finger itself, the touch controls on or off (with them off and no gamepad, it is the only
     // way back to them): a finger put down on it chooses the row under it, lifted where it went down does what a click
     // does there, and slid up or down moves through the rows a row at a time. A finger on one of the touch controls'
@@ -4145,6 +4146,16 @@ int main(int argc, char **argv) {
         }
         presentPicture();
         fpsFrames++;
+        {
+            // (the FPS gadget's: the wall-clock time between presents, at the board's pace only; not the pause, the menu,
+            // fast forward, a check's run as fast as it goes)
+            const uint64_t shownAt = SDL_GetTicksNS();
+            const bool atPace = frameCounted && !fast && speed == recomp::layout::kFull && !unseen &&
+                                !((stopAfter && !realTime && !netOn && !waitingHost));
+            const double targetMs = std::chrono::duration<double, std::milli>(frameTime).count();
+            gadgets.HostFrame(atPace && lastShownAt ? static_cast<double>(shownAt - lastShownAt) / 1e6 : 0.0, targetMs, fpsRate);
+            lastShownAt = atPace ? shownAt : 0;
+        }
         if (const uint64_t now = SDL_GetTicksNS(); now - fpsFrom >= 500000000ull) {
             fpsRate = fpsFrames * 1e9 / static_cast<double>(now - fpsFrom);
             fpsFrom = now;
