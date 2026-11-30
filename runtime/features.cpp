@@ -243,7 +243,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                         "Panels in the space beside the picture: what "
                         "the game keeps and does not show, read from its memory as it plays (its own: " +
                             std::string(ThisGame().gadgets.empty() ? "none yet" : GadgetTitles()) +
-                            "), the game's speed, the controls held" + (ThisGame().score ? ", the score each stage made" : "") +
+                            "), the game's speed, this machine's frame rate (red where it dropped frames), the controls held" + (ThisGame().score ? ", the score each stage made" : "") +
                             (ThisGame().readouts.empty() || !ThisGame().gadgets.empty() ? "" : ", the scoring readouts") +
                             ". None when the picture fills the window's width; never over the picture, and the game "
                             "runs as it does without them.",
