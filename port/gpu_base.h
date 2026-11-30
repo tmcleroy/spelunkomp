@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace spelunk {
@@ -35,6 +36,19 @@ public:
     // to it, over the picture and its overlay; as SetOverlay's pixels. None: none. `sharp`: its pixels drawn as
     // squares (the gadgets, port/gadgets.h: a whole fraction of the window's size), not smoothed
     void SetWindowLayer(const uint32_t *pixels, int width, int height, bool sharp = false);
+    // The game's own picture, blurred, dimmed and stretched to cover the window, drawn under the picture and what is
+    // laid over it by each present of the screen after this (Side art: Blurred game, port/backdrop.h): made from the
+    // picture the screen shader draws, so a turned game is as the player sees it. On the GPU: the picture into a texture
+    // a quarter of its size on the screen, halved twice with linear filtering, blurred in four small passes, then one
+    // pass into the window. Off: none
+    void SetBackdrop(bool on) {
+        m_backdrop = on;
+    }
+    // (checks: the whole window as the next present of the screen draws it, backdrop, picture, readouts and layer, drawn
+    // into a texture the size of the window and written to this PNG file; a hidden window too, which is never shown)
+    void SetWindowShot(const std::string &path) {
+        m_shotPath = path;
+    }
     // Shows a picture made on the CPU (32 bits a pixel, red in the low byte) instead of the screen
     void PresentPicture(const uint32_t *pixels, int width, int height, const SDL_FRect &to);
     // The window drawn into from now on, the one before let go of; none: no window (presents show nothing). The device
@@ -142,6 +156,22 @@ private:
     int m_pictureW = 0, m_pictureH = 0, m_overlayW = 0, m_overlayH = 0, m_layerW = 0, m_layerH = 0;
     bool m_overlayOn = false, m_layerOn = false, m_layerSharp = false;
     SDL_GPUSampler *m_linear = nullptr; // (the window's layer, stretched smoothly)
+    // The backdrop (SetBackdrop): its textures (the picture's quarter, an eighth, and two a sixteenth for the blur), the
+    // shader and pipeline, and what the window's pass draws from them
+    bool m_backdrop = false;
+    std::string m_shotPath;
+    SDL_GPUShader *m_backdropShader = nullptr;
+    SDL_GPUGraphicsPipeline *m_backdropPipeline = nullptr;
+    SDL_GPUTexture *m_bd[4] = {};
+    int m_bdW[4] = {}, m_bdH[4] = {};
+    SDL_GPUTexture *m_bdShown = nullptr; // (the texture the window's pass stretches; none: no backdrop this present)
+    float m_bdMap[4] = {1, 1, 0, 0};
+    SDL_GPUSampler *Linear();
+    void ReleaseBackdropTextures();
+    void BuildBackdrop(SDL_GPUCommandBuffer *cmd, SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture *texture, const int32_t *params,
+                       const SDL_FRect &to, const SDL_FRect &whole);
+    void BackdropPass(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, SDL_GPUTexture *target, SDL_GPUTexture *from, float stepX,
+                      float stepY, float bright, const float *map);
     // A texture of these pixels, made again at another size, uploaded
     void Upload(SDL_GPUTexture *&texture, int &haveW, int &haveH, const uint32_t *pixels, int width, int height);
     SDL_GPUGraphicsPipeline *m_picturePipeline = nullptr, *m_overlayPipeline = nullptr;

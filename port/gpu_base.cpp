@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of spelunkomp.
+#include "backdrop.h"
 #include "gpu_base.h"
 #include "keep_awake.h"
+#include "png_write.h"
 
 #include "shaders.inc"
 
@@ -164,7 +166,8 @@ bool GpuBase::Open(SDL_Window *window) {
     m_fullVertex = MakeShader(k_full_vert_spirv, sizeof k_full_vert_spirv, k_full_vert_msl, false, 0, 0);
     m_pictureShader = MakeShader(k_picture_frag_spirv, sizeof k_picture_frag_spirv, k_picture_frag_msl, true, 1, 0);
     m_overlayShader = MakeShader(k_overlay_frag_spirv, sizeof k_overlay_frag_spirv, k_overlay_frag_msl, true, 1, 0);
-    if (!m_nearest || !m_fullVertex || !m_pictureShader || !m_overlayShader || !MakeWindowPipelines()) {
+    m_backdropShader = MakeShader(k_backdrop_frag_spirv, sizeof k_backdrop_frag_spirv, k_backdrop_frag_msl, true, 1, 1);
+    if (!m_nearest || !m_fullVertex || !m_pictureShader || !m_overlayShader || !m_backdropShader || !MakeWindowPipelines()) {
         Close();
         return false;
     }
@@ -199,7 +202,8 @@ void GpuBase::SetVsync(bool on) {
 }
 
 bool GpuBase::MakeWindowPipelines() {
-    for (SDL_GPUGraphicsPipeline **p : {&m_picturePipeline, &m_overlayPipeline, &m_screenPipeline}) {
+    ReleaseBackdropTextures(); // (made in the window's format)
+    for (SDL_GPUGraphicsPipeline **p : {&m_picturePipeline, &m_overlayPipeline, &m_screenPipeline, &m_backdropPipeline}) {
         if (*p) {
             SDL_ReleaseGPUGraphicsPipeline(m_device, *p);
             *p = nullptr;
@@ -209,6 +213,9 @@ bool GpuBase::MakeWindowPipelines() {
     m_overlayPipeline = MakePipeline(m_fullVertex, m_overlayShader, m_swapFormat, true);
     if (m_screenShader) {
         m_screenPipeline = MakePipeline(m_fullVertex, m_screenShader, m_swapFormat);
+    }
+    if (m_backdropShader) {
+        m_backdropPipeline = MakePipeline(m_fullVertex, m_backdropShader, m_swapFormat); // (none: no backdrop)
     }
     return m_picturePipeline && m_overlayPipeline && (!m_screenShader || m_screenPipeline);
 }
@@ -261,12 +268,13 @@ void GpuBase::Close() {
             SDL_ReleaseGPUTexture(m_device, t);
         }
     }
-    for (SDL_GPUGraphicsPipeline *p : {m_picturePipeline, m_overlayPipeline, m_screenPipeline}) {
+    ReleaseBackdropTextures();
+    for (SDL_GPUGraphicsPipeline *p : {m_picturePipeline, m_overlayPipeline, m_screenPipeline, m_backdropPipeline}) {
         if (p) {
             SDL_ReleaseGPUGraphicsPipeline(m_device, p);
         }
     }
-    for (SDL_GPUShader *s : {m_pictureShader, m_overlayShader, m_screenShader}) {
+    for (SDL_GPUShader *s : {m_pictureShader, m_overlayShader, m_screenShader, m_backdropShader}) {
         if (s) {
             SDL_ReleaseGPUShader(m_device, s);
         }
@@ -304,8 +312,8 @@ void GpuBase::Close() {
     m_picture = m_overlay = m_layer = nullptr;
     m_layerOn = false;
     m_linear = nullptr;
-    m_picturePipeline = m_overlayPipeline = m_screenPipeline = nullptr;
-    m_pictureShader = m_overlayShader = m_screenShader = nullptr;
+    m_picturePipeline = m_overlayPipeline = m_screenPipeline = m_backdropPipeline = nullptr;
+    m_pictureShader = m_overlayShader = m_screenShader = m_backdropShader = nullptr;
     m_upload = m_download = nullptr;
     m_uploadSize = m_downloadSize = 0;
     m_fullVertex = nullptr;
@@ -517,6 +525,12 @@ void GpuBase::Draw(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, bool clear
     info.store_op = SDL_GPU_STOREOP_STORE;
     info.clear_color = {0, 0, 0, clear ? 1.0f : 0.0f};
     SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &info, 1, nullptr);
+    if (whole && m_bdShown && m_backdropPipeline) {
+        // (the backdrop first, over the whole window: the picture and all over it are drawn on it)
+        const SDL_GPUViewport viewport{whole->x, whole->y, whole->w, whole->h, 0, 1};
+        SDL_SetGPUViewport(pass, &viewport);
+        BackdropPass(cmd, pass, nullptr, m_bdShown, 0, 0, port::kBackdropBright, m_bdMap);
+    }
     SDL_BindGPUGraphicsPipeline(pass, pipeline);
     if (to) {
         const SDL_GPUViewport viewport{to->x, to->y, to->w, to->h, 0, 1};
@@ -535,12 +549,7 @@ void GpuBase::Draw(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, bool clear
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     }
     if (whole && m_layerOn && m_layer) {
-        if (!m_linear) {
-            SDL_GPUSamplerCreateInfo info{};
-            info.min_filter = info.mag_filter = SDL_GPU_FILTER_LINEAR;
-            info.address_mode_u = info.address_mode_v = info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-            m_linear = SDL_CreateGPUSampler(m_device, &info);
-        }
+        Linear();
         const SDL_GPUViewport viewport{whole->x, whole->y, whole->w, whole->h, 0, 1};
         SDL_SetGPUViewport(pass, &viewport);
         SDL_BindGPUGraphicsPipeline(pass, m_overlayPipeline);
@@ -560,9 +569,38 @@ void GpuBase::Present(SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture *texture
     // minimised: SDL then gives no picture, and does not wait)
     if (m_window && AcquireSwapchain(cmd, &swapchain, &sw, &sh) && swapchain) {
         const SDL_FRect whole{0, 0, static_cast<float>(sw), static_cast<float>(sh)};
+        m_bdShown = nullptr;
+        if (m_backdrop && m_backdropPipeline && pipeline == m_screenPipeline && to.w >= 1 && to.h >= 1) {
+            BuildBackdrop(cmd, pipeline, texture, params, to, whole);
+        }
         Draw(cmd, swapchain, true, pipeline, texture, params, &to, overlay, &whole);
     }
     EndFrame(cmd);
+    if (!m_shotPath.empty() && pipeline == m_screenPipeline) {
+        int ow = 0, oh = 0;
+        OutputSize(ow, oh);
+        if (ow > 0 && oh > 0) {
+            const SDL_FRect whole{0, 0, static_cast<float>(ow), static_cast<float>(oh)};
+            SDL_GPUTexture *target = MakeTexture(m_swapFormat, ow, oh, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+            SDL_GPUCommandBuffer *shot = SDL_AcquireGPUCommandBuffer(m_device);
+            m_bdShown = nullptr;
+            if (m_backdrop && m_backdropPipeline && to.w >= 1 && to.h >= 1) {
+                BuildBackdrop(shot, pipeline, texture, params, to, whole);
+            }
+            Draw(shot, target, true, pipeline, texture, params, &to, overlay, &whole);
+            SDL_SubmitGPUCommandBuffer(shot);
+            std::vector<uint32_t> out(static_cast<size_t>(ow) * oh);
+            Download(target, 0, 0, ow, oh, out.data(), static_cast<uint32_t>(out.size() * 4));
+            SDL_ReleaseGPUTexture(m_device, target);
+            if (m_swapFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM || m_swapFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB) {
+                for (uint32_t &p : out) {
+                    p = (p & 0xFF00FF00u) | ((p & 0xFF) << 16) | ((p >> 16) & 0xFF);
+                }
+            }
+            WritePng(m_shotPath.c_str(), out.data(), static_cast<uint32_t>(ow), static_cast<uint32_t>(oh));
+        }
+        m_shotPath.clear();
+    }
 }
 
 void GpuBase::PresentToPixels(SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture *texture, const int32_t *params, int width, int height,
@@ -580,6 +618,87 @@ void GpuBase::PresentToPixels(SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture 
             p = (p & 0xFF00FF00u) | ((p & 0xFF) << 16) | ((p >> 16) & 0xFF);
         }
     }
+}
+
+SDL_GPUSampler *GpuBase::Linear() {
+    if (!m_linear) {
+        SDL_GPUSamplerCreateInfo info{};
+        info.min_filter = info.mag_filter = SDL_GPU_FILTER_LINEAR;
+        info.address_mode_u = info.address_mode_v = info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        m_linear = SDL_CreateGPUSampler(m_device, &info);
+    }
+    return m_linear;
+}
+
+void GpuBase::ReleaseBackdropTextures() {
+    for (int i = 0; i < 4; i++) {
+        if (m_bd[i]) {
+            SDL_ReleaseGPUTexture(m_device, m_bd[i]);
+        }
+        m_bd[i] = nullptr;
+        m_bdW[i] = m_bdH[i] = 0;
+    }
+    m_bdShown = nullptr;
+}
+
+// One pass of backdrop.frag from `from` into `target` (all of it), or, with `pass`, into the window's pass as it is (its
+// viewport set); `stepX`, `stepY`: the blur's taps' distance in `from`'s uv (none: a plain copy)
+void GpuBase::BackdropPass(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, SDL_GPUTexture *target, SDL_GPUTexture *from, float stepX,
+                           float stepY, float bright, const float *map) {
+    const bool own = pass == nullptr;
+    if (own) {
+        SDL_GPUColorTargetInfo info{};
+        info.texture = target;
+        info.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        info.store_op = SDL_GPU_STOREOP_STORE;
+        pass = SDL_BeginGPURenderPass(cmd, &info, 1, nullptr);
+    }
+    SDL_BindGPUGraphicsPipeline(pass, m_backdropPipeline);
+    const SDL_GPUTextureSamplerBinding binding{from, Linear()};
+    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+    const float uniforms[8] = {stepX, stepY, bright, 0, map[0], map[1], map[2], map[3]};
+    SDL_PushGPUFragmentUniformData(cmd, 0, uniforms, sizeof uniforms);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    if (own) {
+        SDL_EndGPURenderPass(pass);
+    }
+}
+
+void GpuBase::BuildBackdrop(SDL_GPUCommandBuffer *cmd, SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture *texture, const int32_t *params,
+                            const SDL_FRect &to, const SDL_FRect &whole) {
+    // (sizes: a quarter of the picture as the window shows it, then an eighth and a sixteenth, in its shape)
+    const int div[4] = {4, 8, 16, 16};
+    int w[4], h[4];
+    for (int i = 0; i < 4; i++) {
+        w[i] = std::max(8, static_cast<int>(to.w / static_cast<float>(div[i])));
+        h[i] = std::max(8, static_cast<int>(to.h / static_cast<float>(div[i])));
+        if (!m_bd[i] || m_bdW[i] != w[i] || m_bdH[i] != h[i]) {
+            if (m_bd[i]) {
+                SDL_WaitForGPUIdle(m_device); // (a size change, as the window is resized: not each frame)
+                SDL_ReleaseGPUTexture(m_device, m_bd[i]);
+            }
+            m_bd[i] = MakeTexture(m_swapFormat, w[i], h[i], SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+            m_bdW[i] = w[i];
+            m_bdH[i] = h[i];
+            if (!m_bd[i]) {
+                return;
+            }
+        }
+    }
+    const float all[4] = {1, 1, 0, 0};
+    const SDL_FRect small{0, 0, static_cast<float>(w[0]), static_cast<float>(h[0])};
+    Draw(cmd, m_bd[0], false, pipeline, texture, params, &small, false);
+    BackdropPass(cmd, nullptr, m_bd[1], m_bd[0], 0, 0, 1, all); // (each a plain halving: the mean of four texels)
+    BackdropPass(cmd, nullptr, m_bd[2], m_bd[1], 0, 0, 1, all);
+    // (two rounds of across and down, the taps two texels apart: a sixteenth of the picture is about 90 texels across,
+    // and the blur about a twentieth of its width)
+    const float sx = 2.0f / static_cast<float>(w[2]), sy = 2.0f / static_cast<float>(h[2]);
+    BackdropPass(cmd, nullptr, m_bd[3], m_bd[2], sx, 0, 1, all);
+    BackdropPass(cmd, nullptr, m_bd[2], m_bd[3], 0, sy, 1, all);
+    BackdropPass(cmd, nullptr, m_bd[3], m_bd[2], sx, 0, 1, all);
+    BackdropPass(cmd, nullptr, m_bd[2], m_bd[3], 0, sy, 1, all);
+    port::BackdropCover(to.w, to.h, whole.w, whole.h, m_bdMap);
+    m_bdShown = m_bd[2];
 }
 
 void GpuBase::Upload(SDL_GPUTexture *&texture, int &haveW, int &haveH, const uint32_t *pixels, int width, int height) {
