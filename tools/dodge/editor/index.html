@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Dodge Pattern Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a tool for players, built like a piece of the cabinet
+   IDEA a CAVE board's test screen: the playfield on its own, with the operator's switches beside it
+   PICTURE the live 240 x 320 playfield, the pattern firing at the ship you steer
+   COLOUR cabinet black #0c0a12, panel #17131f, ink #f3eefb, bullet pink #ff4f9a, laser cyan #38d4ff, amber #ffc23d for warnings
+   TYPE Chakra Petch (the arcade's lettering) + Inter
+   LAYOUT laptop: playfield left, sticky, full height; controls right in panels. Phone: playfield first, controls under it */
+:root{color-scheme:dark;--bg:#0c0a12;--panel:#17131f;--panel2:#201a2b;--edge:#2f2740;--ink:#f3eefb;--dim:#a99fbd;--pink:#ff4f9a;--cyan:#38d4ff;--amber:#ffc23d;--red:#ff5b5b}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg);color:var(--ink)}
+body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:20px;padding-block:20px;padding-left:max(2vw,16px,env(safe-area-inset-left,0px));padding-right:max(2vw,16px,env(safe-area-inset-right,0px));max-width:1500px;margin:0 auto}
+h1{font:700 34px/1.05 "Chakra Petch",sans-serif;letter-spacing:-.01em;margin:0}
+h2{font:700 18px/1.2 "Chakra Petch",sans-serif;margin:0}
+.stage{position:sticky;top:12px;align-self:start;display:flex;flex-direction:column;gap:10px;width:min(480px,calc(100vw - 32px))}
+.screen{position:relative;aspect-ratio:3/4;background:#05040a;border:2px solid var(--edge);border-radius:10px;overflow:hidden;touch-action:none;cursor:none}
+.screen canvas{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.stat{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:6px 9px}
+.stat b{display:block;overflow:hidden;text-overflow:ellipsis;font:700 18px/1.1 "Chakra Petch",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat span{color:var(--dim);font-size:13px}
+.stat.warn b{color:var(--amber)}
+button,select,input,textarea{font:inherit;color:var(--ink)}
+button{background:var(--panel2);border:1px solid var(--edge);border-radius:7px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--pink)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+button.on{background:var(--pink);border-color:var(--pink);color:#160811}
+button.small{min-height:32px;padding:4px 9px;font-size:13px}
+select,input[type=text],input[type=number],textarea{background:#0f0c17;border:1px solid var(--edge);border-radius:6px;padding:6px 8px;font-size:16px}
+input[type=number]{width:6.5em;font-variant-numeric:tabular-nums}
+.side{display:flex;flex-direction:column;gap:14px}
+.head{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between}
+.head p{margin:4px 0 0;color:var(--dim);max-width:60ch}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px}
+.panel>header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:2px 20px}
+.f input[type=number]{width:4.6em}
+.f{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:2px 6px;align-items:center;padding:4px 0}
+.f label{font-size:13px;color:var(--dim);grid-column:1/-1}
+.f .hint{grid-column:1/-1;font-size:13px;color:var(--dim)}
+/* (the slider: filled from its zero, or its least, to the value; a notch where zero is when zero is in the middle) */
+.rng{position:relative;--z:0;--v:0}
+.rng.zero::before{content:"";position:absolute;left:calc(8px + (100% - 16px) * var(--z));top:50%;width:2px;height:16px;transform:translate(-1px,-50%);background:var(--dim);border-radius:1px;pointer-events:none}
+.f input[type=range]{position:relative;display:block;width:100%;height:24px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+.f input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,#3a3150 0 calc(8px + (100% - 16px) * min(var(--z),var(--v))),var(--pink) 0 calc(8px + (100% - 16px) * max(var(--z),var(--v))),#3a3150 0)}
+.f input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to right,#3a3150 0 calc(8px + (100% - 16px) * min(var(--z),var(--v))),var(--pink) 0 calc(8px + (100% - 16px) * max(var(--z),var(--v))),#3a3150 0)}
+.f input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--ink);border:3px solid var(--pink)}
+.f input[type=range]::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:var(--ink);border:3px solid var(--pink)}
+.f input[type=range]:focus-visible{outline:none}
+.f input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--cyan)}
+.f .rs{min-height:30px;padding:2px 7px;font-size:14px;line-height:1}
+.f .rs.same{visibility:hidden}
+button:disabled{opacity:.4;cursor:default}
+button:disabled:hover{border-color:var(--edge)}
+#undo,#redo{max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msg{color:var(--dim);font-size:14px}
+.lib{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--edge);border-radius:9px;padding:8px 10px;margin-top:8px;background:var(--panel2)}
+.lib input[type=text]{flex:1 1 12em}
+.lib .note{flex:1 1 100%}
+.f input.expr{grid-column:1/3;width:100%}
+.sub.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.f button.fx{min-height:30px;padding:2px 7px;font-size:13px}
+.f button.fx.on{background:var(--cyan);border-color:var(--cyan);color:#04121a}
+.sub{color:var(--dim);font-size:13px;margin:10px 0 4px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.attack{border:1px solid var(--edge);border-radius:9px;padding:10px 12px;margin-top:10px;background:var(--panel2)}
+.attack>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.muz{display:flex;flex-wrap:wrap;gap:6px}
+.muz label{display:flex;gap:4px;align-items:center;font-size:13px;background:#0f0c17;border:1px solid var(--edge);border-radius:6px;padding:4px 8px}
+.err{color:var(--red);font-size:14px;min-height:1.2em}
+textarea{width:100%;min-height:220px;font:13px/1.45 ui-monospace,Menlo,monospace}
+.kind{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.note{color:var(--dim);font-size:13px}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.stage{position:static;width:100%;max-width:520px;margin:0 auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="stage" aria-label="Preview">
+    <div class="screen" id="screen"><canvas id="board" width="480" height="640"></canvas></div>
+    <div class="bar">
+      <button id="play" class="on">Pause</button>
+      <button id="restart">Restart</button>
+      <button id="stepOne">Step</button>
+      <select id="speed" aria-label="Speed"><option value="0.25">¼ speed</option><option value="0.5">½ speed</option><option value="1" selected>Full speed</option><option value="2">Double</option></select>
+      <select id="shipMode" aria-label="Ship"><option value="mouse">Ship: follows you</option><option value="still">Ship: stays put</option><option value="weave">Ship: weaves</option></select>
+      <select id="damageMode" aria-label="Shooting"><option value="0">Not shooting</option><option value="7">Shot (7 a frame)</option><option value="38">Laser (38 a frame)</option></select>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sTime">0.0 s</b><span>time</span></div>
+      <div class="stat"><b id="sPhase">1</b><span>phase</span></div>
+      <div class="stat"><b id="sLife">–</b><span>life</span></div>
+      <div class="stat" id="sBulletsBox"><b id="sBullets">0</b><span>on screen</span></div>
+      <div class="stat"><b id="sHits">0</b><span>hits</span></div>
+    </div>
+    <p class="note" id="limitNote">Move over the playfield to steer. The game holds about 200 bullets at once; past that it stops firing until some are gone.</p>
+  </section>
+
+  <section class="side">
+    <div class="head">
+      <div>
+        <h1>Dodge pattern editor</h1>
+        <p>Build patterns for Spelunkomp's Dodge training in DoDonPachi. The preview fires the game's own bullets with the game's own aims and motion, so what you see here is what the game fires.</p>
+      </div>
+      <div class="bar">
+        <select id="examples" aria-label="Examples"><option value="">Examples…</option></select>
+        <button id="newOne">New</button>
+        <button id="undo" disabled>Undo</button>
+        <button id="redo" disabled>Redo</button>
+        <label class="note" style="display:flex;gap:6px;align-items:center"><input type="file" id="openFile" accept=".json,application/json" hidden><button id="openBtn">Open file</button></label>
+        <button id="download" class="on">Save file</button>
+        <button id="copy">Copy</button>
+      </div>
+    </div>
+    <div><div class="err" id="err" role="alert"></div><div class="msg" id="msg" role="status"></div></div>
+    <div class="panel" id="patternPanel"></div>
+    <div class="panel" id="muzzlePanel"></div>
+    <div class="panel" id="phasePanel"></div>
+    <div class="panel" id="libPanel"></div>
+    <details class="panel">
+      <summary><h2 style="display:inline">The file</h2> <span class="note">edit or paste a pattern here, then Apply</span></summary>
+      <textarea id="json" spellcheck="false" aria-label="Pattern file"></textarea>
+      <div class="bar" style="margin-top:8px"><button id="applyJson">Apply</button><span class="note">Put saved files in the <b>dodge</b> folder beside the game's settings (macOS: ~/Library/Application Support/Spelunkomp/ddonpach/dodge; Linux and Steam Deck: ~/.local/share/Spelunkomp/ddonpach/dodge; Windows: %APPDATA%\Spelunkomp\ddonpach\dodge), then in the game: Alternative modes › Dodge training, Fires: My patterns.</span></div>
+    </details>
+  </section>
+</div>
+<script src="engine.js"></script>
+<script src="examples.js"></script>
+<script>
+{
+const D = Dodge;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const EXAMPLES = window.DODGE_EXAMPLES || [];
+let downloads = null;
+if (window.claude && window.claude.use) window.claude.use("downloads").then(d => { downloads = d; }, () => {});
+let doc = null, lib = [], history = [], ready = null, state = null, bullets = [], hits = 0, phaseTab = 0, frame = 0;
+
+// ---- The fields: [key, label, min, max, step, hint] ----
+const PATTERN_FIELDS = [["life", "Life", 0, 200000, 1000, v => v ? `about ${(v / 38 / 57.4).toFixed(1)} s of laser, ${(v / 7 / 57.4).toFixed(0)} s of shot` : "0: it can't be shot"]];
+const MOVE_FIELDS = [["x", "Sway across", 0, 100, 1, v => v ? "pixels each side" : "still"], ["xPeriod", "…every", 30, 1200, 10, v => (v / 57.4).toFixed(1) + " s"],
+                     ["y", "Sway up/down", 0, 80, 1, v => v ? "pixels each way" : "still"], ["yPeriod", "…every", 30, 1200, 10, v => (v / 57.4).toFixed(1) + " s"]];
+const MUZZLE_FIELDS = [["x", "Across", -110, 110, 1, v => v + " px from the middle"], ["y", "Down", -60, 220, 1, v => v + " px from the middle"],
+                       ["radius", "Circles at", 0, 100, 1, v => v ? v + " px round its place" : "doesn't circle"], ["turn", "Circle speed", -256, 256, 1, v => (v / 16).toFixed(1) + " of 256 a frame"],
+                       ["phase", "Circle start", 0, 255, 1, v => Math.round(v * 360 / 256) + "°"]];
+const PHASE_FIELDS = [["frames", "Lasts", 0, 3600, 30, v => v ? (v / 57.4).toFixed(1) + " s" : "until its life share, or for good"],
+                      ["lifeBelow", "Ends below", 0, 100, 1, v => v ? v + "% life" : "life doesn't end it"]];
+const ANGLE = v => typeof v === "number" ? `${v} of 256 (${Math.round(v * 360 / 256)}°)` : "";
+const ATTACK_GROUPS = [
+  ["When", [["start", "Starts at", 0, 1200, 1, v => "frame " + v + " of the phase"], ["every", "Every", 1, 120, 1, v => v + " frames"],
+            ["times", "Volleys", 0, 100, 1, v => v ? v + " in a round" : "without end"], ["rest", "Then rests", 0, 600, 1, v => v + " frames"]]],
+  ["Where it points", [["angle", "Angle", -128, 255, 1, ANGLE], ["spin", "Spin", -32, 32, 1, v => v + " a volley"], ["sweep", "Sweep", 0, 128, 1, v => v ? "± " + v : "none"],
+            ["sweepStep", "Sweep speed", 0, 32, 1, v => v + " a volley"], ["random", "Random", 0, 128, 1, v => v ? "± " + v : "none"], ["randomStep", "…in steps of", 1, 32, 1, v => v + ""],
+            ["track", "Follow", 0, 16, 1, v => v ? "turns " + v + " a volley toward the ship" : "aims straight at it"]]],
+  ["Shape", [["ways", "Ways", 1, 64, 1, v => v + " in a fan"], ["spread", "Spread", 0, 64, 1, v => v + " of 256 apart"], ["arms", "Arms", 1, 32, 1, v => v > 1 ? v + " round the circle" : "one"],
+            ["layers", "Layers", 1, 16, 1, v => v > 1 ? v + " speeds" : "one speed"], ["speedStep", "Layer step", -16, 16, 1, v => v + " a layer"]]],
+  ["Bullet", [["speed", "Speed", 1, 63, 1, v => typeof v === "number" ? (v / 8).toFixed(2) + " px a frame" : ""]]],
+];
+const MOTION = { straight: "", homing: "homes in", "homing-speeding": "homes in, speeds up", dip: "slows then speeds up", orb: "", curve: "curves", speeding: "speeds up", drop: "stops, spins, drops", held: "waits on the emitter first" };
+const KIND_COLOURS = D.KINDS.map(k => k.colour);
+
+const MOVE_DEFAULTS = { x: 0, xPeriod: 240, y: 0, yPeriod: 180 };
+const LIBRARY_FORMAT = "spelunkomp-dodge-attacks-1";
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const KEY = MAC ? "⌘" : "Ctrl+";
+const clone = x => JSON.parse(JSON.stringify(x));
+// What a field goes back to: what a new one starts with
+function defaultFor(path, key) {
+  if (path[0] === "phases" && path[2] === "attacks") return D.ATTACK_DEFAULTS[key];
+  if (path[0] === "move") return MOVE_DEFAULTS[key];
+  return 0; // (life, a muzzle's place and circle, a phase's length and life share)
+}
+const shownDefault = v => typeof v === "number" ? String(v) : String(v);
+function sliderVars(min, max, value) {
+  const z = min < 0 && max > 0 ? -min / (max - min) : 0;
+  const v = typeof value === "number" ? Math.max(0, Math.min(1, (value - min) / (max - min))) : z;
+  return `--z:${z.toFixed(4)};--v:${v.toFixed(4)}`;
+}
+
+function field(path, spec, value) {
+  const [key, label, min, max, step, hint] = spec;
+  const id = "f-" + path.join("-") + "-" + key;
+  const isExpr = typeof value === "string";
+  const shown = isExpr ? "" : value;
+  const def = defaultFor(path, key), zero = min < 0 && max > 0;
+  return `<div class="f" data-path="${path.join(".")}" data-key="${key}">
+    <label for="${id}">${label}</label>
+    ${isExpr ? `<input class="expr" id="${id}" type="text" value="${esc(value)}" aria-label="${label} expression">`
+             : `<div class="rng${zero ? " zero" : ""}" style="${sliderVars(min, max, value)}"><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${shown}"></div><input type="number" aria-label="${label}" value="${shown}" step="${step}">`}
+    <button class="fx small${isExpr ? " on" : ""}" title="Use an expression of n, c, t, life" aria-label="${label}: expression">ƒ</button>
+    <button class="rs small${value === def ? " same" : ""}" title="Back to ${esc(shownDefault(def))}" aria-label="${label}: back to ${esc(shownDefault(def))}">↺</button>
+    <div class="hint">${isExpr ? "n volley, c round, t frame, life %; min max abs rnd(a,b) tri(x,w)" : esc(hint(value))}</div></div>`;
+}
+const get = (path) => path.reduce((o, k) => o[k], doc);
+const pathOf = row => row.dataset.path ? row.dataset.path.split(".").map(k => /^\d+$/.test(k) ? +k : k) : [];
+function describe(a0) {
+  const a = Object.assign({}, D.ATTACK_DEFAULTS, a0), n = v => typeof v === "number" ? v : "ƒ";
+  return [`kind ${a.kind}`, `speed ${n(a.speed)}`, a.aim === "none" ? `angle ${n(a.angle)}` : "aimed",
+          a.ways !== 1 ? `${n(a.ways)} ways` : "", a.arms !== 1 ? `${n(a.arms)} arms` : "", a.layers !== 1 ? `${n(a.layers)} layers` : "",
+          `every ${n(a.every)}`].filter(Boolean).join(" · ");
+}
+
+function render() {
+  // (a file may leave out what it doesn't use)
+  doc.look = Object.assign({ shape: "circle", size: 32, colour: "#e04040" }, doc.look || {});
+  doc.move = Object.assign({}, MOVE_DEFAULTS, doc.move || {});
+  if (!Array.isArray(doc.muzzles) || !doc.muzzles.length) doc.muzzles = [{ name: "middle", x: 0, y: 0 }];
+  if (!Array.isArray(doc.phases) || !doc.phases.length) doc.phases = [{ name: "", attacks: [] }];
+  doc.phases.forEach(ph => { if (!Array.isArray(ph.attacks)) ph.attacks = []; });
+  const p = doc, L = D.LIMITS;
+  const moved = Object.keys(MOVE_DEFAULTS).some(k => p.move[k] !== MOVE_DEFAULTS[k]);
+  $("patternPanel").innerHTML = `<header><h2>The pattern</h2></header>
+    <div class="grid">
+      <div class="f"><label for="pName">Name</label><input type="text" id="pName" style="grid-column:1/-1" value="${esc(p.name)}" maxlength="40"></div>
+      <div class="f"><label for="pAuthor">By</label><input type="text" id="pAuthor" style="grid-column:1/-1" value="${esc(p.author || "")}" maxlength="40"></div>
+      ${PATTERN_FIELDS.map(f => field([], f, p.life)).join("")}
+      <div class="f"><label for="pShape">Look</label><select id="pShape">${["circle", "square", "diamond"].map(s => `<option${p.look.shape === s ? " selected" : ""}>${s}</option>`).join("")}</select>
+        <input type="color" id="pColour" value="${esc(p.look.colour)}" aria-label="Colour"><input type="number" id="pSize" value="${p.look.size}" min="8" max="96" aria-label="Size in pixels"></div>
+    </div>
+    <div class="sub row"><span>How the emitter moves</span><button class="small" id="resetMove"${moved ? "" : " disabled"}>Reset: still</button></div><div class="grid">${MOVE_FIELDS.map(f => field(["move"], f, p.move[f[0]])).join("")}</div>`;
+  $("muzzlePanel").innerHTML = `<header><h2>Muzzles</h2><button class="small" id="addMuzzle"${p.muzzles.length >= L.muzzles ? " disabled" : ""}>Add a muzzle</button></header>
+    <p class="note" style="margin:0 0 6px">Where bullets come from, measured from the emitter's middle (up to ${L.muzzles}).</p>
+    ${p.muzzles.map((m, i) => `<div class="attack"><header><b>${i + 1}. ${esc(m.name || "muzzle")}</b><div class="bar">
+      <button class="small" data-dup-muzzle="${i}"${p.muzzles.length >= L.muzzles ? " disabled" : ""}>Duplicate</button>
+      <button class="small" data-reset-muzzle="${i}"${m.x || m.y || m.radius || m.turn || m.phase ? "" : " disabled"}>Reset</button>
+      ${p.muzzles.length > 1 ? `<button class="small" data-del-muzzle="${i}">Remove</button>` : ""}</div></header>
+      <div class="grid">${MUZZLE_FIELDS.map(f => field(["muzzles", i], f, m[f[0]] || 0)).join("")}</div></div>`).join("")}`;
+  phaseTab = Math.max(0, Math.min(phaseTab, p.phases.length - 1));
+  const ph = p.phases[phaseTab], fullPhase = ph.attacks.length >= L.attacks;
+  $("phasePanel").innerHTML = `<header><h2>Phases</h2><div class="bar"><button class="small" id="addPhase"${p.phases.length >= L.phases ? " disabled" : ""}>Add a phase</button><button class="small" id="dupPhase"${p.phases.length >= L.phases ? " disabled" : ""}>Duplicate this one</button>${p.phases.length > 1 ? `<button class="small" id="delPhase">Remove this one</button>` : ""}</div></header>
+    <div class="tabs">${p.phases.map((x, i) => `<button class="small${i === phaseTab ? " on" : ""}" data-tab="${i}">${i + 1}. ${esc(x.name || "phase")}</button>`).join("")}</div>
+    <div class="grid"><div class="f"><label for="phName">Name</label><input type="text" id="phName" style="grid-column:1/-1" value="${esc(ph.name || "")}" maxlength="24"></div>
+      ${PHASE_FIELDS.map(f => field(["phases", phaseTab], f, ph[f[0]] || 0)).join("")}</div>
+    ${ph.attacks.map((a0, i) => { const a = Object.assign({}, D.ATTACK_DEFAULTS, a0); const path = ["phases", phaseTab, "attacks", i];
+      const plain = Object.keys(D.ATTACK_DEFAULTS).every(k => k === "muzzles" || JSON.stringify(a[k]) === JSON.stringify(D.ATTACK_DEFAULTS[k])); return `<div class="attack">
+      <header><b>Attack ${i + 1}</b><div class="bar"><button class="small" data-save="${i}" title="Keep it in My attacks, to use in any pattern">Save</button><button class="small" data-dup="${i}"${fullPhase ? " disabled" : ""}>Duplicate</button><button class="small" data-reset="${i}"${plain ? " disabled" : ""}>Reset</button><button class="small" data-del="${i}">Remove</button></div></header>
+      <div class="muz">${p.muzzles.map((m, j) => `<label><input type="checkbox" data-muz="${i}:${j}"${(a.muzzles || [0]).includes(j) ? " checked" : ""}> ${j + 1}. ${esc(m.name || "muzzle")}</label>`).join("")}</div>
+      <div class="sub">Aim</div><div class="bar">
+        <select data-sel="${i}:aim" aria-label="Aim">${[["none", "Not aimed: the angle as it is"], ["fine", "Aimed at the ship (256 ways)"], ["coarse", "Aimed, coarsely (64 ways)"]].map(([v, t]) => `<option value="${v}"${a.aim === v ? " selected" : ""}>${t}</option>`).join("")}</select>
+        <select data-sel="${i}:aimFrom" aria-label="Aim from"${a.aim === "none" ? " disabled" : ""}><option value="muzzle"${a.aimFrom === "muzzle" ? " selected" : ""}>from the muzzle</option><option value="emitter"${a.aimFrom === "emitter" ? " selected" : ""}>from the emitter's middle</option></select>
+        <select data-sel="${i}:aimWhen" aria-label="Aim when"${a.aim === "none" ? " disabled" : ""}><option value="volley"${a.aimWhen === "volley" ? " selected" : ""}>each volley</option><option value="round"${a.aimWhen === "round" ? " selected" : ""}>once a round</option></select></div>
+      ${ATTACK_GROUPS.map(([title, fields]) => `<div class="sub">${title}</div><div class="grid">${fields.map(f => field(path, f, a[f[0]])).join("")}
+        ${title === "Bullet" ? `<div class="f"><label>Kind</label><select data-sel="${i}:kind" style="grid-column:1/-1" aria-label="Kind">${D.USABLE.map(k => `<option value="${k}"${a.kind === k ? " selected" : ""}>Kind ${k}${D.KINDS[k].size === 32 ? ", large" : ""}${MOTION[D.KINDS[k].motion] ? ": " + MOTION[D.KINDS[k].motion] : ""}</option>`).join("")}</select></div>
+        <div class="f"><label>Twins</label><select data-sel="${i}:twins" style="grid-column:1/-1" aria-label="Twins">${[["none", "One bullet each"], ["speed", "Two: a faster one behind"], ["three", "Three speeds"], ["pair", "A pair, either side"]].map(([v, t]) => `<option value="${v}"${a.twins === v ? " selected" : ""}>${t}</option>`).join("")}</select></div>` : ""}</div>`).join("")}
+    </div>`; }).join("")}
+    <div class="bar" style="margin-top:10px"><button id="addAttack"${fullPhase ? " disabled" : ""}>Add an attack to this phase</button>${fullPhase ? `<span class="note">A phase holds ${L.attacks} attacks.</span>` : ""}</div>`;
+  $("libPanel").innerHTML = `<header><h2>My attacks</h2><div class="bar"><button class="small" id="libSave"${lib.length ? "" : " disabled"}>Save as file</button><button class="small" id="libOpen">Open attacks file</button></div></header>
+    ${lib.length ? "" : `<p class="note" style="margin:0">An attack's <b>Save</b> keeps it here, to add to any phase of any pattern. They stay in this browser; <b>Save as file</b> to keep them or give them to someone.</p>`}
+    ${lib.map((x, i) => `<div class="lib"><input type="text" data-lib-name="${i}" value="${esc(x.name)}" maxlength="40" aria-label="Name of saved attack ${i + 1}">
+      <button class="small" data-lib-add="${i}"${fullPhase ? " disabled" : ""}>Add to phase ${phaseTab + 1}</button><button class="small" data-lib-del="${i}">Remove</button>
+      <span class="note">${esc(describe(x.attack))}</span></div>`).join("")}`;
+  $("json").value = JSON.stringify(doc, null, 1);
+}
+
+// ---- Changes, and undoing them ----
+// Each change is kept with a name; changes to one field close together (a slider dragged, a name typed) are one.
+let future = [], lastKey = null, lastAt = 0;
+const snapshot = () => JSON.stringify({ doc, tab: phaseTab, lib });
+function commit(label, change, opts = {}) {
+  const now = Date.now();
+  if (!(opts.key && opts.key === lastKey && now - lastAt < 1500)) {
+    history.push({ s: snapshot(), label });
+    if (history.length > 300) history.shift();
+  } else history[history.length - 1].label = label;
+  lastKey = opts.key || null; lastAt = now; future = [];
+  change();
+  if (opts.lib) saveLib();
+  if (opts.rerender === false) $("json").value = JSON.stringify(doc, null, 1); else render();
+  if (opts.preview !== false) rebuild();
+  undoButtons();
+}
+function restore(s) {
+  const o = JSON.parse(s);
+  doc = o.doc; phaseTab = o.tab || 0; lib = o.lib || [];
+  saveLib(); lastKey = null;
+  render(); rebuild(); undoButtons();
+}
+function undo() {
+  if (!history.length) return say("Nothing to undo.");
+  const h = history.pop();
+  future.push({ s: snapshot(), label: h.label });
+  restore(h.s); say("Undid: " + h.label + ".");
+}
+function redo() {
+  if (!future.length) return say("Nothing to redo.");
+  const h = future.pop();
+  history.push({ s: snapshot(), label: h.label });
+  restore(h.s); say("Redid: " + h.label + ".");
+}
+function undoButtons() {
+  const u = history[history.length - 1], r = future[future.length - 1];
+  $("undo").disabled = !u; $("redo").disabled = !r;
+  $("undo").textContent = u ? "Undo " + u.label.toLowerCase() : "Undo";
+  $("redo").textContent = r ? "Redo " + r.label.toLowerCase() : "Redo";
+  $("undo").title = `Undo (${KEY}Z)`; $("redo").title = `Redo (${MAC ? "⇧⌘Z" : "Ctrl+Y"})`;
+}
+let sayTimer = 0;
+function say(text) { $("msg").textContent = text; clearTimeout(sayTimer); sayTimer = setTimeout(() => { $("msg").textContent = ""; }, 6000); }
+function rebuild() {
+  try { ready = D.prepare(doc); $("err").textContent = ""; restart(); try { localStorage.setItem("dodge-editor", JSON.stringify(doc)); } catch (e) {} }
+  catch (e) { $("err").textContent = "Can't use this yet: " + e.message; }
+}
+function setNumber(row, raw, fromRange) {
+  const path = pathOf(row), key = row.dataset.key, target = path.length ? get(path) : doc;
+  const value = typeof raw === "string" && !/^-?\d+$/.test(raw.trim()) ? raw : parseInt(raw, 10) || 0;
+  const spec = allSpecs[key], label = row.querySelector("label").textContent;
+  commit(label, () => { target[key] = value; }, { rerender: false, key: row.dataset.path + "." + key });
+  const hintRow = row.querySelector(".hint");
+  if (typeof value === "number") {
+    row.querySelectorAll("input").forEach(i => { if (i !== document.activeElement || fromRange) i.value = value; });
+    const rng = row.querySelector(".rng");
+    if (rng && spec) rng.style.cssText = sliderVars(spec[2], spec[3], value);
+    if (hintRow && spec) hintRow.textContent = spec[5](value);
+  }
+  row.querySelector(".rs").classList.toggle("same", value === defaultFor(path, key));
+}
+const allSpecs = {};
+[PATTERN_FIELDS, MOVE_FIELDS, MUZZLE_FIELDS, PHASE_FIELDS, ...ATTACK_GROUPS.map(g => g[1])].forEach(list => list.forEach(f => { allSpecs[f[0]] = allSpecs[f[0]] || f; }));
+document.addEventListener("input", e => {
+  const t = e.target, row = t.closest(".f[data-key]");
+  if (row && t.matches("input[type=range],input[type=number],input.expr")) {
+    let v = t.value;
+    // (a slider with zero in the middle catches at zero)
+    if (t.type === "range" && +t.min < 0 && +t.max > 0 && Math.abs(+v) <= (t.max - t.min) * 0.025) { v = "0"; t.value = 0; }
+    return setNumber(row, v, t.type === "range");
+  }
+  if (t.id === "pName") commit("Name", () => doc.name = t.value, { rerender: false, key: t.id });
+  else if (t.id === "pAuthor") commit("Author", () => doc.author = t.value, { rerender: false, key: t.id });
+  else if (t.id === "phName") commit("Phase name", () => doc.phases[phaseTab].name = t.value, { rerender: false, key: t.id + phaseTab });
+  else if (t.id === "pColour") commit("Colour", () => doc.look.colour = t.value, { rerender: false, key: t.id });
+  else if (t.id === "pSize") commit("Size", () => doc.look.size = parseInt(t.value, 10) || 32, { rerender: false, key: t.id });
+  else if (t.dataset.libName) commit("Saved attack's name", () => lib[+t.dataset.libName].name = t.value, { rerender: false, preview: false, lib: true, key: "lib" + t.dataset.libName });
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "pShape") return commit("Look", () => doc.look.shape = t.value, { rerender: false });
+  if (t.dataset.sel) {
+    const [i, key] = t.dataset.sel.split(":");
+    const names = { aim: "Aim", aimFrom: "Aim from", aimWhen: "Aim when", kind: "Kind", twins: "Twins" };
+    return commit(names[key] || key, () => { doc.phases[phaseTab].attacks[+i][key] = key === "kind" ? +t.value : t.value; }, { rerender: key === "aim" });
+  }
+  if (t.dataset.muz) {
+    const [i, j] = t.dataset.muz.split(":").map(Number);
+    return commit("Muzzles fired", () => {
+      const a = doc.phases[phaseTab].attacks[i], set = new Set(a.muzzles || [0]);
+      t.checked ? set.add(j) : set.delete(j);
+      a.muzzles = [...set].sort((x, y) => x - y);
+      if (!a.muzzles.length) a.muzzles = [0];
+    });
+  }
+});
+function addFromLibrary(attack) {
+  const a = clone(attack);
+  a.muzzles = (Array.isArray(a.muzzles) ? a.muzzles : [0]).filter(m => m < doc.muzzles.length);
+  if (!a.muzzles.length) a.muzzles = [0];
+  doc.phases[phaseTab].attacks.push(a);
+}
+function fileName(name, tail) { return ((name || "pattern").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "pattern") + tail; }
+function saveText(filename, text) {
+  if (downloads) {
+    // (a page shown inside claude.ai saves through it)
+    downloads.save({ filename, data: text }).then(() => say("Saved " + filename + "."),
+      e => say(e && e.code === "declined" ? "Not saved." : "Couldn't save here: use Copy and paste it into " + filename + "."));
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  say("Saved as " + filename + " (if nothing was saved, use Copy and paste it into a file of that name).");
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("button");
+  if (!t || t.disabled) return;
+  const ph = () => doc.phases[phaseTab];
+  if (t.classList.contains("fx") || t.classList.contains("rs")) {
+    const row = t.closest(".f"), path = pathOf(row), label = row.querySelector("label").textContent;
+    const target = path.length ? get(path) : doc, key = row.dataset.key, v = target[key] ?? D.ATTACK_DEFAULTS[key] ?? 0;
+    if (t.classList.contains("rs")) return commit("Reset " + label.toLowerCase(), () => { target[key] = defaultFor(path, key); });
+    return commit(label + (typeof v === "string" ? ": a number" : ": an expression"), () => { target[key] = typeof v === "string" ? (parseInt(v, 10) || 0) : String(v); });
+  }
+  if (t.dataset.tab) { phaseTab = +t.dataset.tab; return render(); }
+  if (t.dataset.del) return commit("Remove attack", () => ph().attacks.splice(+t.dataset.del, 1));
+  if (t.dataset.dup) return commit("Duplicate attack", () => ph().attacks.splice(+t.dataset.dup + 1, 0, clone(ph().attacks[+t.dataset.dup])));
+  if (t.dataset.reset) return commit("Reset attack", () => { const i = +t.dataset.reset; ph().attacks[i] = Object.assign({}, D.ATTACK_DEFAULTS, { muzzles: ph().attacks[i].muzzles || [0] }); });
+  if (t.dataset.save) {
+    const i = +t.dataset.save;
+    commit("Save attack", () => lib.push({ name: `${doc.name || "Pattern"}: attack ${i + 1}`, attack: clone(ph().attacks[i]) }), { preview: false, lib: true });
+    return say("Saved to My attacks, below.");
+  }
+  if (t.dataset.libAdd) return commit("Add saved attack", () => addFromLibrary(lib[+t.dataset.libAdd].attack));
+  if (t.dataset.libDel) return commit("Remove saved attack", () => lib.splice(+t.dataset.libDel, 1), { preview: false, lib: true });
+  if (t.dataset.delMuzzle) return commit("Remove muzzle", () => {
+    const k = +t.dataset.delMuzzle;
+    doc.muzzles.splice(k, 1);
+    doc.phases.forEach(p => p.attacks.forEach(a => { a.muzzles = (a.muzzles || [0]).filter(m => m !== k).map(m => m > k ? m - 1 : m); if (!a.muzzles.length) a.muzzles = [0]; }));
+  });
+  if (t.dataset.dupMuzzle) return commit("Duplicate muzzle", () => {
+    // (the copy goes just after it; the attacks keep firing from the muzzles they did)
+    const k = +t.dataset.dupMuzzle, m = clone(doc.muzzles[k]);
+    m.name = (m.name || "muzzle") + " copy";
+    doc.muzzles.splice(k + 1, 0, m);
+    doc.phases.forEach(p => p.attacks.forEach(a => { a.muzzles = (a.muzzles || [0]).map(x => x > k ? x + 1 : x); }));
+  });
+  if (t.dataset.resetMuzzle) return commit("Reset muzzle", () => { const m = doc.muzzles[+t.dataset.resetMuzzle]; m.x = 0; m.y = 0; delete m.radius; delete m.turn; delete m.phase; });
+  switch (t.id) {
+    case "resetMove": return commit("Reset movement", () => { doc.move = Object.assign({}, MOVE_DEFAULTS); });
+    case "addAttack": return commit("Add attack", () => ph().attacks.push(Object.assign({}, D.ATTACK_DEFAULTS, { muzzles: [0] })));
+    case "addPhase": commit("Add phase", () => doc.phases.push({ name: "", frames: 600, lifeBelow: 0, attacks: [Object.assign({}, D.ATTACK_DEFAULTS, { muzzles: [0] })] })); phaseTab = doc.phases.length - 1; return render();
+    case "dupPhase": commit("Duplicate phase", () => doc.phases.splice(phaseTab + 1, 0, clone(ph()))); phaseTab++; return render();
+    case "delPhase": commit("Remove phase", () => doc.phases.splice(phaseTab, 1)); phaseTab = Math.max(0, phaseTab - 1); return render();
+    case "addMuzzle": return commit("Add muzzle", () => doc.muzzles.push({ name: "muzzle " + (doc.muzzles.length + 1), x: 0, y: 0 }));
+    case "newOne": return commit("New pattern", () => { doc = D.blank(); phaseTab = 0; });
+    case "undo": return undo();
+    case "redo": return redo();
+    case "openBtn": case "libOpen": return $("openFile").click();
+    case "applyJson": try { const next = JSON.parse($("json").value); D.prepare(next); commit("Apply the file", () => { doc = next; }); } catch (err) { $("err").textContent = "That file can't be used: " + err.message; } return;
+    case "download": return saveText(fileName(doc.name, ".json"), JSON.stringify(doc, null, 1));
+    case "libSave": return saveText("my-attacks.json", JSON.stringify({ format: LIBRARY_FORMAT, attacks: lib }, null, 1));
+    case "copy": navigator.clipboard.writeText(JSON.stringify(doc, null, 1)).then(() => say("Copied. Paste it into a .json file in the game's dodge folder, or send it to a friend."), () => say("Couldn't copy: open The file below and copy it from there.")); return;
+    case "play": running = !running; t.textContent = running ? "Pause" : "Play"; t.classList.toggle("on", running); return;
+    case "restart": return restart();
+    case "stepOne": running = false; $("play").textContent = "Play"; $("play").classList.remove("on"); tick(); draw(); return;
+  }
+});
+$("openFile").addEventListener("change", e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  file.text().then(text => {
+    try {
+      const next = JSON.parse(text);
+      if (next && next.format === LIBRARY_FORMAT) {
+        const got = (Array.isArray(next.attacks) ? next.attacks : []).filter(x => x && x.attack && typeof x.attack === "object")
+                      .map(x => ({ name: String(x.name || "Attack").slice(0, 40), attack: x.attack }));
+        commit("Open attacks", () => lib.push(...got), { preview: false, lib: true });
+        return say(`Added ${got.length} attack${got.length === 1 ? "" : "s"} to My attacks.`);
+      }
+      D.prepare(next); commit("Open " + file.name, () => { doc = next; phaseTab = 0; });
+    } catch (err) { $("err").textContent = file.name + " can't be used: " + err.message; }
+  });
+  e.target.value = "";
+});
+$("examples").innerHTML += EXAMPLES.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join("");
+$("examples").addEventListener("change", e => { const i = e.target.value; if (i !== "") commit("Example", () => { doc = clone(EXAMPLES[+i]); phaseTab = 0; }); e.target.value = ""; });
+// (undo and redo work everywhere, in the fields too: what they undo is the editor's last change. Only the file's text,
+// while it has edits not yet applied, keeps its own.)
+document.addEventListener("keydown", e => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  const k = e.key.toLowerCase(), isUndo = k === "z" && !e.shiftKey, isRedo = (k === "z" && e.shiftKey) || (k === "y" && e.ctrlKey && !e.metaKey);
+  if (!isUndo && !isRedo) return;
+  if (e.target.id === "json" && $("json").value !== JSON.stringify(doc, null, 1)) return;
+  e.preventDefault();
+  isUndo ? undo() : redo();
+});
+
+function saveLib() { try { localStorage.setItem("dodge-editor-attacks", JSON.stringify(lib)); } catch (e) {} }
+
+// ---- The preview ----
+const canvas = $("board"), ctx = canvas.getContext("2d");
+let running = true, ship = { x: 48 * 64, y: 120 * 64 }, pointer = null;
+const toScreen = (x, y) => [y / 64, 320 - x / 64];
+$("screen").addEventListener("pointermove", e => { const r = canvas.getBoundingClientRect(); pointer = [(e.clientX - r.left) / r.width * 240, (e.clientY - r.top) / r.height * 320]; });
+$("screen").addEventListener("pointerleave", () => { pointer = null; });
+function restart() { state = ready ? D.newState(ready) : null; bullets = []; hits = 0; frame = 0; }
+function tick() {
+  if (!ready || !state) return;
+  const mode = $("shipMode").value;
+  if (mode === "mouse" && pointer) { ship.x = Math.round((320 - Math.max(20, Math.min(316, pointer[1]))) * 64); ship.y = Math.round(Math.max(4, Math.min(236, pointer[0])) * 64); }
+  else if (mode === "weave") { ship.x = 48 * 64; ship.y = Math.round((120 + 90 * Math.sin(frame / 70)) * 64); }
+  const world = { aim: (x, y, fine) => fine ? D.aimFine(x, y, ship.x, ship.y) : D.aimCoarse(x, y, ship.x, ship.y),
+                  fire: (x, y, kind, s, a) => { if (bullets.length < 200) bullets.push(D.newBullet(x, y, kind, s, a)); } };
+  D.step(ready, state, world, +$("damageMode").value);
+  bullets = bullets.filter(b => { const alive = D.moveBullet(b, ship); if (alive && D.hits(b, ship)) { hits++; return false; } return alive; });
+  frame++;
+}
+function draw() {
+  const W = canvas.width, H = canvas.height, k = W / 240;
+  ctx.fillStyle = "#07060d"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#151121"; ctx.lineWidth = 1;
+  for (let x = 0; x <= 240; x += 16) { ctx.beginPath(); ctx.moveTo(x * k, 0); ctx.lineTo(x * k, H); ctx.stroke(); }
+  for (let y = 0; y <= 320; y += 16) { ctx.beginPath(); ctx.moveTo(0, y * k); ctx.lineTo(W, y * k); ctx.stroke(); }
+  if (ready && state) {
+    const [ex, ey] = D.emitterAt(ready, state.t), [sx, sy] = toScreen(ex, ey), r = ready.look.size / 2 * k;
+    ctx.fillStyle = ready.look.colour; ctx.strokeStyle = "#ffffffaa"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ready.look.shape === "square") ctx.rect(sx * k - r, sy * k - r, 2 * r, 2 * r);
+    else if (ready.look.shape === "diamond") { ctx.moveTo(sx * k, sy * k - r); ctx.lineTo(sx * k + r, sy * k); ctx.lineTo(sx * k, sy * k + r); ctx.lineTo(sx * k - r, sy * k); ctx.closePath(); }
+    else ctx.arc(sx * k, sy * k, r, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ready.muzzles.forEach((m, i) => { const [mx, my] = D.muzzleAt(ready, i, state.t, ex, ey), [qx, qy] = toScreen(mx, my); ctx.fillStyle = "#38d4ff"; ctx.beginPath(); ctx.arc(qx * k, qy * k, 3 * k / 2, 0, Math.PI * 2); ctx.fill(); });
+    if (ready.life) { const left = D.lifeLeft(ready, state); ctx.fillStyle = "#2a2238"; ctx.fillRect(8 * k, 6 * k, 224 * k, 5 * k); ctx.fillStyle = "#ffc23d"; ctx.fillRect(8 * k, 6 * k, 224 * k * left / 100, 5 * k); }
+  }
+  for (const b of bullets) {
+    const [x, y] = toScreen(b.x, b.y), kd = D.KINDS[b.kind], rr = (kd.size === 32 ? 5 : 3.5) * k;
+    ctx.fillStyle = kd.colour + "55"; ctx.beginPath(); ctx.arc(x * k, y * k, rr * 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = kd.colour; ctx.beginPath(); ctx.arc(x * k, y * k, rr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x * k, y * k, rr * 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  const [px, py] = toScreen(ship.x, ship.y);
+  ctx.fillStyle = "#e8e4f2"; ctx.beginPath(); ctx.moveTo(px * k, (py - 10) * k); ctx.lineTo((px + 8) * k, (py + 8) * k); ctx.lineTo(px * k, (py + 4) * k); ctx.lineTo((px - 8) * k, (py + 8) * k); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#ff3030"; ctx.fillRect((px - 1) * k, (py - 4) * k, 4 * k, 7 * k); // (the box the game tests: 4 across by 7 up the screen)
+  $("sTime").textContent = (frame / 57.44).toFixed(1) + " s";
+  $("sPhase").textContent = state ? `${state.phase + 1}${ready.phases[state.phase].name ? " " + ready.phases[state.phase].name : ""}` : "–";
+  $("sLife").textContent = ready && ready.life ? D.lifeLeft(ready, state) + "%" + (state.beaten ? " ×" + state.beaten : "") : "–";
+  $("sBullets").textContent = bullets.length;
+  $("sBulletsBox").classList.toggle("warn", bullets.length >= 200);
+  $("sHits").textContent = hits;
+}
+let last = performance.now(), owed = 0;
+function loop(now) {
+  if (running) { owed += Math.min(250, now - last) / (1000 / 57.44) * +$("speed").value; while (owed >= 1) { tick(); owed--; } }
+  last = now;
+  draw();
+  requestAnimationFrame(loop);
+}
+$("shipMode").addEventListener("change", () => { $("screen").style.cursor = $("shipMode").value === "mouse" ? "none" : "default"; });
+
+// ---- Start: the last pattern worked on, or the first example ----
+try { lib = JSON.parse(localStorage.getItem("dodge-editor-attacks") || "[]"); if (!Array.isArray(lib)) lib = []; } catch (e) { lib = []; }
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem("dodge-editor") || "null"); } catch (e) {}
+doc = saved && saved.format === D.FORMAT ? saved : JSON.parse(JSON.stringify(EXAMPLES.find(x => x.name === "Sweeping walls") || EXAMPLES[0] || D.blank()));
+render();
+rebuild();
+undoButtons();
+for (let i = 0; i < 160; i++) tick(); // (opens mid-pattern)
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

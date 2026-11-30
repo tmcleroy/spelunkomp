@@ -114,7 +114,7 @@ The games' names are their owners' trademarks.
   blitter, and the PGM's video memory, so the busy scenes slow down where a board does ([Accuracy](#accuracy)).
 - **Slow motion and frame advance** for study: down to 1/8 speed, or a frame at a time, the game's frames unchanged.
 - **Attract mode**: the game's own show on a loop, as a cabinet nobody is playing.
-- **The board's settings and autofire**: a game's own test-menu settings (difficulty, lives, extends) on a Board page,
+- **The board's settings and autofire**: a game's own test-menu settings (difficulty, lives, extends) in a Board card on its page in the launcher,
   without the test menu, autofire for each button at 30, 20 or 15 shots a second, and a Rapid shot control with its
   pressed and let-go frames your own (the PC ports' Trigger time and Interval, for the super shot), online too.
 - **Scene export**: any moment of any game saved as its layers, each a see-through PNG (the tile layers and the sprites

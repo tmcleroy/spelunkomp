@@ -34,6 +34,13 @@ What is fired is chosen on the same page, under the row that begins the mode:
 
 How hard a pattern is, for the scenarios, is its bullets a second, counted more for fast bullets and aimed ones.
 
+## Your own patterns
+
+**Fires: My patterns** fires patterns players make in the pattern editor (tools/dodge/editor) or share: files of rules
+in a `dodge` folder beside the settings, which can be shot and have phases. How to make, share and play them, and
+the file's fields: docs/DODGE_PATTERNS.md. A build without the recorded patterns below can still have the mode for
+these alone (`cmake -DDODGE=ON`).
+
 ## How it is made
 
 **The bullets are the game's own.** The emitter makes each bullet by calling the game's bullet routine (four of them:

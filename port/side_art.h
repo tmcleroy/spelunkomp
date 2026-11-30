@@ -166,7 +166,7 @@ inline void FinishSideArt(const std::string &folder, const SideArtPlan &plan, do
     }
 }
 
-// Export pictures (the Pictures page's): each picture made for the plan copied to `out` as "<game> <name>.png",
+// Export pictures (the Capture tab's): each picture made for the plan copied to `out` as "<game> <name>.png",
 // a name that is a file name everywhere; the number copied, or -1 with none copied
 inline int ExportSideArt(const std::string &folder, const SideArtPlan &plan, const std::string &out, const std::string &game) {
     std::error_code e;

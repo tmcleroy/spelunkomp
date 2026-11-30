@@ -10,9 +10,24 @@ Versions follow [Semantic Versioning](https://semver.org/).
   each picture as soon as it is made.
 - **Gadgets and side art in Steam's Game Mode**: the games open full screen there, so the room beside the picture is
   theirs (gamescope's own bars had it); elsewhere the window opens wide with either on.
-- **Export pictures** (Game > Pictures): the game's pictures, its title and illustrations as Side art has them, written
+- **Export pictures** (Capture > Scene export): the game's pictures, its title and illustrations as Side art has them, written
   as PNG files to exports/pictures beside your saves, made from your ROM set the first time; Show pictures folder
   opens it (not on Android).
+- **A leaner in-game menu**: each tab keeps what a player changes while playing, the most changed first (Game: free
+  play, run-ahead, autofire; Display: the shader, the picture's shape and scaling, the readouts). Set-once settings moved to the
+  launcher: the board's settings (a Board card on the game's page), the arcade monitor, how the monitor stands (Screen,
+  Menu orientation, Scanline direction), Slowdown as the board, Start, Processor between frames, the renderer, the
+  match's readouts (Ping, Input delay, Hide names), Clip length and Side art size. Autofire stays in the menu (Game's
+  Controls page) and is on the Controllers page too. The Online tab is Host a match alone. Hotkeys for options are off for now.
+- The menu on a stood-up (vertical) picture fits: its top row no longer runs into itself.
+- **The in-game menu in tabs.** Back, Save state, Load state, Slot, Reset game, Quit game and Resume stay in a row at
+  the top; every option is under one of the tabs, the same in every game and in cps2recomp: Game, Display, Sound,
+  Online, Training, Modes, Cheats and Capture. LB/RB (or Q/E) change tab, X (or Delete) puts an option back as the
+  Enhanced preset has it. The arcade monitor's compact menu is a CRT look of the same.
+- **The launcher shows only what is set before a game starts**: the renderer and the arcade monitor's mode on its
+  Settings page (once Features), a game's own board settings in a card on its page. Everything else is in the in-game
+  menu, where it can be tried on the picture. The launcher is in tabs too, and a game leaves its last picture for its
+  tile when quit from the menu.
 - **Side art follows the stage**: Side art picture's Follow the stage shows the stage's own picture while it is
   played (Mushihimesama's five stage illustrations). A side art moment can need a run of its own (a later stage's,
   begun there), each made in turn.

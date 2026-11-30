@@ -25,6 +25,7 @@
 #include "../machine/board.h"
 #include "../machine/zip.h"
 #include "../recomp-common/arcade_screen.h"
+#include "../recomp-common/hotkey.h"
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
 #include "../recomp-common/menu_sdl.h"
@@ -48,6 +49,7 @@
 #include "shading.h"
 #include "sound_filter.h"
 #include "gadgets.h"
+#include "../runtime/dodge_custom.h"
 #include "side_art.h"
 #include "touch.h"
 #ifdef __ANDROID__
@@ -109,9 +111,45 @@ static_assert(port::kRapidBit == kInRapidShot, "Rapid shot's bit, the same in th
 constexpr const char *kAttractPage = "Attract mode";
 // (the Game page's Scene export page: port/scene.h; its Clip length is a toolkit feature, runtime/features.cpp)
 constexpr const char *kScenePage = "Scene export";
-constexpr const char *kPicturesPage = "Pictures";
 
 using port::Hw;
+
+// The features the launcher has and the in-game menu leaves out, so that the menu is what a player changes while
+// playing (the user's playtest of cps2recomp, 2026-11-29): the settings that are set once. --list-features marks them
+// for the launcher's Settings page (the board's own settings are the card on a game's page, the match's readouts the
+// Online page's; the autofire is the Controllers page's too, and kept in the menu)
+constexpr const char *kInLauncher[] = {
+    "renderer",                                                                          // how the picture is drawn
+    "crt_resolution", "crt_screen", "crt_board_pace", "crt_compact_menu",                // the arcade monitor's mode
+    "online_ping", "online_delay", "online_hide_names",                                  // how a match shows
+    "screen", "menu_orientation", "scanline_direction",                                  // how the monitor stands
+    "slowdown", "boot", "keep_awake",                                                    // how the game starts and runs
+    "scene_clip_length", "side_art_size",                                                // export and panel sizes
+};
+bool InGameMenu(const recomp::FeatureInfo &feature) {
+    const std::string name = feature.name, category = feature.category;
+    if (category == recomp::layout::kBoard || category == "Arcade monitor") {
+        return false; // (the board's operator settings: the launcher's Board card; the CRT: its Settings)
+    }
+    return std::none_of(std::begin(kInLauncher), std::end(kInLauncher), [&name](const char *one) { return name == one; });
+}
+// The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
+int MenuRank(const std::string &name) {
+    static const char *const kOrder[] = {
+        "free_play", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
+        "shader", "aspect", "scaling", "fps_counter", "input_lag",                                   // Display
+        "sound_filter",                                                                              // Sound
+        "start_stage", "to_boss", "out_of_harm", "endless_ships", "endless_bombs", "practice_point", "rewind", "fast_forward",
+        "input_display", "speed_readout", "readouts", "hit_boxes",                                   // Training
+        "gadgets", "side_art", "side_art_picture",                                                   // Gadgets
+    };
+    for (size_t i = 0; i < std::size(kOrder); i++) {
+        if (name == kOrder[i]) {
+            return static_cast<int>(i);
+        }
+    }
+    return static_cast<int>(std::size(kOrder));
+}
 
 // The board's picture for an arcade monitor (recomp-common/arcade_sdl.h and arcade_screen.h): its columns and lines as
 // it sends them, a game made for a monitor on its side too (the monitor is turned as the cabinet's was), and its frame
@@ -412,6 +450,30 @@ struct Controls {
 
 } // namespace
 
+// The sound device's buffer, frames: small, so that little waits there (docs/LAG.md's Sound). On Android it is a
+// whole number of the device's own blocks (GameActivity.java's RECOMP_AUDIO_BURST, often 192 or 240), at least
+// 10 ms of them: 256, the size elsewhere, is no multiple of those, and AAudio given it (with room for only two) ran
+// short at a steady beat, a crackle every half second or so (a Retroid Pocket 5, cps2recomp). SPELUNK_AUDIO_FRAMES
+// sets it.
+static int AudioFrames() {
+    if (const char *forced = getenv("SPELUNK_AUDIO_FRAMES"); forced && atoi(forced) > 0) {
+        return atoi(forced);
+    }
+#ifdef __ANDROID__
+    const char *burstText = getenv("RECOMP_AUDIO_BURST");
+    const char *rateText = getenv("RECOMP_AUDIO_RATE");
+    const int burst = burstText ? atoi(burstText) : 0;
+    const int rate = rateText && atoi(rateText) > 0 ? atoi(rateText) : 48000;
+    if (burst <= 0) {
+        return rate / 50; // (not told: 20 ms, SDL's own choice on Android)
+    }
+    const int least = rate / 100;
+    return std::max(1, (least + burst - 1) / burst) * burst;
+#else
+    return 256;
+#endif
+}
+
 int main(int argc, char **argv) {
 #ifdef __ANDROID__
     port::StartOnAndroid();
@@ -423,7 +485,8 @@ int main(int argc, char **argv) {
     int windowSizeW = 0, windowSizeH = 0; // (--window-size)
     std::string shaderFile; // (--shader FILE: that preset, whatever the Shader feature says)
     bool fullscreen = false, mute = false, softwareOnly = false, checkVideo = false, rollbackTest = false;
-    uint64_t stopAfter = 0, frameCount = 0, netMenuHostAt = 0, beginNowAt = 0, attractAt = 0, exportAt = 0;
+    uint64_t stopAfter = 0, frameCount = 0, netMenuHostAt = 0, beginNowAt = 0, attractAt = 0, commandAt = 0, exportAt = 0;
+    int commandAtWhich = 0;
     // (checks: --real-time, a run of --frames paced as play is, with its sound; --speed, the Speed row's place;
     // --step-test FRAME:N, stopped at FRAME and then N frames on one at a time, then on as before)
     bool realTime = false;
@@ -470,7 +533,16 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "%s\n", BoardSettingsProblem().c_str()); // (game.cfg's board options: runtime/board_settings.h)
                 return 1;
             }
-            fputs(port::FeatureListFor(AllFeatures()).c_str(), stdout); // (the launcher's Features page, and its note)
+            // (what the launcher shows, all else being the in-game menu's alone: what has to be set before the game starts,
+            // recomp-common settings.h's kFeatureLauncher. The board's own settings are a card on the game's page, and
+            // the autofire is the Controllers page's: launcher/src/description.cpp)
+            std::vector<recomp::FeatureInfo> list = AllFeatures();
+            for (recomp::FeatureInfo &f : list) {
+                if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; })) {
+                    f.flags |= recomp::kFeatureLauncher;
+                }
+            }
+            fputs(port::FeatureListFor(list).c_str(), stdout); // (the launcher's Settings page, and its note)
             return 0;
         }
         if (a == "--game" && i + 1 < argc) {
@@ -529,7 +601,7 @@ int main(int argc, char **argv) {
             d.hold = hold;
             drags.push_back(d);
         } else if (a == "--menu" && i + 1 < argc) {
-            const std::string v = argv[++i]; // FRAME:KEYS:shot.png (u d l r c b: the menu's buttons; 0-9 a finger's tap at that tenth of the way down), for checks
+            const std::string v = argv[++i]; // FRAME:KEYS:shot.png (u d l r c b n p: the menu's buttons, n and p the tab after and before; 0-9 a finger's tap at that tenth of the way down), for checks
             const size_t c1 = v.find(':'), c2 = v.find(':', c1 + 1);
             menuTests.push_back({strtoull(v.substr(0, c1).c_str(), nullptr, 0), v.substr(c1 + 1, c2 - c1 - 1), v.substr(c2 + 1)});
         } else if (a == "--rollback-test") {
@@ -550,9 +622,12 @@ int main(int argc, char **argv) {
         } else if (a == "--attract" && i + 1 < argc) {
             attractAt = strtoull(argv[++i], nullptr, 0); // (tests: Attract mode's Start chosen at this frame)
         } else if (a == "--export-pictures" && i + 1 < argc) {
-            exportAt = strtoull(argv[++i], nullptr, 0); // (tests: the Pictures page's Export pictures chosen at this frame)
+            exportAt = strtoull(argv[++i], nullptr, 0); // (tests: the Capture tab's Export pictures chosen at this frame)
         } else if (a == "--begin-now" && i + 1 < argc) {
             beginNowAt = strtoull(argv[++i], nullptr, 0); // (tests: the menu's Begin at the stage chosen at this frame)
+        } else if (a == "--command" && i + 1 < argc) {
+            // (tests: the game's menu command N, an alternative mode's row (0: Dodge training's Begin), at FRAME)
+            sscanf(argv[++i], "%llu:%d", reinterpret_cast<unsigned long long *>(&commandAt), &commandAtWhich);
         } else if (a == "--window-size" && i + 1 < argc) {
             sscanf(argv[++i], "%dx%d", &windowSizeW, &windowSizeH); // (checks: the window's size in points, WxH)
         } else if (a == "--make-side-art" && i + 1 < argc) {
@@ -690,6 +765,8 @@ int main(int argc, char **argv) {
     // The features, as settings.ini (from the launcher) has them
     std::vector<int> features(AllFeatures().size(), 0);
     if (!settingsPath.empty()) {
+        // (Dodge training's players' own patterns: the dodge folder beside the settings, runtime/dodge_custom.h)
+        spelunk::dodge::custom::SetFolder((std::filesystem::path(settingsPath).parent_path() / "dodge").string());
         recomp::Ini ini(settingsPath);
         ini.load();
         // (a file from before a choice was kept by name, the Shader's: made over once, recomp-common/settings.h)
@@ -848,7 +925,8 @@ int main(int argc, char **argv) {
                             SDL_HINT_OVERRIDE);
 #endif
     // (the sound device asked for small buffers, as cps2recomp asks: little waits there; docs/LAG.md's Sound)
-    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "256");
+    const int audioFrames = AudioFrames();
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(audioFrames).c_str());
 #if defined(__linux__) && !defined(__ANDROID__)
     // (started by Steam, as on a Steam Deck in Game Mode: the Deck's own controller through Steam Input's pad, not SDL's
     // HIDAPI driver for it, which every 200 updates feeds the controller's watchdog with feature reports that wait on
@@ -1588,6 +1666,18 @@ int main(int argc, char **argv) {
     // (the Online page's Host a match, as cps2recomp's: the row that hosts, and while hosting the one that stops; the
     // menu made again with the other when that changes)
     recomp::MenuConfig menuConfig;
+    // Hotkeys (recomp-common/hotkey.h; settings.ini's [menu] hotkeys): a key or button the player gave an option in the menu
+    // (H or Y on its row), which steps it while playing; each menu feature's id for them (the Shader's Your own row too)
+    // (off for now, as in cps2recomp: the code stays, and what a player gave an option before is not acted on)
+    constexpr bool kHotkeys = false;
+    recomp::Hotkeys hotkeys;
+    std::vector<std::string> hotkeyIds;
+    bool menuConfigured = false; // (menu has had menuConfig: a hotkey can step an option before the menu was ever opened)
+    if (!settingsPath.empty()) {
+        recomp::Ini ini(settingsPath);
+        ini.load();
+        hotkeys.Load(ini.get("menu", "hotkeys"));
+    }
     const recomp::MenuCommand hostRow{"Online", "Host a match",
                                       "Others can join you online while you play on as you like (the menu, the training tools, "
                                       "save states): the match's code is at the bottom of the picture to give them, and with your "
@@ -1620,12 +1710,12 @@ int main(int argc, char **argv) {
     const recomp::MenuCommand folderRow{kScenePage, "Show scenes folder",
                                         "Opens exports/scenes beside your saves, where Save scene and Record clip write, in your file "
                                         "manager."};
-    // (the Pictures page's, where the game has side art and the system can run this program again: port/side_art.h)
-    const recomp::MenuCommand exportRow{kPicturesPage, "Export pictures",
+    // (the Capture tab's, after the scene's, where the game has side art and the system can run this program again: port/side_art.h)
+    const recomp::MenuCommand exportRow{kScenePage, "Export pictures",
                                         "Writes the game's pictures (its title, illustrations and the like, as Side art has them) as PNG "
                                         "files, exactly as the board shows them, to exports/pictures beside your saves. Made from your "
                                         "ROM set the first time, unseen, in a minute or so."};
-    const recomp::MenuCommand picturesFolderRow{kPicturesPage, "Show pictures folder",
+    const recomp::MenuCommand picturesFolderRow{kScenePage, "Show pictures folder",
                                                 "Opens exports/pictures beside your saves, where Export pictures writes, in your file "
                                                 "manager."};
 #ifdef __ANDROID__
@@ -1664,9 +1754,29 @@ int main(int argc, char **argv) {
     // folder every game shares and this game's own, found again each time the menu opens (ownMenuRow), so one put
     // there while the game runs is in the list; chosen by name ([shader] own), which chooses Your own too. The menu's
     // features are the game's with this one after the Shader: menuFeature turns the menu's place into the game's
-    const size_t ownAt = shaderAt + 1;
+    // The menu keeps what a player changes while playing (the user's playtest, 2026-11-29), most often changed first
+    // (menuRank); what is set once is the launcher's (--list-features marks those, port/main.cpp's kInLauncher; the
+    // board's own settings are the card on a game's page, the autofire the Controllers page's, the match's readouts
+    // the Online page's). rowFeature turns a menu row into the game's feature (kOwnRow: the Shader's Your own)
+    constexpr size_t kOwnRow = SIZE_MAX;
+    const std::vector<size_t> rowFeature = [&] {
+        std::vector<size_t> kept;
+        for (size_t i = 0; i < AllFeatures().size(); i++) {
+            if (InGameMenu(AllFeatures()[i])) {
+                kept.push_back(i);
+            }
+        }
+        std::stable_sort(kept.begin(), kept.end(),
+                         [](size_t a, size_t b) { return MenuRank(AllFeatures()[a].name) < MenuRank(AllFeatures()[b].name); });
+        const auto at = std::find(kept.begin(), kept.end(), shaderAt);
+        if (at != kept.end()) {
+            kept.insert(at + 1, kOwnRow);
+        }
+        return kept;
+    }();
+    const size_t ownAt = static_cast<size_t>(std::find(rowFeature.begin(), rowFeature.end(), kOwnRow) - rowFeature.begin());
     recomp::shaders::Choices ownChoices;
-    auto menuFeature = [ownAt](size_t i) { return i < ownAt ? i : i - 1; };
+    auto menuFeature = [&rowFeature](size_t at) { return at < rowFeature.size() && rowFeature[at] != kOwnRow ? rowFeature[at] : AllFeatures().size(); };
     auto ownMenuRow = [&]() {
         const OwnShaderFolders folders = OwnShaderFoldersOf(settingsPath);
         ownChoices = recomp::shaders::MakeChoices(recomp::shaders::Find(folders.game, folders.shared), ownShader);
@@ -1675,11 +1785,14 @@ int main(int argc, char **argv) {
     };
     {
         recomp::MenuConfig &mc = menuConfig;
-        for (const recomp::FeatureInfo &f : AllFeatures()) {
-            mc.features.push_back({f.category, f.title, f.description, f.choices});
+        for (const size_t i : rowFeature) {
+            if (i == kOwnRow) {
+                mc.features.push_back(recomp::MenuFeature{AllFeatures()[shaderAt].category, recomp::shaders::kTitle, "", {}});
+            } else {
+                const recomp::FeatureInfo &f = AllFeatures()[i];
+                mc.features.push_back({f.category, f.title, f.description, f.choices});
+            }
         }
-        mc.features.insert(mc.features.begin() + static_cast<std::ptrdiff_t>(ownAt),
-                           recomp::MenuFeature{AllFeatures()[shaderAt].category, recomp::shaders::kTitle, "", {}});
         ownMenuRow();
         // (in attract mode, the features it turns off are shown and set as the player's, for after it)
         auto setFeature = [&](size_t i, int v) {
@@ -1763,14 +1876,7 @@ int main(int argc, char **argv) {
         mc.pages.push_back({hitboxes::kPage, kTrainingPage, "Hit boxes drawn over the picture: each kind on or off, and its colour.", false});
         mc.pages.push_back({kAttractPage, kModesPage,
                             "The game's own show on a loop, with no coin in: the logos, the title, the demonstrations of play and the rankings.", false});
-        // (the Board page under Game, where game.cfg declares the board's settings; the Controls page's autofire:
-        // runtime/board_settings.h)
-        if (!BoardSettings().empty()) {
-            mc.pages.push_back({"Board", "Game",
-                                "The game's own settings, as its test menu (F2) has them, kept in the board's EEPROM (the PGM's: its "
-                                "battery RAM): each as the board is set unless chosen here. Put in as the board starts: Reset game to "
-                                "play with a change."});
-        }
+        // (no Board page: the board's settings are the launcher's, a card on the game's page)
         // (the Gadgets page under Game: the panels beside the picture, port/gadgets.h; for any play, not only training)
         mc.pages.push_back({kGadgetsPage, "Game",
                             "Panels beside the picture, in the space a wide window leaves at its sides: the game's hidden "
@@ -1780,14 +1886,8 @@ int main(int argc, char **argv) {
                             "The picture taken apart: each of the board's layers by itself, as pictures with nothing where a layer "
                             "has nothing, for one frame or a few seconds, to open in the scene diorama.",
                             false});
-        if (hasPictures) {
-            mc.pages.push_back({kPicturesPage, "Game", "The game's pictures as PNG files, and the folder they go to.", false});
-        }
+        // (autofire is changed while playing, as cps2recomp's Rapid fire: the Controls page, the launcher's Controllers page too)
         mc.pages.push_back({"Controls", "", "The controls: autofire for each of the game's buttons, and Rapid shot's frames."});
-        // (the Arcade monitor page under Display, as cps2recomp has it; none on a phone)
-        if (FeatureIndex("crt_resolution") < AllFeatures().size()) {
-            mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the board's own resolution: set on the launcher."});
-        }
         // (the standard speeds: these boards run faster than real time too, as fast forward does)
         recomp::layout::Speeds(mc, true);
         mc.speedDescription = recomp::layout::kSpeedDescription;
@@ -1808,7 +1908,27 @@ int main(int argc, char **argv) {
                         recomp::MenuRow(recomp::MenuRow::Action, 2, recomp::layout::kTestMenu,
                                         "The board's test switch: the game's test menu: its settings, tests and bookkeeping.")};
         rows.resetDescription = "Starts the board again from power on.";
-        recomp::layout::Standard(mc, rows);
+        // (as tabs: layout::Tabbed, which lays out the pages as Standard does as well)
+        recomp::layout::Tabbed(mc, rows);
+        // (an option's default, which X puts back and against which a row shows as changed: as the Enhanced preset has
+        // it, as Reset all options puts it; the Shader's Your own row has none but its first)
+        {
+            recomp::Ini preset("");
+            recomp::SetPreset(preset, AllFeatures(), "enhanced");
+            std::vector<int> defaults = recomp::FeatureValues(preset, AllFeatures());
+            mc.defaultValue = [defaults = std::move(defaults), ownAt, menuFeature](size_t at) {
+                return at == ownAt || menuFeature(at) >= defaults.size() ? 0 : defaults[menuFeature(at)];
+            };
+        }
+        mc.tabsName = recomp::sdl::kTabsName;
+        mc.backName = recomp::sdl::kBackName;
+        for (size_t at = 0; at < mc.features.size(); at++) {
+            hotkeyIds.push_back(at == ownAt ? "shader_own" : AllFeatures()[menuFeature(at)].name);
+        }
+        if (kHotkeys) {
+            mc.hotkey = [&hotkeys, &hotkeyIds](size_t at) { return at < hotkeyIds.size() ? hotkeys.Of(hotkeyIds[at]).Name() : std::string(); };
+            mc.hotkeyName = recomp::sdl::kHotkeyName;
+        }
         setHostRow(false);
         if (speedAtStart >= 0) {
             menu.SetSpeed(speedAtStart);
@@ -1844,6 +1964,25 @@ int main(int argc, char **argv) {
             }
         }
         return false;
+    };
+    // Why a key or button can't be a hotkey: it plays the game, or is one of this program's own ("": it can)
+    auto hotkeyTaken = [&](recomp::Hotkey hk) -> std::string {
+        static const SDL_Scancode own[] = {SDL_SCANCODE_P, SDL_SCANCODE_O, SDL_SCANCODE_T, SDL_SCANCODE_F2, SDL_SCANCODE_F3, SDL_SCANCODE_F5,
+                                           SDL_SCANCODE_F6, SDL_SCANCODE_F7, SDL_SCANCODE_F9, SDL_SCANCODE_F11, SDL_SCANCODE_F12,
+                                           SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS};
+        if (hk.key != SDL_SCANCODE_UNKNOWN && (keyBound(hk.key) || std::find(std::begin(own), std::end(own), hk.key) != std::end(own))) {
+            return "That key plays the game.";
+        }
+        if (hk.button != SDL_GAMEPAD_BUTTON_INVALID) {
+            for (int p = 0; p < 2; p++) {
+                for (int a = 0; a < table.table.count; a++) {
+                    if (bindings.pad[p][a].button == hk.button) {
+                        return "That button plays the game.";
+                    }
+                }
+            }
+        }
+        return "";
     };
     const bool tabFree = !keyBound(SDL_SCANCODE_TAB); // (Tab opens the menu too, unless fast forward or another has it)
     controls.nineService = !keyBound(SDL_SCANCODE_9);
@@ -2064,6 +2203,7 @@ int main(int argc, char **argv) {
         standMenu();
         ownMenuRow(); // (the presets there now)
         menu.Configure(menuConfig);
+        menuConfigured = true;
         menu.Open();
         menuRepeat.Step(menuHeld()); // (what opened it is not also a press in it)
     };
@@ -2102,6 +2242,22 @@ int main(int argc, char **argv) {
         } else {
             fprintf(stderr, "screenshot: could not write %s\n", path.c_str());
             say("SCREENSHOT NOT SAVED");
+        }
+    };
+    // The game's last picture, left in its folder beside settings.ini when it is quit from the menu: the launcher's tile for
+    // it (picture.png, recomp-common/launcher). Not from a test's run, nor a start that went straight back out
+    auto keepPicture = [&]() {
+        if (settingsPath.empty() || checkVideo || frameCount < 600) {
+            return;
+        }
+        std::vector<uint32_t> board(static_cast<size_t>(Hw::kWidth) * Hw::kHeight), out;
+        readScreen(board.data());
+        int w = 0, h = 0;
+        canvasSize(w, h);
+        TurnTo(board.data(), turnNow(), w, h, out);
+        const std::filesystem::path path = std::filesystem::path(settingsPath).parent_path() / "picture.png";
+        if (!WritePng(path.string().c_str(), out.data(), static_cast<uint32_t>(w), static_cast<uint32_t>(h))) {
+            fprintf(stderr, "picture: could not write %s\n", path.string().c_str());
         }
     };
     // The scene export (port/scene.h): the picture taken apart, each of the board's layers by itself, turned as the
@@ -2259,7 +2415,7 @@ int main(int argc, char **argv) {
         say(n > 0 ? std::to_string(n) + (n == 1 ? " PICTURE" : " PICTURES") + " EXPORTED TO EXPORTS/PICTURES"
                   : "THE PICTURES COULD NOT BE EXPORTED");
     };
-    // (the Pictures page's Export pictures: at once when made, else once they are)
+    // (the Capture tab's Export pictures: at once when made, else once they are)
     auto wantExport = [&]() {
         if (!sideArtMaking && port::SideArtMade(sideArtFolder, sideArtPlan)) {
             exportPictures();
@@ -2337,7 +2493,10 @@ int main(int argc, char **argv) {
                 menu.Note("No state in that slot (or one from another version).");
             }
             break;
-        case recomp::Menu::Chosen::Quit: running = false; break;
+        case recomp::Menu::Chosen::Quit:
+            keepPicture(); // (before the menu goes: the game's picture, not the menu's)
+            running = false;
+            break;
         case recomp::Menu::Chosen::Command:
             // (the first command: Host a match, or Stop hosting; the second: Begin at the stage; then the game's own,
             // each of which begins a new game its own way: Game::command; then Frame advance and Attract mode's Start)
@@ -3017,6 +3176,37 @@ int main(int argc, char **argv) {
             if (touch.Event(e)) {
                 continue; // (a finger: the touch controls')
             }
+            // Hotkeys: while the menu asks for one (H or Y on an option's row) the key or button pressed is the answer, any
+            // but those that play the game or this program's own; in the game (not online: the match decides its options)
+            // a hotkey steps its option, as a change in the menu does (the Shader, the Screen follow at this frame's end)
+            if (menu.IsOpen() && menu.Listening() >= 0) {
+                bool changed = false;
+                const bool answered = recomp::sdl::HotkeyListen(e, menu, hotkeys, hotkeyIds, hotkeyTaken, changed);
+                if (changed && !settingsPath.empty()) {
+                    recomp::Ini ini(settingsPath);
+                    ini.load();
+                    ini.set("menu", "hotkeys", hotkeys.Save());
+                    ini.save();
+                }
+                if (answered) {
+                    continue;
+                }
+            } else if (kHotkeys && !menu.IsOpen() && !net && hotkeys.Any() && !hotkeys.Find(recomp::sdl::HotkeyOf(e)).empty()) {
+                if (!menuConfigured) {
+                    ownMenuRow();
+                    menu.Configure(menuConfig); // (the menu's options, for Step, before it is first opened)
+                    menuConfigured = true;
+                }
+                std::string said = recomp::sdl::HotkeyPress(e, menu, hotkeys, hotkeyIds);
+                if (!said.empty()) {
+                    for (char &c : said) {
+                        c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+                    }
+                    fprintf(stderr, "hotkey: %s\n", said.c_str());
+                    say(said);
+                    continue;
+                }
+            }
             recomp::Menu::Chosen clicked;
             if (e.type == SDL_EVENT_QUIT) {
                 running = false;
@@ -3139,6 +3329,10 @@ int main(int argc, char **argv) {
         if (beginNowAt && frameCount == beginNowAt) {
             beginNowAt = 0;
             beginWanted = true;
+        }
+        if (commandAt && frameCount == commandAt && ThisGame().command) {
+            commandAt = 0;
+            gameCommandWanted = commandAtWhich;
         }
         if (beginWanted && !netOn) {
             if (ThisGame().command) {
@@ -3912,7 +4106,8 @@ int main(int argc, char **argv) {
         // its own frame's.
         const recomp::layout::Speed rate = recomp::layout::SpeedOf(speed);
         if (audio && !muted && !fast && !unseen && !booting) {
-            constexpr double kAudioWaiting = 0.010, kAudioMost = 0.045;
+            // (a device taking bigger blocks, Android's, needs more waiting: a block must find what it takes)
+            const double kAudioWaiting = audioFrames > 256 ? 0.006 + audioFrames / 48000.0 : 0.010, kAudioMost = std::max(0.045, kAudioWaiting + 0.035);
             const double pace = paused ? 1.0 : static_cast<double>(rate.frames) / rate.ticks;
             const double waiting = SDL_GetAudioStreamQueued(audio) / (2.0 * audioRate) / pace;
             audioSeen.empty += audioSteady > 60 && waiting <= 0;
@@ -3987,8 +4182,32 @@ int main(int argc, char **argv) {
                     }
                     continue;
                 }
-                const unsigned b = k == 'u' ? recomp::kMenuUp : k == 'd' ? recomp::kMenuDown : k == 'l' ? recomp::kMenuLeft
-                                 : k == 'r' ? recomp::kMenuRight : k == 'c' ? recomp::kMenuConfirm : recomp::kMenuBack;
+                // (h: a hotkey for the option chosen, k: F4 given as the key it asked for, g: the menu closed and F4 pressed in
+                // the game, which says what it did on stderr)
+                if (k == 'k' || k == 'g') {
+                    SDL_Event f3{};
+                    f3.type = SDL_EVENT_KEY_DOWN;
+                    f3.key.scancode = SDL_SCANCODE_F4;
+                    if (k == 'k') {
+                        bool changed = false;
+                        recomp::sdl::HotkeyListen(f3, menu, hotkeys, hotkeyIds, hotkeyTaken, changed);
+                        if (changed && !settingsPath.empty()) {
+                            recomp::Ini ini(settingsPath);
+                            ini.load();
+                            ini.set("menu", "hotkeys", hotkeys.Save());
+                            ini.save();
+                        }
+                    } else {
+                        menu.Close();
+                        fprintf(stderr, "hotkey: %s\n", recomp::sdl::HotkeyPress(f3, menu, hotkeys, hotkeyIds).c_str());
+                        break;
+                    }
+                    drawMenu();
+                    continue;
+                }
+                const unsigned b = k == 'h' ? recomp::kMenuHotkey : k == 'u' ? recomp::kMenuUp : k == 'd' ? recomp::kMenuDown : k == 'l' ? recomp::kMenuLeft
+                                 : k == 'r' ? recomp::kMenuRight
+                                 : k == 'n' ? recomp::kMenuTabNext : k == 'p' ? recomp::kMenuTabPrev : k == 'c' ? recomp::kMenuConfirm : recomp::kMenuBack;
                 drawMenu();
                 handleChosen(menu.Buttons(b));
                 if (!menu.IsOpen()) {

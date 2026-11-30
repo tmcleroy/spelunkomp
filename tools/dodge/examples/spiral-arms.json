@@ -1,0 +1,8 @@
+{"format": "spelunkomp-dodge-1", "name": "Spiral arms", "author": "spelunkomp", "life": 0,
+ "look": {"shape": "diamond", "size": 40, "colour": "#40a0ff"},
+ "move": {"x": 40, "xPeriod": 300},
+ "muzzles": [{"x": 0, "y": 0}],
+ "phases": [{"attacks": [
+   {"angle": 0, "spin": 7, "every": 4, "arms": 4, "kind": 17, "speed": 14},
+   {"angle": 0, "spin": -5, "every": 6, "arms": 3, "kind": 1, "speed": 20, "start": 60}
+ ]}]}
