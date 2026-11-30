@@ -115,8 +115,8 @@ using port::Hw;
 
 // The features the launcher has and the in-game menu leaves out, so that the menu is what a player changes while
 // playing (the user's playtest of cps2recomp, 2026-11-29): the settings that are set once. --list-features marks them
-// for the launcher's Settings page (the board's own settings are the card on a game's page, the autofire the Controllers
-// page's, the match's readouts the Online page's)
+// for the launcher's Settings page (the board's own settings are the card on a game's page, the match's readouts the
+// Online page's; the autofire is the Controllers page's too, and kept in the menu)
 constexpr const char *kInLauncher[] = {
     "renderer",                                                                          // how the picture is drawn
     "crt_resolution", "crt_screen", "crt_board_pace", "crt_compact_menu",                // the arcade monitor's mode
@@ -130,15 +130,12 @@ bool InGameMenu(const recomp::FeatureInfo &feature) {
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
         return false; // (the board's operator settings: the launcher's Board card; the CRT: its Settings)
     }
-    if (name.rfind("autofire_", 0) == 0) {
-        return false; // (the Controllers page's)
-    }
     return std::none_of(std::begin(kInLauncher), std::end(kInLauncher), [&name](const char *one) { return name == one; });
 }
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
-        "free_play", "run_ahead",                                                                    // Game
+        "free_play", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
         "shader", "aspect", "scaling", "fps_counter", "input_lag",                                   // Display
         "sound_filter",                                                                              // Sound
         "start_stage", "to_boss", "out_of_harm", "endless_ships", "endless_bombs", "practice_point", "rewind", "fast_forward",
@@ -1803,9 +1800,8 @@ int main(int argc, char **argv) {
                             "The picture taken apart: each of the board's layers by itself, as pictures with nothing where a layer "
                             "has nothing, for one frame or a few seconds, to open in the scene diorama.",
                             false});
-#ifdef __ANDROID__
-        mc.pages.push_back({"Controls", "", "The touch controls on the screen."});
-#endif
+        // (autofire is changed while playing, as cps2recomp's Rapid fire: the Controls page, the launcher's Controllers page too)
+        mc.pages.push_back({"Controls", "", "The controls: autofire for each of the game's buttons, and Rapid shot's frames."});
         // (the standard speeds: these boards run faster than real time too, as fast forward does)
         recomp::layout::Speeds(mc, true);
         mc.speedDescription = recomp::layout::kSpeedDescription;
