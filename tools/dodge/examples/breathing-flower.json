@@ -1,0 +1,13 @@
+{"format": "spelunkomp-dodge-1", "name": "Breathing flower", "author": "spelunkomp", "life": 0,
+ "look": {"shape": "circle", "size": 40, "colour": "#c8a0ff"},
+ "muzzles": [{"x": 0, "y": 0}],
+ "phases": [
+   {"name": "petals", "frames": 480, "attacks": [
+     {"aim": "fine", "aimWhen": "round", "angle": 0, "every": 5, "times": 16, "rest": 40, "arms": 6, "ways": 3,
+      "spread": "8 + tri(n, 6)", "kind": 33, "speed": "max(8, 26 - n)"}
+   ]},
+   {"name": "stems", "frames": 360, "attacks": [
+     {"angle": "tri(t, 32) + 128", "every": 2, "ways": 2, "spread": 64, "kind": 15, "speed": 16},
+     {"aim": "fine", "angle": 0, "every": 45, "layers": 5, "speedStep": 5, "kind": 5, "speed": 10, "start": 30}
+   ]}
+ ]}

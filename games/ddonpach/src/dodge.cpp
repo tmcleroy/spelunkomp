@@ -14,6 +14,9 @@
 #include "../../../runtime/shmup.h"
 #include "ddonpach.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace spelunk {
@@ -21,12 +24,32 @@ namespace spelunk {
 namespace {
     using namespace ddonpach;
 
+#if SPELUNK_DODGE_RECORDED
 #include "dodge_patterns.inc"
+#else
+    // (built without the recorded patterns: the players' own alone)
+    const dodge::Bullet kDodgeBullets[] = {{}};
+    const dodge::Pattern kDodgePatterns[] = {{}};
+    const dodge::Sprite kDodgeSprites[] = {{}};
+    const dodge::Colours kDodgeColours[] = {{}};
+    constexpr size_t kRecorded = 0;
+#endif
+#if SPELUNK_DODGE_RECORDED
+    constexpr size_t kRecorded = sizeof kDodgePatterns / sizeof kDodgePatterns[0];
+#endif
 
     // With no objects in the stage the enemies' records are nobody's (a record is free while its first byte is 0, and
     // is neither drawn nor tested then): the first is the emitter's, for its place (a bullet's parent is asked for the
     // long at +6 alone), and the mode's state is in the next two, their first words left 0
     constexpr uint32_t kEmitter = kEnemies, kState = kEnemies + 0x22;
+    // The players' own patterns' state: the records from the fourth on, past their first word (100 places of 30 bytes)
+    constexpr uint32_t kCustomFirst = kEnemies + 3 * kEnemySize + 2;
+    constexpr uint32_t kCustomPlaces = 100;
+    // The emitter as something the player's shots hit: its record's first byte with 0x80 and 0x21 (not 0x40: it doesn't
+    // hurt the ship), a box about its place, and a life the game's shots take their power from (0059E8, the laser's
+    // 005D18): kept full, what was taken since the last frame is the damage
+    constexpr uint8_t kShootableRecord = 0xA1;
+    constexpr int kEmitterLife = 0x4000;
     // Where the emitter is: 64 pixels down from the top of the screen, in the middle
     constexpr int kEmitterX = 256 * 64, kEmitterY = 120 * 64;
 
@@ -102,7 +125,7 @@ namespace {
         static const dodge::Facts facts = [] {
             dodge::Facts f;
             f.patterns = kDodgePatterns;
-            f.patternCount = sizeof kDodgePatterns / sizeof kDodgePatterns[0];
+            f.patternCount = kRecorded;
             f.bullets = kDodgeBullets;
             f.sprites = kDodgeSprites;
             f.stages = {"Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6", "Hibachi"};
@@ -116,6 +139,35 @@ namespace {
                 SetWord(board, kLoop, loop);
             };
             f.loop = [](Board &board) { return Word(board, kLoop); };
+            f.customFirst = kCustomFirst;
+            f.customStride = kEnemySize;
+            f.customPlaces = kCustomPlaces;
+            f.customBytes = kEnemySize - 2;
+            f.emitter = [](Board &board, int x, int y, int size, bool shootable) {
+                SetWord(board, kEmitter + 6, x);
+                SetWord(board, kEmitter + 8, y);
+                if (!shootable) {
+                    SetWord(board, kEmitter, 0);
+                    return;
+                }
+                const int half = std::clamp(size, 8, 96) * 32; // (half its size, in 64ths of a pixel)
+                SetWord(board, kEmitter, kShootableRecord << 8);
+                for (int at : {kBoxRight, kBoxLeft, kBoxDown, kBoxUp}) {
+                    SetWord(board, kEmitter + static_cast<uint32_t>(at), half);
+                }
+                SetWord(board, kEmitter + 0x18, kEmitterLife);
+            };
+            f.damage = [](Board &board) {
+                if ((Word(board, kEmitter) >> 8) == 0) {
+                    return 0;
+                }
+                const int life = static_cast<int16_t>(Word(board, kEmitter + 0x18));
+                SetWord(board, kEmitter + 0x18, kEmitterLife);
+                if (getenv("SPELUNK_DODGE_DAMAGE_LOG") && life != kEmitterLife) {
+                    fprintf(stderr, "dodge damage %d\n", kEmitterLife - life);
+                }
+                return std::max(0, kEmitterLife - life);
+            };
             return f;
         }();
         return facts;
@@ -130,6 +182,7 @@ namespace {
         std::memset(&board.ram[kEnemies2 & 0xFFFF], 0, kEnemy2Count * kEnemySize);
         ClearBullets(board);
         dodge::Begin(board, Facts());
+        SetWord(board, kEmitter, 0);
         SetWord(board, kEmitter + 6, kEmitterX);
         SetWord(board, kEmitter + 8, kEmitterY);
     }
@@ -174,7 +227,8 @@ namespace {
             }
         }
         if (!drawn) {
-            sprite(kEmitterX / 64 - 40, kEmitterY / 64 - 40, kCarrierLook | kSpriteTurned, kCarrierSprite, 0x0505);
+            // (where the emitter is now: the players' own patterns may move it)
+            sprite(Word(board, kEmitter + 6) / 64 - 40, Word(board, kEmitter + 8) / 64 - 40, kCarrierLook | kSpriteTurned, kCarrierSprite, 0x0505);
         }
         SetWord(board, kSpriteList, static_cast<int>(list >> 16));
         SetWord(board, kSpriteList + 2, static_cast<int>(list & 0xFFFF));

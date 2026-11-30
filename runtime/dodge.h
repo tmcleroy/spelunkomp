@@ -87,6 +87,13 @@ struct Facts {
     // Every bullet gone, and the game put in the loop (0 the first) the next pattern is from
     void (*clear)(Board &board, int loop) = nullptr;
     int (*loop)(Board &board) = nullptr;
+    // For the players' own patterns (runtime/dodge_custom.h): where their state goes in the game's memory (`places`
+    // places of `bytes` bytes, each at `first` + n x `stride`), the emitter put at a place and made able to be shot
+    // (life 0: not) with a box `size` pixels across, and the damage the game's shots have done to it since the last
+    // frame
+    uint32_t customFirst = 0, customStride = 0, customPlaces = 0, customBytes = 0;
+    void (*emitter)(Board &board, int x, int y, int size, bool shootable) = nullptr;
+    int (*damage)(Board &board) = nullptr;
 };
 
 // The mode's page (under Alternative modes: runtime/game.h), its features (what is fired) and its row that begins it

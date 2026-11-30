@@ -49,6 +49,7 @@
 #include "shading.h"
 #include "sound_filter.h"
 #include "gadgets.h"
+#include "../runtime/dodge_custom.h"
 #include "side_art.h"
 #include "touch.h"
 #ifdef __ANDROID__
@@ -460,7 +461,8 @@ int main(int argc, char **argv) {
     int windowSizeW = 0, windowSizeH = 0; // (--window-size)
     std::string shaderFile; // (--shader FILE: that preset, whatever the Shader feature says)
     bool fullscreen = false, mute = false, softwareOnly = false, checkVideo = false, rollbackTest = false;
-    uint64_t stopAfter = 0, frameCount = 0, netMenuHostAt = 0, beginNowAt = 0, attractAt = 0;
+    uint64_t stopAfter = 0, frameCount = 0, netMenuHostAt = 0, beginNowAt = 0, attractAt = 0, commandAt = 0;
+    int commandAtWhich = 0;
     // (checks: --real-time, a run of --frames paced as play is, with its sound; --speed, the Speed row's place;
     // --step-test FRAME:N, stopped at FRAME and then N frames on one at a time, then on as before)
     bool realTime = false;
@@ -597,6 +599,9 @@ int main(int argc, char **argv) {
             attractAt = strtoull(argv[++i], nullptr, 0); // (tests: Attract mode's Start chosen at this frame)
         } else if (a == "--begin-now" && i + 1 < argc) {
             beginNowAt = strtoull(argv[++i], nullptr, 0); // (tests: the menu's Begin at the stage chosen at this frame)
+        } else if (a == "--command" && i + 1 < argc) {
+            // (tests: the game's menu command N, an alternative mode's row (0: Dodge training's Begin), at FRAME)
+            sscanf(argv[++i], "%llu:%d", reinterpret_cast<unsigned long long *>(&commandAt), &commandAtWhich);
         } else if (a == "--window-size" && i + 1 < argc) {
             sscanf(argv[++i], "%dx%d", &windowSizeW, &windowSizeH); // (checks: the window's size in points, WxH)
         } else if (a == "--make-side-art" && i + 1 < argc) {
@@ -721,6 +726,8 @@ int main(int argc, char **argv) {
     // The features, as settings.ini (from the launcher) has them
     std::vector<int> features(AllFeatures().size(), 0);
     if (!settingsPath.empty()) {
+        // (Dodge training's players' own patterns: the dodge folder beside the settings, runtime/dodge_custom.h)
+        spelunk::dodge::custom::SetFolder((std::filesystem::path(settingsPath).parent_path() / "dodge").string());
         recomp::Ini ini(settingsPath);
         ini.load();
         // (a file from before a choice was kept by name, the Shader's: made over once, recomp-common/settings.h)
@@ -3196,6 +3203,10 @@ int main(int argc, char **argv) {
         if (beginNowAt && frameCount == beginNowAt) {
             beginNowAt = 0;
             beginWanted = true;
+        }
+        if (commandAt && frameCount == commandAt && ThisGame().command) {
+            commandAt = 0;
+            gameCommandWanted = commandAtWhich;
         }
         if (beginWanted && !netOn) {
             if (ThisGame().command) {
