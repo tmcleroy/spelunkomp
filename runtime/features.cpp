@@ -7,6 +7,7 @@
 
 #include "../recomp-common/menu_turn.h"
 #include "board_settings.h"
+#include "romset.h"
 
 namespace spelunk {
 
@@ -60,24 +61,35 @@ namespace {
              "the picture stood up first and then shaded, so the lines run across the screen. A game made for an upright "
              "monitor (Akai Katana, Deathsmiles) is the same any way.",
              0, {"Auto", "Vertical", "Horizontal"}, {"auto", "vertical", "horizontal"}, {"auto", "horizontal"}},
+            // (kept by name: before Auto the numbers were Off and the frames, 0 to 4, and they still are; Auto is written
+            // with no number, which an older build reads as its default, Off. port/auto_ahead.h)
             {"run_ahead", "Game", "Run-ahead",
              "Takes out lag the game itself has. These games show the result of a press some frames after it; with run-ahead "
              "the port runs the game that many frames further each frame, unseen, and shows that picture, so the screen answers "
              "sooner. The game plays exactly the same (the same frames, scores and slowdown); only the picture is ahead. "
              "Too many frames shows a jump when you press; the right number is the game's own lag. Costs processor time, on "
-             "the CV1000 with Slowdown as the board a lot: on a Steam Deck keep it Off; a Steam Machine takes 1 frame (some frames "
-             "late in Deathsmiles and SDOJ, many in Akai Katana). Cave's 68000 board and the PGM take any.",
-             0, {"Off", "1 frame", "2 frames", "3 frames", "4 frames"}},
-            // (port/keep_awake.h. The first choice, 0, is the default, Light, as Slowdown's On; each machine's own
-            // online, port/netplay.cpp)
+             "the CV1000 with Slowdown as the board a lot: on a Steam Deck 2 frames drops frames and sound, and Auto mostly stays at "
+             "0; a Steam Machine takes 1 frame (some frames "
+             "late in Deathsmiles and SDOJ, many in Akai Katana). Cave's 68000 board and the PGM take any. Auto: as many as "
+             "this machine has time for, from none to 2: fewer as soon as frames start coming late, more again once a few "
+             "seconds show the next fits, so a heavy stretch brings back a frame or two of lag instead of dropping frames "
+             "(the input lag readout shows the number in use). Online none is run, Auto or not: rollback does its work.",
+             0, {"Off", "Auto", "1 frame", "2 frames", "3 frames", "4 frames"}, {"off", "auto", "1", "2", "3", "4"},
+             {"off", "1", "2", "3", "4"}},
+            // (port/keep_awake.h. The first choice, 0, is the default, Full, as Slowdown's On; each machine's own
+            // online, port/netplay.cpp. Kept by name: before Full was the default, 0 was Light, the default, 1 Off and
+            // 2 Full. An old 0, which a file has whenever another setting was changed, is read as Full, the default
+            // now; Light is written with no number, which an older build reads as its default, Light. Off's id is
+            // "rest": an id "off" is read as the first choice, recomp-common/settings.cpp)
             {"keep_awake", "Game", "Processor between frames",
              "Between frames this machine waits for the next, and its processor, idle meanwhile, can turn its clock down: the "
-             "next frame's work then starts slow, and run-ahead's frames run again above all. Light: the last 3 ms before each "
+             "next frame's work then starts slow, and run-ahead's frames run again above all. Full: all the wait spent busy, "
+             "for the most speed; it uses more power, and on a battery more of it. Light: only the last 3 ms before each "
              "frame are spent busy, which keeps the clock up on most machines (a Steam Machine's frames about a fifth "
-             "quicker). Full: all the wait spent busy, for the most speed; it uses more power, and on a battery more of it. "
-             "With run-ahead at 2 frames or more, Light is Full. Off: the processor rests as it will. The game plays exactly "
+             "quicker) and gives back battery life: on a Steam Deck, about 1.6 to 2.7 W less, with more frames late. "
+             "With run-ahead at 2 frames or more, or Auto, Light is Full. Off: the processor rests as it will. The game plays exactly "
              "the same with any.",
-             0, {"Light", "Off", "Full"}},
+             0, {"Full", "Light", "Off"}, {"full", "light", "rest"}, {"", "rest", "full"}},
             {"input_lag", "Display", "Input lag readout",
              "At the bottom of the picture: how many frames the game itself takes to show a press (found in play, by running "
              "the next frames from one moment with the stick pushed and without, unseen, every few seconds), what run-ahead "
@@ -227,7 +239,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
         }
         // (every game's: the speed, the controls and, where the game's facts have its score, the score by stage; and the
         // game's own, port/gadgets.h)
-        list.push_back({"gadgets", kTrainingPage, "Gadgets",
+        list.push_back({"gadgets", kGadgetsPage, "Gadgets",
                         "Panels in the space beside the picture: what "
                         "the game keeps and does not show, read from its memory as it plays (its own: " +
                             std::string(ThisGame().gadgets.empty() ? "none yet" : GadgetTitles()) +
@@ -236,6 +248,49 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                             ". None when the picture fills the window's width; never over the picture, and the game "
                             "runs as it does without them.",
                         0, {"Off", "On"}});
+#ifndef __ANDROID__
+        // (port/side_art.h: the game's own pictures, made from the player's ROM set by the game program)
+        list.push_back({"side_art", kGadgetsPage, "Side art",
+                        "The game's own pictures in the space beside the picture: its title screen, and in some games the "
+                        "pictures between its stages. On: one each side. Split: one picture across both sides, its left half "
+                        "on the left and its right half on the right. Made from your ROM set the first time (a few seconds, "
+                        "unseen), kept in the game's folder (side-art/); your own left.png, right.png or split.png there is "
+                        "shown instead. With the gadgets on too, they are drawn over it.",
+                        0, {"Off", "On", "Split"}});
+        list.push_back({"side_art_size", kGadgetsPage, "Side art size",
+                        "Fit: each picture whole, as large as fits, over a blurred copy of itself. Fill: made as large as "
+                        "fills the side, cut where it is larger.",
+                        0, {"Fit", "Fill"}});
+        {
+            // (the game's pictures by name: game.cfg's side_art_N)
+            recomp::FeatureInfo pick{"side_art_picture", kGadgetsPage, "Side art picture",
+                                     "Which picture: as the game has them (the first on the left, the second on the right; "
+                                     "Split: the first), or one of them for both sides.",
+                                     0, {"As the game has them"}};
+            std::vector<std::string> names;
+            bool stages = false;
+            for (int i = 1; i <= 8; i++) {
+                const std::string moment = GameConfigValue(("side_art_" + std::to_string(i)).c_str());
+                if (!moment.empty()) {
+                    std::string name = moment.substr(0, moment.find('|'));
+                    while (!name.empty() && name.back() == ' ') {
+                        name.pop_back();
+                    }
+                    stages = stages || name.rfind("Stage ", 0) == 0;
+                    names.push_back(name);
+                }
+            }
+            // (Follow the stage: where the game's facts say the stage played and it has a picture of a stage)
+            if (stages && ThisGame().stage) {
+                pick.choices.push_back("Follow the stage");
+                pick.description += " Follow the stage: the stage's own picture while it is played.";
+            }
+            pick.choices.insert(pick.choices.end(), names.begin(), names.end());
+            if (pick.choices.size() > 2) {
+                list.push_back(pick);
+            }
+        }
+#endif
         // (the Board page's, from game.cfg, after the game's own; the Controls page's autofire after the toolkit's:
         // runtime/board_settings.h)
         const std::vector<recomp::FeatureInfo> board = BoardSettingFeatures(), autofire = AutofireFeatures();

@@ -25,7 +25,7 @@ Input lag is never acceptable in these ports. The rule, and how it is kept:
 ## Run-ahead
 
 The games themselves answer late: Mushihimesama shows a press in the picture two frames after the frame that reads
-it, on the board as here. The Run-ahead feature (Game page; Off, 1 to 4 frames) takes that out: each frame, after
+it, on the board as here. The Run-ahead feature (Game page; Off, Auto, 1 to 4 frames) takes that out: each frame, after
 the real frame is run and its sound taken, the board is kept (`Cv1000::KeepNow`: main RAM copied, the small state
 archived, VRAM kept by the rows written, the sound chip held still), run on that many frames with the controls as
 they are, its picture shown, and put back (`PutBack`). The game itself is untouched: the same frames, scores and
@@ -63,15 +63,59 @@ frames): 60 and 70 frames late a minute without, 3 and 2 with, the slowest 5% fr
 boss 154 to 53. The program says at its end how many times they were run again early, and how many of those went past
 the frame's time.
 
+**Auto** (issue #105, port/auto_ahead.h). Run-ahead costs processor time, and where a machine cannot keep up it
+drops frames, which is worse than a frame of lag. Auto chooses 0, 1 or 2 frames ahead at each frame's end, for the
+frames from the next on, from the port's own time a frame (port/host_time.h, game.log's host lines) against the
+board's frame:
+
+- **Down at once**: 3 frames over the board's frame within the last 30 (half a second) take a frame off. A heavy
+  stretch of Akai Katana on a Steam Deck is 64 to 96 frames over in a row, where light play has single frames over
+  now and then (0.7% of SaiDaiOuJou's boss with Full; research deck-perf3, deck-pace): 3 in 30 is a stretch begun,
+  not a stray frame, and costs at most 3 late frames a level.
+- **Up slowly**: after 3 s at a level with at most one frame over, and only when the next level's cost fits in 85%
+  of the board's frame, counted as a change of the controls costs it (the board put back and the game's frame and
+  every frame ahead run again: run-ahead 1 two board frames' work, 2 three): the 95th percentile of the frame's
+  other work (the picture, the GPU) over those 3 s, and the level's frames at the 95th percentile of a board frame's
+  time (the game's own, those ahead, and those run again early in the wait). A frame's time varies 1.6 to 2x between
+  the median and the 95th percentile within a minute of play, and a heavy stretch comes on within a frame or two: the
+  margin is for that.
+- **Not to and fro**: a step up taken back within 10 s doubles the wait before the next (6, 12, up to 30 s); a minute
+  at a level without a step down sets it back to 3 s.
+
+A change of level is what a change of the setting in the menu is: the frames still ahead are taken or put back at
+the next frame as the controls and the new level say, so the game's frames, its sound and its state are the same as
+at any fixed level, frame for frame. `tools/check_tools.sh` forces the level to change every 7 frames and every
+frame (`SPELUNK_AHEAD_FORCE_CYCLE=N`: 0, 2, 1, 0, 1, 2 by turns, every change there is), the stick moving every 1
+to 9 frames, and compares each game frame's state hash (`--state-log`), the sound (`--sound-log`) and the state at
+the end with run-ahead 0's and 2's; with `REALTIME=1` once more in real time, the frames ahead run again early at
+the wait's last millisecond (`SPELUNK_AHEAD_EARLY_LATE`). The sound handed to SDL is each game frame's, whatever the
+level, so a change has no gap of its own; a frame that runs late at a change is a late frame as any.
+
+With Auto, Light is Full (Processor between frames), as at run-ahead 2: with Light, a processor that rests between
+frames is clocked down (a Steam Deck from 3.5 to 2.4 GHz), and a frame's time then reads up to 45% longer than its
+work, which would keep Auto low for nothing. With Off the times read long, and Auto chooses lower. Online none is
+run, Auto or not: rollback does that work (port/netplay.cpp: run-ahead is off for a match, each player's setting
+kept for after it). The input lag readout says "RUN-AHEAD AUTO -N" with the level in use; `SPELUNK_AHEAD_LOG=1`
+writes each change and why, and the program's end how many frames were run at each level, how many of them over the
+board's frame, and the changes.
+
 **The processor between frames** (Game: Processor between frames). A frame's work done, the program waits for the
 next, and a processor idle for a good part of each frame has its clock turned down by its power management: a Steam
 Machine (amd-pstate-epp, balance_performance) ran SaiDaiOuJou's boss at 3.68 GHz in play against 4.78 headless, and
-run-ahead's frames run again then start on a slow core. Light, the default, spends the last 3 ms of each wait busy
-(the core paused in a loop, port/keep_awake.h); Full the whole wait, the GPU's waits too; with run-ahead at 2 frames
-or more, Light is Full. On that Steam Machine, at the boss: run-ahead off, 7.8 ms a frame (median) with it off, 6.0
+run-ahead's frames run again then start on a slow core. Full, the default, spends the whole wait busy (the core
+paused in a loop, port/keep_awake.h), the GPU's waits too; Light only the last 3 ms of each wait; with run-ahead at 2
+frames or more, Light is Full. On that Steam Machine, at the boss: run-ahead off, 7.8 ms a frame (median) with it off, 6.0
 Light, 5.45 Full; run-ahead 2 with the stick moving, the frames over the board's 16.7 ms from 540 to 270 (Full) and
 a frame run again from 18.3 to 15.4 ms. The frames, state and pictures are the same in every mode (the state and
 VRAM hashes compared).
+
+Full is the default for the most speed, at the battery's cost; Light gives battery life back. On a Steam Deck (the
+APU's power; 4.71 W idle): Akai Katana 6.6 W on Light against 8.2 to 8.3 on Full, SaiDaiOuJou 5.1 against 7.8. With
+Light, amd-pstate-epp takes the clock down to about 2.4 GHz, against 3.4 to 3.5 on Full, and frames over 16.7 ms in
+Akai Katana's lighter stretches are 21 to 22% against 5 to 6% on Full (SaiDaiOuJou 4.3% against 0.7%); in its
+heaviest stretch both are about 15%, the emulation being the limit there. No thermal limit was reached (59 to 65 °C).
+A settings file from before Full was the default reads its Off and Full as they were, and its Light as Full: until
+then Light was written down as the default whenever another setting was changed, so it is not known to be chosen.
 
 ## Measured, not assumed
 

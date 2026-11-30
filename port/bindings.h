@@ -7,7 +7,7 @@
 //
 // Usual layout. Keyboard, player 1: arrows; Z X C V the four buttons; Enter Start; 5 a coin. Player 2 has no keys
 // until some are chosen. A gamepad: buttons 1-4 on South, East, West and North; Start; Back a coin. The left stick
-// always works as the stick. The training tools: R (the left trigger) held rewinds, Backspace (the left shoulder)
+// always works as the stick. Rapid shot (hold): S, and no gamepad button until one is chosen. The training tools: R (the left trigger) held rewinds, Backspace (the left shoulder)
 // goes back to the practice point, \ (the right shoulder) sets it.
 // (Kept to C++17: the launcher builds with it.)
 #pragma once
@@ -31,6 +31,9 @@ inline constexpr uint32_t kStartBit = 1u << 8, kCoinBit = 1u << 9;
 // The training tools' (they do something only with their features on: runtime/features.cpp)
 inline constexpr uint32_t kRewindBit = 1u << 10, kPointBackBit = 1u << 11, kPointSetBit = 1u << 12, kFastBit = 1u << 13, kReplayBit = 1u << 14;
 inline constexpr uint32_t kToolBits = kRewindBit | kPointBackBit | kPointSetBit | kFastBit | kReplayBit;
+// Rapid shot (hold): the first button pressed and let go by turns (runtime/board_settings.h's kInRapidShot, the same
+// bit). No key or gamepad button until the player chooses one, but S on the keyboard
+inline constexpr uint32_t kRapidBit = 1u << 15;
 struct BoundAction {
     const char *name;
     const char *title;
@@ -45,6 +48,7 @@ inline constexpr BoundAction kBoundActions[] = {
     {"point_set", "Set the practice point", kPointSetBit},
     {"fast_forward", "Fast forward (hold)", kFastBit},
     {"point_replay", "Replay the last attempt", kReplayBit},
+    {"rapid", "Rapid shot (hold)", kRapidBit},
 };
 inline constexpr int kBoundActionCount = static_cast<int>(sizeof(kBoundActions) / sizeof(kBoundActions[0]));
 inline constexpr int kFirstButton = 4, kButtons = 4;
@@ -69,6 +73,7 @@ inline const BoundTable &MakeBoundTable(int players, const std::string &buttons)
         SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_Z,
         SDL_SCANCODE_X,  SDL_SCANCODE_C,    SDL_SCANCODE_V,    SDL_SCANCODE_RETURN, SDL_SCANCODE_5,
         SDL_SCANCODE_R,  SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_BACKSLASH, SDL_SCANCODE_TAB, SDL_SCANCODE_RIGHTBRACKET,
+        SDL_SCANCODE_S,
     };
     static const recomp::PadInput kPad[kBoundActionCount] = {
         {SDL_GAMEPAD_BUTTON_DPAD_UP, -1},    {SDL_GAMEPAD_BUTTON_DPAD_DOWN, -1}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, -1},
@@ -77,6 +82,7 @@ inline const BoundTable &MakeBoundTable(int players, const std::string &buttons)
         {SDL_GAMEPAD_BUTTON_BACK, -1},
         {-1, SDL_GAMEPAD_AXIS_LEFT_TRIGGER}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, -1}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, -1},
         {-1, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK, -1},
+        {-1, -1},
     };
     std::vector<std::string> names;
     for (size_t from = 0; !buttons.empty();) {

@@ -2,6 +2,21 @@
 # Copyright (C) 2026 Tommy McLeroy. Part of spelunkomp.
 cmake_minimum_required(VERSION 3.20)
 project(spelunkomp CXX)
+# (Windows: the programs' icon, a resource script, recomp_icon below)
+if(WIN32)
+  enable_language(RC)
+endif()
+# The icon in a Windows program (assets/icon/icon.ico: recomp-common tools/make_icons.sh), Explorer's and the task bar's
+function(recomp_icon target)
+  if(WIN32)
+    set(rc "${CMAKE_BINARY_DIR}/icon.rc")
+    if(NOT EXISTS "${rc}")
+      file(WRITE "${rc}" "1 ICON \"${CMAKE_SOURCE_DIR}/assets/icon/icon.ico\"\n")
+    endif()
+    target_sources(${target} PRIVATE "${rc}")
+    set_property(SOURCE "${rc}" APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/assets/icon/icon.ico")
+  endif()
+endfunction()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -141,6 +156,8 @@ endif()
 
 # The ARM7 interpreter's self-test (tests/arm7_test.cpp; tools/check_arm.sh runs it): built only when asked for
 add_executable(arm7-test EXCLUDE_FROM_ALL tests/arm7_test.cpp machine/arm7.cpp)
+# Run-ahead's Auto on made-up frame times (tests/auto_ahead_test.cpp, port/auto_ahead.h): built only when asked for
+add_executable(auto-ahead-test EXCLUDE_FROM_ALL tests/auto_ahead_test.cpp)
 # A set checked as the launcher checks it (tests/romset_test.cpp; tools/check_split_sets.sh runs it): built only when
 # asked for
 add_executable(romset-test EXCLUDE_FROM_ALL tests/romset_test.cpp)
@@ -158,6 +175,9 @@ if(EXISTS ${WORK_DIR}/${GAME}/dodge_patterns.inc)
   target_include_directories(spelunk_game PRIVATE ${WORK_DIR}/${GAME})
 endif()
 target_link_libraries(spelunk_game PUBLIC spelunk_machine spelunk_game_config) # (runtime/board_settings.cpp: game.cfg)
+# The Run-ahead row's settings kept by name (tests/run_ahead_settings_test.cpp): built only when asked for
+add_executable(run-ahead-settings-test EXCLUDE_FROM_ALL tests/run_ahead_settings_test.cpp)
+target_link_libraries(run-ahead-settings-test spelunk_game spelunk_machine spelunk_gen spelunk_game_config)
 target_link_libraries(spelunk_game_config PUBLIC spelunk_machine)
 
 # The game program and the launcher need SDL3; without it only the board, the headless runner and the checks are built
@@ -185,6 +205,7 @@ else()
   add_executable(game ${GAME_PORT_SOURCES})
 endif()
 set_target_properties(game PROPERTIES OUTPUT_NAME ${GAME})
+recomp_icon(game)
 target_link_libraries(game PRIVATE spelunk_game spelunk_machine spelunk_gen spelunk_game_config SDL3::SDL3)
 # (no translations: the program runs the game on the interpreters, and says so as it starts and to the launcher,
 # port/build_note.h. CI's builds are these; the app's and the releases' never are, unless asked: tools/check_gen.sh)
@@ -254,5 +275,6 @@ set(LAUNCHER_PORT_SOURCES ${CMAKE_SOURCE_DIR}/launcher/src/description.cpp)
 include(recomp-common/launcher/launcher.cmake)
 target_link_libraries(launcher PRIVATE spelunk_game_config spelunk_machine spelunk_gen)
 set_target_properties(launcher PROPERTIES CXX_STANDARD 17)
+recomp_icon(launcher)
 endif()
 endif()

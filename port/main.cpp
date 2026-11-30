@@ -20,6 +20,7 @@
 //
 // Input lag (docs/LAG.md): the host's devices are read when the game reads its ports (once a frame, in its vertical
 // sync interrupt), not at the top of the host's loop, and each frame is shown as soon as it is done.
+#include "auto_ahead.h"
 #include "keep_awake.h"
 #include "../machine/board.h"
 #include "../machine/zip.h"
@@ -30,6 +31,7 @@
 #include "../recomp-common/menu_sdl.h"
 #include "../recomp-common/menu_turn.h"
 #include "../recomp-common/own_shaders.h"
+#include "../assets/icon/icon_png.h"
 #include "../runtime/board_settings.h"
 #include "../runtime/dodge.h"
 #include "../runtime/game.h"
@@ -47,6 +49,7 @@
 #include "shading.h"
 #include "sound_filter.h"
 #include "gadgets.h"
+#include "side_art.h"
 #include "touch.h"
 #ifdef __ANDROID__
 #include "android.h"
@@ -71,6 +74,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <sstream>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -83,6 +87,24 @@
 using namespace spelunk;
 
 namespace {
+// The window's icon: assets/icon's picture (icon_png.h, without its tile). recomp-common's icon.h does this once this
+// repository's copy of it is synced past recomp-common #109
+void SetWindowIcon(SDL_Window *window) {
+    SDL_Surface *loaded = window ? SDL_LoadPNG_IO(SDL_IOFromConstMem(kIconPng, kIconPngSize), true) : nullptr;
+    if (!loaded) {
+        return;
+    }
+    if (SDL_Surface *icon = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32)) {
+        SDL_SetWindowIcon(window, icon);
+        SDL_DestroySurface(icon);
+    }
+    SDL_DestroySurface(loaded);
+}
+
+// A player's controls as the board's input is made from them: its stick and buttons, and Rapid shot (made into
+// presses of the first button by Autofire, never given to the board as itself)
+constexpr uint32_t kBoardBits = 0xFFu | port::kRapidBit;
+static_assert(port::kRapidBit == kInRapidShot, "Rapid shot's bit, the same in the port and in Autofire");
 
 // The Alternative modes' Attract mode page (its Start: the port's own, every game's)
 constexpr const char *kAttractPage = "Attract mode";
@@ -307,8 +329,8 @@ struct Controls {
         }
         const uint32_t p1 = port::BoundBits(*table, *bindings, 0, keys, pads[0]);
         const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
-        out[0] = (p1 & 0xFF) | scripted[0];
-        out[1] = (p2 & 0xFF) | scripted[1];
+        out[0] = (p1 & kBoardBits) | scripted[0];
+        out[1] = (p2 & kBoardBits) | scripted[1];
         out[2] = scriptedSystem;
         const bool switches = ((p1 | p2) & (port::kStartBit | port::kCoinBit)) || coinHeld || coinFrames > 0 || testFrames > 0 ||
                               keys[SDL_SCANCODE_F2] || keys[SDL_SCANCODE_F3] || (nineService && keys[SDL_SCANCODE_9]);
@@ -328,6 +350,10 @@ struct Controls {
             if (forcedAutofire && features) {
                 board->inputs[0] = Autofire(board->inputs[0], board->frame, *features);
                 board->inputs[1] = Autofire(board->inputs[1], board->frame, *features);
+            } else {
+                // (Rapid shot is never the board's: controls given as they are, the boot's scripted ones, without it)
+                board->inputs[0] &= ~kInRapidShot;
+                board->inputs[1] &= ~kInRapidShot;
             }
             return;
         }
@@ -339,8 +365,12 @@ struct Controls {
             p1 |= touch->Read(false);
         }
         const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
-        board->inputs[0] = (p1 & 0xFF) | scripted[0];
-        board->inputs[1] = (p2 & 0xFF) | scripted[1];
+        board->inputs[0] = (p1 & kBoardBits) | scripted[0];
+        board->inputs[1] = (p2 & kBoardBits) | scripted[1];
+        if (!features) {
+            board->inputs[0] &= ~kInRapidShot;
+            board->inputs[1] &= ~kInRapidShot;
+        }
         // (autofire: the buttons it is on for let go on some frames while held, by the board's frame number, so a
         // replay of what was read, rewind and run-ahead's frames have the same)
         if (features) {
@@ -405,7 +435,11 @@ int main(int argc, char **argv) {
     std::string windowShotNow, pictureLog; // (--picture-log FILE: a line per frame, the frame and a hash of the picture shown)
     std::string soundLog; // (--sound-log FILE: the sound as the board made it, each frame's, raw: checks)
     std::string startState; // (--load-state FILE: the board as a headless runner's state, at the start)
+    std::string sideArtOut; // (--make-side-art FOLDER: the run through game.cfg's side art moments, unseen: port/side_art.h)
+    bool hiddenWindow = false;
+    int sideArtRun = -1;
     std::string inputLog; // (--input-log FILE: a line per frame, the board's frame and the controls the game was given: checks)
+    std::string stateLog; // (--state-log FILE: a line per game frame, the board's frame and its state's hash after it: checks)
     struct Held {
         uint64_t from, count;
         uint32_t bits;
@@ -488,6 +522,8 @@ int main(int argc, char **argv) {
             startState = argv[++i]; // (checks, profiling: the board from a state the headless runner saved, --save-state)
         } else if (a == "--input-log" && i + 1 < argc) {
             inputLog = argv[++i];
+        } else if (a == "--state-log" && i + 1 < argc) {
+            stateLog = argv[++i];
         } else if (a == "--window-shot" && i + 1 < argc) {
             const std::string v = argv[++i];
             windowShots[strtoull(v.substr(0, v.find(':')).c_str(), nullptr, 0)] = v.substr(v.find(':') + 1);
@@ -530,6 +566,10 @@ int main(int argc, char **argv) {
             beginNowAt = strtoull(argv[++i], nullptr, 0); // (tests: the menu's Begin at the stage chosen at this frame)
         } else if (a == "--window-size" && i + 1 < argc) {
             sscanf(argv[++i], "%dx%d", &windowSizeW, &windowSizeH); // (checks: the window's size in points, WxH)
+        } else if (a == "--make-side-art" && i + 1 < argc) {
+            sideArtOut = argv[++i];
+        } else if (a == "--side-art-run" && i + 1 < argc) {
+            sideArtRun = atoi(argv[++i]); // (--make-side-art's: only the moments of this run of theirs, port/side_art.h)
         } else if (a == "--features" && i + 1 < argc) {
             forcedFeatures = argv[++i]; // name=N (or a choice by name),name,-name whatever settings.ini says (checks)
         }
@@ -558,6 +598,92 @@ int main(int argc, char **argv) {
     }
     const int rotate = atoi(config["rotate"].c_str());
     const std::string gameId = config.count("id") ? config["id"] : "cv1000";
+    // Side art's moments (port/side_art.h); with --make-side-art the run is theirs: from the power on with the board's
+    // settings as a new board has them, free play and the moments' features and controls, no window shown, no sound,
+    // and each moment's picture written; then the program ends
+    const port::SideArtPlan sideArtPlan = port::ReadSideArtPlan(config);
+    std::map<uint64_t, const port::SideArtMoment *> sideArtAt;
+    size_t sideArtSaved = 0;
+    const std::vector<std::string> sideArtRuns = sideArtPlan.Runs();
+    if (!sideArtOut.empty()) {
+        if (sideArtPlan.moments.empty()) {
+            fprintf(stderr, "side art: none for this game (game.cfg has no side_art_1)\n");
+            return 2;
+        }
+        if (sideArtRuns.size() > 1 && sideArtRun < 0) {
+            // (moments that need runs of their own: this program run again for each, one after another, then
+            // side-art.txt once every picture is made)
+            std::vector<std::string> args = {argv[0], "--make-side-art", sideArtOut, "--side-art-run", "0"};
+            if (romFolder != "rom") {
+                args.insert(args.end(), {"--roms", romFolder});
+            }
+            if (!configPath.empty()) {
+                args.insert(args.end(), {"--game", configPath});
+            }
+            for (size_t r = 0; r < sideArtRuns.size(); r++) {
+                args[4] = std::to_string(r);
+                std::vector<const char *> list;
+                for (const std::string &arg : args) {
+                    list.push_back(arg.c_str());
+                }
+                list.push_back(nullptr);
+                SDL_Process *run = SDL_CreateProcess(list.data(), false);
+                int code = 1;
+                if (!run || !SDL_WaitProcess(run, true, &code) || code != 0) {
+                    fprintf(stderr, "side art: run %zu of %zu failed\n", r + 1, sideArtRuns.size());
+                    if (run) {
+                        SDL_DestroyProcess(run);
+                    }
+                    return 1;
+                }
+                SDL_DestroyProcess(run);
+            }
+            double aspect = 1;
+            if (FILE *f = fopen((sideArtOut + "/.pixel-shape").c_str(), "r")) {
+                if (fscanf(f, "%lf", &aspect) != 1) {
+                    aspect = 1;
+                }
+                fclose(f);
+            }
+            port::FinishSideArt(sideArtOut, sideArtPlan, aspect);
+            printf("side art: %zu pictures in %zu runs in %s\n", sideArtPlan.moments.size(), sideArtRuns.size(), sideArtOut.c_str());
+            return 0;
+        }
+        const size_t run = sideArtRun < 0 ? 0 : static_cast<size_t>(sideArtRun);
+        if (run >= sideArtRuns.size()) {
+            fprintf(stderr, "side art: there is no run %zu\n", run);
+            return 2;
+        }
+        const port::SideArtMoment *first = nullptr;
+        for (const port::SideArtMoment &m : sideArtPlan.moments) {
+            if (m.Run() == sideArtRuns[run] && !first) {
+                first = &m;
+            }
+        }
+        settingsPath.clear();
+        // (run-ahead off: the run's scripted controls are read as the frames run, none run again)
+        forcedFeatures = "free_play,-run_ahead" + (sideArtPlan.features.empty() ? std::string() : "," + sideArtPlan.features) +
+                         (first->features.empty() ? std::string() : "," + first->features);
+        mute = true;
+        softwareOnly = true;
+        hiddenWindow = true;
+        held.clear();
+        std::stringstream presses(first->press);
+        for (std::string p; presses >> p;) {
+            const bool system = p[0] == 's';
+            unsigned long long from = 0, count = 1;
+            unsigned bits = 0;
+            int player = 1;
+            sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d", &from, &count, &bits, &player);
+            held.push_back({from, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+        }
+        for (const port::SideArtMoment &m : sideArtPlan.moments) {
+            if (m.Run() == sideArtRuns[run]) {
+                sideArtAt[m.frame] = &m;
+                stopAfter = std::max(stopAfter, m.frame + 1);
+            }
+        }
+    }
 
     // The features, as settings.ini (from the launcher) has them
     std::vector<int> features(AllFeatures().size(), 0);
@@ -766,10 +892,11 @@ int main(int argc, char **argv) {
         const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off;
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (fullNow ? SDL_WINDOW_FULLSCREEN : 0) |
-                                  (opengl ? SDL_WINDOW_OPENGL : 0) | (getenv("SPELUNK_HIDDEN_WINDOW") ? SDL_WINDOW_HIDDEN : 0));
+                                  (opengl ? SDL_WINDOW_OPENGL : 0) | (getenv("SPELUNK_HIDDEN_WINDOW") || hiddenWindow ? SDL_WINDOW_HIDDEN : 0));
         SDL_Window *made = SDL_CreateWindowWithProperties(properties);
         SDL_DestroyProperties(properties);
 #ifndef __ANDROID__
+        SetWindowIcon(made); // (assets/icon: the task bar's, the dock's, a Linux desktop's)
         if (made) {
             arcade.SetFullscreen(made, choices, full);
             if (full && !fullNow) {
@@ -892,6 +1019,12 @@ int main(int argc, char **argv) {
     // gadgetsStale: their picture to be handed on at the next present; layerIsGadgets: what the layer shows now
     port::Gadgets gadgets;
     bool gadgetsStale = false, layerIsGadgets = false;
+    // Side art (port/side_art.h): in the same place, the gadgets drawn over it where both are on. Its pictures are in the
+    // game's folder; made, where there are none for game.cfg's moments yet, by this program run again unseen
+    port::SideArt sideArt;
+    SDL_Process *sideArtMaking = nullptr;
+    bool sideArtTried = false;
+    const std::string sideArtFolder = (savesFolder.empty() ? std::string(".") : savesFolder) + "/side-art";
     const size_t touchAt = FeatureIndex("touch_controls");
     // The picture: the native renderer, or (--software, or no GPU that will do) the software blitter's through SDL's
     // renderer; or either's through a shader preset (port/shading.h), the native renderer then with no window of its
@@ -1146,8 +1279,13 @@ int main(int argc, char **argv) {
             return;
         }
         if (touchChanged || gadgetsStale) {
-            layerIsGadgets = !gadgets.pixels.empty();
-            setWindowLayer(layerIsGadgets ? gadgets.pixels.data() : nullptr, gadgets.width, gadgets.height, true);
+            layerIsGadgets = !gadgets.pixels.empty() || !sideArt.pixels.empty();
+            if (!sideArt.pixels.empty()) {
+                // (the side art, and the gadgets over it where both are on: one layer, port/side_art.h's With)
+                setWindowLayer(sideArt.With(gadgets.pixels, gadgets.width, gadgets.height, true), sideArt.width, sideArt.height, true);
+            } else {
+                setWindowLayer(gadgets.pixels.empty() ? nullptr : gadgets.pixels.data(), gadgets.width, gadgets.height, true);
+            }
             gadgetsStale = false;
         }
     };
@@ -1326,6 +1464,7 @@ int main(int argc, char **argv) {
             int place;          // (the board as it was before this frame: hw.NetKeep's place)
             uint32_t held[3];   // (the controls it was given, as held)
             bool late;          // (it had no new picture: the speed readout's)
+            uint64_t frame = 0, hash = 0; // (the board's frame and state hash after it: --state-log's)
             std::vector<int16_t> sound;
         };
         std::deque<Frame> frames; // (the frames run ahead of the game's own, oldest first; the board after the last)
@@ -1601,12 +1740,16 @@ int main(int argc, char **argv) {
                                 "battery RAM): each as the board is set unless chosen here. Put in as the board starts: Reset game to "
                                 "play with a change."});
         }
+        // (the Gadgets page under Game: the panels beside the picture, port/gadgets.h; for any play, not only training)
+        mc.pages.push_back({kGadgetsPage, "Game",
+                            "Panels beside the picture, in the space a wide window leaves at its sides: the game's hidden "
+                            "counters, the score each stage made, the controls held; or the game's own pictures (Side art)."});
         // (the Scene export page under Game: port/scene.h)
         mc.pages.push_back({kScenePage, "Game",
                             "The picture taken apart: each of the board's layers by itself, as pictures with nothing where a layer "
                             "has nothing, for one frame or a few seconds, to open in the scene diorama.",
                             false});
-        mc.pages.push_back({"Controls", "", "The controls: autofire for each of the game's buttons."});
+        mc.pages.push_back({"Controls", "", "The controls: autofire for each of the game's buttons, and Rapid shot's frames."});
         // (the Arcade monitor page under Display, as cps2recomp has it; none on a phone)
         if (FeatureIndex("crt_resolution") < AllFeatures().size()) {
             mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the board's own resolution: set on the launcher."});
@@ -1841,7 +1984,7 @@ int main(int argc, char **argv) {
         board->system = heldBefore[2];
         lag.look++;
     };
-    auto lagLine = [&](int ahead) {
+    auto lagLine = [&](int ahead, bool autoAhead) {
         char text[96];
         const double frameMs = std::chrono::duration<double, std::milli>(Hw::kFrameTime).count();
         if (!lag.game) {
@@ -1851,7 +1994,10 @@ int main(int argc, char **argv) {
         // (the frame the press is first read in is the port's time; the game's frames after it, less run-ahead's)
         const int after = std::max(0, lag.game - 1 - ahead);
         const double port = lag.presses ? lag.portMs : frameMs;
-        if (ahead) {
+        if (autoAhead) {
+            // (Auto: the level in use now)
+            snprintf(text, sizeof text, "INPUT LAG  GAME %dF  RUN-AHEAD AUTO -%d  PORT %.0f MS  = %.0f MS", lag.game, ahead, port, after * frameMs + port);
+        } else if (ahead) {
             snprintf(text, sizeof text, "INPUT LAG  GAME %dF  RUN-AHEAD -%d  PORT %.0f MS  = %.0f MS", lag.game, ahead, port, after * frameMs + port);
         } else {
             snprintf(text, sizeof text, "INPUT LAG  GAME %dF  PORT %.0f MS  = %.0f MS", lag.game, port, after * frameMs + port);
@@ -2375,8 +2521,8 @@ int main(int argc, char **argv) {
         const int me = net ? net->Local() : 0;
         static const std::vector<int> none;
         const std::vector<int> &theirs = net ? net->TheirFeatures() : none;
-        const uint32_t forced[3] = {Autofire(players[0] & 0xFFu, board->frame, me == 0 ? features : theirs),
-                                    Autofire(players[1] & 0xFFu, board->frame, me == 1 ? features : theirs),
+        const uint32_t forced[3] = {Autofire(players[0] & kBoardBits, board->frame, me == 0 ? features : theirs),
+                                    Autofire(players[1] & kBoardBits, board->frame, me == 1 ? features : theirs),
                                     ((players[0] & port::kStartBit) ? kSysStart1 : 0u) | ((players[1] & port::kStartBit) ? kSysStart2 : 0u) |
                                         ((players[0] & port::kCoinBit) ? kSysCoin1 : 0u) | ((players[1] & port::kCoinBit) ? kSysCoin2 : 0u)};
         controls.forced = forced;
@@ -2420,7 +2566,7 @@ int main(int argc, char **argv) {
             bits |= port::kCoinBit;
         }
         localIn = localIn || (bits & port::kStartBit);
-        return static_cast<uint16_t>(bits & 0x3FF);
+        return static_cast<uint16_t>(bits & (0x3FFu | port::kRapidBit));
     };
     FILE *netHashes = online.hashes.empty() ? nullptr : fopen(online.hashes.c_str(), "w");
     FILE *netLog = online.log.empty() ? nullptr : fopen(online.log.c_str(), "w");
@@ -2597,6 +2743,7 @@ int main(int argc, char **argv) {
     };
     FILE *pictures = pictureLog.empty() ? nullptr : fopen(pictureLog.c_str(), "w");
     FILE *inputs = inputLog.empty() ? nullptr : fopen(inputLog.c_str(), "w");
+    FILE *states = stateLog.empty() ? nullptr : fopen(stateLog.c_str(), "w");
     const auto frameTime = Hw::kFrameTime;
     // (the host's own time a frame, port/host_time.h: game.log a minute at a time, and the speed readout's second number)
     port::HostTime hostTime(std::chrono::duration<double, std::milli>(frameTime).count());
@@ -2658,6 +2805,23 @@ int main(int argc, char **argv) {
         return true;
     };
     const bool aheadKeep = !getenv("SPELUNK_NO_AHEAD_KEEP");
+    // ---- Run-ahead's Auto (port/auto_ahead.h): the frames ahead as this machine keeps up, from 0 to 2, chosen at
+    // each frame's end for the frames from the next on. SPELUNK_AHEAD_LOG=1: each change said, with why;
+    // SPELUNK_AHEAD_FORCE_CYCLE=N (a check's): the level 0, 2, 1, 0, 1, 2 by turns, changed every N frames, whatever
+    // the time
+    spelunk::AutoAhead autoAhead(std::chrono::duration<double, std::milli>(Hw::kFrameTime).count());
+    bool autoWas = false;
+    const int aheadCycle = getenv("SPELUNK_AHEAD_FORCE_CYCLE") ? atoi(getenv("SPELUNK_AHEAD_FORCE_CYCLE")) : 0;
+    const bool aheadLog = getenv("SPELUNK_AHEAD_LOG") != nullptr;
+    struct {
+        uint64_t ns = 0, count = 0;
+    } boardTime; // (the board's frames run, the game's own and those ahead, and their time: Auto's measure)
+    uint64_t boardNsTop = 0, boardNsSeen = 0, boardCountSeen = 0;
+    // (the frames ahead as set: the setting's, or Auto's level)
+    auto aheadSet = [&]() {
+        const int set = features[FeatureIndex(ToolkitFeature::RunAhead)];
+        return set == spelunk::kRunAheadAuto ? autoAhead.Level() : spelunk::RunAheadFrames(set);
+    };
     // (the scripted controls, --press and --system, as they are at frame `f`: checks)
     auto scriptAt = [&](uint64_t f) {
         controls.scripted[0] = controls.scripted[1] = controls.scriptedSystem = 0;
@@ -2671,7 +2835,7 @@ int main(int argc, char **argv) {
     auto aheadKeepable = [&]() {
         const bool toolsOn = features[FeatureIndex(ToolkitFeature::PracticePoint)] || features[FeatureIndex(ToolkitFeature::Rewind)] ||
                              features[FeatureIndex(ToolkitFeature::FastForward)];
-        return aheadKeep && (features[FeatureIndex(ToolkitFeature::RunAhead)] == 1 || features[FeatureIndex(ToolkitFeature::RunAhead)] == 2) && !checkVideo && !paused && !menu.IsOpen() &&
+        return aheadKeep && (aheadSet() == 1 || aheadSet() == 2) && !checkVideo && !paused && !menu.IsOpen() &&
                speed == recomp::layout::kFull && !toolsOn && !lagOn() && !rollbackTest && !replaying && !net && !waitingHost &&
                !attract && !booting && !(ThisGame().unseen && ThisGame().unseen(*board, features) >= 0);
     };
@@ -2694,6 +2858,10 @@ int main(int argc, char **argv) {
         hw.BeforeFrame();
         board->RunFrame();
         f.late = hw.AfterFrame(false);
+        if (states) {
+            f.frame = board->frame;
+            f.hash = board->StateHash();
+        }
         if (!controls.readThisFrame) {
             controls.Read();
         }
@@ -2707,6 +2875,8 @@ int main(int argc, char **argv) {
         aheadKept.frames.push_back(std::move(f));
         const double ns = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - from).count());
         aheadFrameNs = aheadFrameNs == 0 ? ns : std::max(ns, aheadFrameNs * 0.9 + ns * 0.1); // (a busy frame counts at once)
+        boardTime.ns += static_cast<uint64_t>(ns);
+        boardTime.count++;
     };
     // ---- Run-ahead's frames run again early (SPELUNK_NO_AHEAD_EARLY=1: never): in the wait for the next frame, the
     // controls are looked at every half millisecond; when they are no longer those the frames ahead were run with, and
@@ -2722,7 +2892,7 @@ int main(int argc, char **argv) {
     uint64_t aheadEarly = 0, aheadEarlyLate = 0;
     uint64_t aheadPastNs = 0; // (an early run's time past the frame's: the frame's own time, as the port's)
     auto waitAhead = [&](std::chrono::steady_clock::time_point until) {
-        const int ahead = features[FeatureIndex(ToolkitFeature::RunAhead)];
+        const int ahead = aheadSet();
         const auto slice = std::chrono::microseconds(500);
         for (;;) {
             const auto now = std::chrono::steady_clock::now();
@@ -2767,14 +2937,15 @@ int main(int argc, char **argv) {
     while (running) {
         const uint64_t workFrom = SDL_GetTicksNS() - aheadPastNs; // (with an early run's time past the frame's)
         aheadPastNs = 0;
-        // (Processor between frames, port/keep_awake.h: Light (0), Off (1), Full (2); Light is Full with run-ahead's 2
-        // frames or more)
+        // (Processor between frames, port/keep_awake.h: Full (0), Light (1), Off (2); Light is Full with run-ahead's 2
+        // frames or more, and with Auto, whatever its level: its measure is the machine at its speed, port/auto_ahead.h)
         {
             static const size_t keepAwakeAt = FeatureIndex(std::string("keep_awake"));
             const int chosen = keepAwakeAt < features.size() ? features[keepAwakeAt] : 0;
             const int runAhead = features[FeatureIndex(ToolkitFeature::RunAhead)];
-            awake::Use(chosen == 1 ? 0 : chosen == 2 || (net == nullptr && runAhead >= 2) ? 2 : 1);
+            awake::Use(chosen == 2 ? 0 : chosen == 0 || (net == nullptr && (spelunk::RunAheadFrames(runAhead) >= 2 || runAhead == spelunk::kRunAheadAuto)) ? 2 : 1);
         }
+        boardNsTop = boardTime.ns; // (the board's frames run in this frame's time: Auto's)
         // (run-ahead's kept frame: taken as the game's next, or the board put back, before anything else of the loop
         // can touch the board)
         if (!aheadKept.frames.empty()) {
@@ -3378,9 +3549,12 @@ int main(int argc, char **argv) {
         if (ThisGame().beforeFrame) {
             ThisGame().beforeFrame(*board, features);
         }
+        const uint64_t boardFrom = SDL_GetTicksNS();
         hw.BeforeFrame();
         board->RunFrame();
         lateFrame = hw.AfterFrame(rewindOn);
+        boardTime.ns += SDL_GetTicksNS() - boardFrom;
+        boardTime.count++;
         }
         // (the game's own speed: whether it had a new picture this frame, over the last second)
         lateFrames -= late[lateAt];
@@ -3389,6 +3563,11 @@ int main(int argc, char **argv) {
         lateAt = (lateAt + 1) % 60;
         if (inputs) {
             fprintf(inputs, "%llu %02X %02X %03X\n", static_cast<unsigned long long>(board->frame), board->inputs[0], board->inputs[1], board->system);
+        }
+        if (states && !netOn) {
+            // (the game's frame just run, or the one ahead taken as it: its frame and hash as they were after it)
+            const uint64_t f = frameTaken ? aheadKept.took.frame : board->frame, h = frameTaken ? aheadKept.took.hash : board->StateHash();
+            fprintf(states, "%llu %016llx\n", static_cast<unsigned long long>(f), static_cast<unsigned long long>(h));
         }
         if (point.IsSet() && attempt.size() < 60 * 60 * 30) {
             attempt.push_back({{board->inputs[0], board->inputs[1], board->system}});
@@ -3428,7 +3607,7 @@ int main(int argc, char **argv) {
             hw.Sound().clear();
             continue; // (not shown)
         }
-        if (booting && !pictures && !shots.count(frameCount) && !windowShots.count(frameCount) && !ramDumps.count(frameCount) &&
+        if (booting && !pictures && !shots.count(frameCount) && !sideArtAt.count(frameCount) && !windowShots.count(frameCount) && !ramDumps.count(frameCount) &&
             std::none_of(menuTests.begin(), menuTests.end(), [&](const MenuTest &t) { return t.frame == frameCount; })) {
             hw.Sound().clear();
             if (stopAfter && frameCount >= stopAfter && !waitingHost) {
@@ -3448,10 +3627,9 @@ int main(int argc, char **argv) {
             continue; // (straight to the title: the boot not shown; a check's picture of a frame of it still is)
         }
         // (nor stopped, a frame on at a time, slowed or faster: there the frame shown is the game's own, as cps2recomp's)
-        const int ahead = checkVideo || rewinding || unseen || booting || paused || speed != recomp::layout::kFull
-                              ? 0
-                              : features[FeatureIndex(ToolkitFeature::RunAhead)];
-        const bool wantPixels = (!useGpu && !shading) || pictures || shots.count(frameCount);
+        const bool aheadMay = !(checkVideo || rewinding || unseen || booting || paused || speed != recomp::layout::kFull);
+        const int ahead = aheadMay ? aheadSet() : 0;
+        const bool wantPixels = (!useGpu && !shading) || pictures || shots.count(frameCount) || sideArtAt.count(frameCount);
         uint32_t aheadHeld[3] = {};
         const bool keepAhead = (ahead == 1 || ahead == 2) && !netOn && controls.Sample(aheadHeld) && aheadKeepable() &&
                                static_cast<int>(aheadKept.frames.size()) <= ahead;
@@ -3472,7 +3650,10 @@ int main(int argc, char **argv) {
                 if (ThisGame().beforeFrame) {
                     ThisGame().beforeFrame(*board, features);
                 }
+                const uint64_t from = SDL_GetTicksNS();
                 hw.AheadFrame();
+                boardTime.ns += SDL_GetTicksNS() - from;
+                boardTime.count++;
             }
         }
         // What is written over the picture (the tools' notes), from the frame shown (with run-ahead, the frame ahead)
@@ -3503,7 +3684,7 @@ int main(int argc, char **argv) {
                 hud.Corner(words);
             }
             if (lagOn() && !replaying) {
-                hud.Line(lagLine(ahead).c_str());
+                hud.Line(lagLine(ahead, features[FeatureIndex(ToolkitFeature::RunAhead)] == spelunk::kRunAheadAuto).c_str());
             }
             if (fpsAt < features.size() && features[fpsAt]) {
                 char words[16];
@@ -3554,6 +3735,62 @@ int main(int argc, char **argv) {
                 }
             } else if (gadgets.Off()) {
                 gadgetsStale = true;
+            }
+            // (side art, where the gadgets show nothing: port/side_art.h)
+            if (const size_t at = FeatureIndex("side_art"); at < features.size() && features[at]) {
+                if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
+                    sideArtTried = true;
+                    if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
+                        // (made by this program run again, unseen: a few seconds; its pictures taken when it ends)
+                        // (this program: as it was started, where that names its folder, as the launcher's does; else
+                        // beside the base path. Not the base path in a macOS app, which is its Resources)
+                        const std::string started = argv[0];
+                        const char *base = SDL_GetBasePath();
+                        const std::string self = started.find_first_of("/\\") != std::string::npos
+                                                     ? started
+                                                     : std::string(base ? base : "") + started;
+                        std::vector<std::string> args = {self, "--make-side-art", sideArtFolder};
+                        if (!romFolder.empty()) {
+                            args.insert(args.end(), {"--roms", romFolder});
+                        }
+                        if (!configPath.empty()) {
+                            args.insert(args.end(), {"--game", configPath});
+                        }
+                        std::vector<const char *> argList;
+                        for (const std::string &arg : args) {
+                            argList.push_back(arg.c_str());
+                        }
+                        argList.push_back(nullptr);
+                        sideArtMaking = SDL_CreateProcess(argList.data(), false);
+                        say(sideArtMaking ? "MAKING SIDE ART FROM THE GAME..." : "SIDE ART COULD NOT BE MADE");
+                    } else {
+                        sideArt.Load(sideArtFolder);
+                    }
+                }
+                if (sideArtMaking) {
+                    int code = 0;
+                    if (SDL_WaitProcess(sideArtMaking, false, &code)) {
+                        SDL_DestroyProcess(sideArtMaking);
+                        sideArtMaking = nullptr;
+                        say(code == 0 && sideArt.Load(sideArtFolder) ? "SIDE ART MADE" : "SIDE ART COULD NOT BE MADE");
+                    }
+                }
+                auto value = [&](const char *name) { return FeatureIndex(name) < features.size() ? features[FeatureIndex(name)] : 0; };
+                // (Follow the stage: the choice after the first where the game has it, runtime/features.cpp)
+                const size_t pickAt = FeatureIndex("side_art_picture");
+                const bool follow = pickAt < AllFeatures().size() && AllFeatures()[pickAt].choices.size() > 1 &&
+                                    AllFeatures()[pickAt].choices[1] == "Follow the stage";
+                sideArt.Choose(features[at] == 2, value("side_art_size") == 1, value("side_art_picture"), follow,
+                               follow && ThisGame().stage ? ThisGame().stage(*board) : -1);
+                int ow = 0, oh = 0;
+                SDL_GetWindowSizeInPixels(window, &ow, &oh);
+                if (sideArt.Frame(place(), ow, oh)) {
+                    gadgetsStale = true;
+                }
+            } else if (sideArt.Off()) {
+                gadgetsStale = true;
+                sideArtTried = false; // (on again later: looked for again, the player's own pictures too)
+                sideArt.Clear();
             }
             const bool changed = hud.Changed();
             if (changed) {
@@ -3608,9 +3845,12 @@ int main(int argc, char **argv) {
                            !(stopAfter && !realTime);
         setVsync(paced);
         arcade.WorkDone();
-        if (!paused && !menu.IsOpen()) {
+        const bool frameCounted = !paused && !menu.IsOpen();
+        uint64_t frameWorkNs = 0;
+        if (frameCounted) {
             const uint64_t workTo = SDL_GetTicksNS();
-            hostTime.Add(workTo - workFrom, workTo);
+            frameWorkNs = workTo - workFrom;
+            hostTime.Add(frameWorkNs, workTo);
         }
         presentPicture();
         fpsFrames++;
@@ -3631,6 +3871,33 @@ int main(int argc, char **argv) {
         if (ahead > 0 && aheadKept.frames.empty()) {
             hw.EndAhead();
         }
+        // (run-ahead's Auto: its level for the frames from the next on, from this frame's time, port/auto_ahead.h. Only
+        // here, between frames: the frames still ahead are kept or put back at the next as at a change in the menu)
+        if (features[FeatureIndex(ToolkitFeature::RunAhead)] == spelunk::kRunAheadAuto && !net) {
+            if (!autoWas) {
+                autoAhead.Reset();
+                autoWas = true;
+            }
+            const double hostMs = static_cast<double>(frameWorkNs) / 1e6;
+            bool changed = false;
+            if (aheadCycle > 0) {
+                static const int kCycle[] = {0, 2, 1, 0, 1, 2}; // (every change of level: 0-2, 2-1, 1-0, 0-1, 1-2, 2-0)
+                changed = autoAhead.Force(kCycle[(frameCount / static_cast<uint64_t>(aheadCycle)) % 6], hostMs);
+            } else if (frameCounted && aheadMay && !fast) {
+                const double inFrame = static_cast<double>(boardTime.ns - boardNsTop) / 1e6;
+                const double each = boardTime.count > boardCountSeen
+                                        ? static_cast<double>(boardTime.ns - boardNsSeen) / 1e6 / static_cast<double>(boardTime.count - boardCountSeen)
+                                        : -1;
+                changed = autoAhead.Frame(hostMs, std::max(0.0, hostMs - inFrame), each);
+            }
+            if (changed && aheadLog) {
+                fprintf(stderr, "run-ahead auto: frame %llu: %s\n", static_cast<unsigned long long>(frameCount), autoAhead.Why());
+            }
+        } else {
+            autoWas = false;
+        }
+        boardNsSeen = boardTime.ns;
+        boardCountSeen = boardTime.count;
         // (a moment of the timeline is kept once the frame is on show, so keeping it never holds the picture up)
         if (rewindOn && !rewinding && (!timeline.Begun() || timeline.Frames() >= kMomentFrames)) {
             timed("keep", [&] { hw.TimelineKeep(); });
@@ -3691,6 +3958,13 @@ int main(int argc, char **argv) {
         }
         if (const auto it = shots.find(frameCount); it != shots.end()) {
             WritePng(it->second.c_str(), turned.data(), static_cast<uint32_t>(turnedW), static_cast<uint32_t>(turnedH));
+        }
+        if (const auto it = sideArtAt.find(frameCount); it != sideArtAt.end()) {
+            if (port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
+                sideArtSaved++;
+            } else {
+                fprintf(stderr, "side art: %s not written\n", it->second->file.c_str());
+            }
         }
         for (const MenuTest &test : menuTests) {
             if (test.frame != frameCount) {
@@ -3794,9 +4068,38 @@ int main(int argc, char **argv) {
     if (netLog) {
         fclose(netLog);
     }
+    if (sideArtMaking) {
+        SDL_KillProcess(sideArtMaking, true);
+        SDL_DestroyProcess(sideArtMaking);
+    }
+    if (!sideArtOut.empty()) {
+        // (all the moments' pictures, or the run failed: side-art.txt only for a whole set, so it is tried again)
+        if (sideArtSaved != sideArtAt.size()) {
+            fprintf(stderr, "side art: %zu of %zu pictures made\n", sideArtSaved, sideArtAt.size());
+            return 1;
+        }
+        // (a pixel's shape: the picture as the player sees it is a 4:3 monitor's, stood up or not)
+        const double shown = turnedH > turnedW ? 3.0 / 4.0 : 4.0 / 3.0;
+        const double aspect = turnedW > 0 ? shown * turnedH / turnedW : 1.0;
+        if (sideArtRun >= 0) {
+            // (one run of several: its pictures, and their shape for the side-art.txt the first run's caller writes)
+            if (FILE *f = fopen((sideArtOut + "/.pixel-shape").c_str(), "w")) {
+                fprintf(f, "%.6f\n", aspect);
+                fclose(f);
+            }
+            printf("side art: run %d, %zu pictures\n", sideArtRun, sideArtSaved);
+            return 0;
+        }
+        port::FinishSideArt(sideArtOut, sideArtPlan, aspect);
+        printf("side art: %zu pictures in %s\n", sideArtSaved, sideArtOut.c_str());
+        return 0;
+    }
     saveKept();
     if (inputs) {
         fclose(inputs);
+    }
+    if (states) {
+        fclose(states);
     }
     if (pictures) {
         fclose(pictures);
@@ -3813,6 +4116,7 @@ int main(int argc, char **argv) {
         hw.NetBack(aheadKept.frames.front().place); // (the game's own frame, for what is said and kept at the end)
         aheadForget();
     }
+    autoAhead.Report(stdout);
     if (aheadKept.kept + aheadKept.again) {
         printf("run-ahead: %llu frames kept, %llu run again\n", static_cast<unsigned long long>(aheadKept.kept),
                static_cast<unsigned long long>(aheadKept.again));

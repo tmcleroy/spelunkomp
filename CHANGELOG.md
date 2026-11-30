@@ -18,6 +18,19 @@ Versions follow [Semantic Versioning](https://semver.org/).
   Settings page (once Features), a game's own board settings in a card on its page. Everything else is in the in-game
   menu, where it can be tried on the picture. The launcher is in tabs too, and a game leaves its last picture for its
   tile when quit from the menu.
+- **Side art follows the stage**: Side art picture's Follow the stage shows the stage's own picture while it is
+  played (Mushihimesama's five stage illustrations). A side art moment can need a run of its own (a later stage's,
+  begun there), each made in turn.
+- **More side art**: Guwange's player select, story drawings and stage 1 card; Ketsui's Type-A pilots; the Rose
+  sisters in both Ibara; Futari's stage 1 illustration in all four sets; the launch in the three Dai-Fukkatsu and
+  DoDonPachi; SaiDaiOuJou's Element Doll; DoDonPachi II's pilot and stage 1 card.
+- **An icon**: a bullet pattern, long pink and blue bullets curling out of a round one. On macOS, Windows, Linux
+  and Android, and on each game's window.
+- **Side art** (Game > Gadgets): the game's own pictures beside the picture in a wide window, its title screen and
+  the pictures between its stages, made from your ROM set the first time it is on (the game program run again unseen
+  for a few seconds) and kept in the game's folder; nothing from the game is shipped. One each side, or one split
+  across both sides; whole over a blurred copy of itself, or zoomed to fill the side. Your own left.png, right.png or
+  split.png in the folder are shown instead.
 - **Gadgets in fourteen more games**: ESP Ra.De. (score items and how far the counter goes, the power shot's
   multiplier and its time, the barrier), Espgaluda (Kakusei's multiplier, Overmode's level, gold and its step),
   Espgaluda II (Overmode's level, gold), every set of Mushihimesama Futari (the rank as a graph and what it is made
@@ -25,7 +38,24 @@ Versions follow [Semantic Versioning](https://semver.org/).
   (the rank as a graph) Deathsmiles and its MegaBlack Label (the level chosen for each stage) and Akai Katana (Phantom
   form's energy as a number), each with the score by stage. Read from the game's memory, never written:
   tools/check_gadgets.sh plays a game with them on and off and finds every frame the same.
+- **Rapid shot**: a control of its own that presses the shot for some frames and lets it go for some while held, the
+  frames chosen on the Controls page (the PC ports' Trigger time and Interval: 4 and 3 frames at first, their 3 and 2).
+  Held with full auto, for Mushihimesama's super shot. Online each player's own.
+- **Run-ahead: Auto** (Game > Run-ahead, right after Off; issue #105): 0 to 2 frames ahead as this machine keeps up. Three frames
+  over the board's frame in half a second take a frame off at once; after 3 s with the next level's cost (counted as a
+  change of the controls costs it: two frames' work for 1, three for 2) within 85% of the board's frame, one is put
+  back. A step up taken back soon waits longer before the next. So a heavy stretch brings back a frame or two of lag
+  instead of dropped frames. The game is the same frame for frame at any level (the state, the sound: the check
+  below), and the input lag readout says the level in use. Online none is run, as before. With Auto, Light is Full
+  (Processor between frames), as at run-ahead 2. `tools/check_tools.sh` checks it with the level forced to change
+  every few frames (`SPELUNK_AHEAD_FORCE_CYCLE`); `SPELUNK_AHEAD_LOG=1` says each change, and the program's end how
+  many frames were run at each level. The row is kept by name now: a saved setting keeps its meaning, and an
+  older build reads Auto as Off.
 - **SPEED**, a gadget every game has: the game's speed as a graph, so the slowdown shows where it comes.
+- **Processor between frames is Full by default** (Game page), for the most speed: on a Steam Deck, frames over
+  16.7 ms in Akai Katana's lighter stretches 5 to 6% against Light's 21 to 22%, at 1.6 to 2.7 W more. Light gives the
+  battery life back. A settings file keeps its Off and Full, and a Light chosen from now on; a Light from before (the
+  old default, written down whenever another setting was changed) is read as Full.
 
 ## 0.6.0-beta.1
 
