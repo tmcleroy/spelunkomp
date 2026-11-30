@@ -1,0 +1,12 @@
+{"format": "spelunkomp-dodge-1", "name": "Sweeping walls", "author": "spelunkomp", "life": 40000,
+ "look": {"shape": "square", "size": 48, "colour": "#ffd34a"},
+ "muzzles": [{"name": "left", "x": -40, "y": 8}, {"name": "right", "x": 40, "y": 8}, {"name": "orbit", "radius": 24, "turn": 48}],
+ "phases": [
+   {"name": "walls", "frames": 600, "attacks": [
+     {"muzzles": [0, 1], "angle": 128, "sweep": 40, "sweepStep": 3, "every": 3, "layers": 2, "speedStep": 6, "kind": 4, "speed": 16}
+   ]},
+   {"name": "rings", "frames": 0, "lifeBelow": 0, "attacks": [
+     {"muzzles": [2], "angle": "n * 9", "every": 20, "arms": 24, "kind": 18, "speed": "12 + n % 3 * 4"},
+     {"aim": "coarse", "angle": 0, "every": 30, "ways": 3, "spread": 16, "twins": "speed", "kind": 24, "speed": 22}
+   ]}
+ ]}

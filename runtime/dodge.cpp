@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of spelunkomp.
 #include "dodge.h"
+#include "dodge_custom.h"
 
 // (for the 68000 boards' games so far: DoDonPachi)
 #ifdef SPELUNK_CAVE68K
@@ -12,11 +13,11 @@ namespace spelunk::dodge {
 
 namespace {
     // ---- The frame's choices (the menu's: not part of the game's state) ----
-    enum { kEveryPattern, kOnePattern, kScenario };
+    enum { kEveryPattern, kOnePattern, kScenario, kMine };
     enum { kWarmUp, kEnemies, kBosses, kHard, kCrossfire, kLastBoss, kGauntlet, kScenarios };
     struct Chosen {
         bool on = false, start = false;
-        int fires = 0, stage = 0, number = 0, loop = 0, scenario = 0, frames = 0;
+        int fires = 0, stage = 0, number = 0, loop = 0, scenario = 0, frames = 0, mine = 0;
     } g;
     constexpr int kSeconds[] = {15, 30, 60, 10};
     constexpr int kGap = 45; // frames with nothing fired before a new pattern begins
@@ -55,6 +56,50 @@ namespace {
         for (int i = 0; i < bytes; i++) {
             Byte(board, address + i) = static_cast<uint8_t>(value >> ((bytes - 1 - i) * 8));
         }
+    }
+
+    // ---- The players' own patterns (runtime/dodge_custom.h): read from their folder as the arena comes up; the one
+    // being fired is channel 0's pattern word, kMineMark + its place in the list + 1 ----
+    constexpr uint32_t kMineMark = 0x8000;
+    constexpr int kMostMine = 32;
+    std::vector<std::shared_ptr<const custom::Pattern>> g_mine;
+    std::vector<std::string> g_mineProblems;
+    struct Bound {
+        Board *board;
+        const Facts *facts;
+    } g_bound;
+    custom::Memory MemoryOf(Board &board, const Facts &facts) {
+        g_bound = {&board, &facts};
+        custom::Memory m;
+        m.context = &g_bound;
+        m.read = [](void *c, uint32_t place, uint32_t at) {
+            const Bound &b = *static_cast<Bound *>(c);
+            return b.board->ram[(b.facts->customFirst + place * b.facts->customStride + at) & (b.board->ram.size() - 1)];
+        };
+        m.write = [](void *c, uint32_t place, uint32_t at, uint8_t v) {
+            const Bound &b = *static_cast<Bound *>(c);
+            b.board->ram[(b.facts->customFirst + place * b.facts->customStride + at) & (b.board->ram.size() - 1)] = v;
+        };
+        m.count = facts.customPlaces;
+        m.bytes = facts.customBytes;
+        return m;
+    }
+    custom::World WorldOf(Board &board, const Facts &facts) {
+        g_bound = {&board, &facts};
+        custom::World w;
+        w.context = &g_bound;
+        w.fire = [](void *c, int x, int y, int kind, int speed, int angle) {
+            const Bound &b = *static_cast<Bound *>(c);
+            b.facts->fire(*b.board, x, y, kind, speed - custom::BaseSpeed(kind), angle, custom::SelfMoving(kind) ? 0u : unsigned(kFine));
+        };
+        w.aim = [](void *c, int x, int y, bool fine) {
+            const Bound &b = *static_cast<Bound *>(c);
+            return b.facts->aim(*b.board, x, y, fine);
+        };
+        return w;
+    }
+    bool Mine(const Facts &facts) {
+        return facts.customPlaces && facts.emitter && facts.damage;
     }
 
     // ---- The patterns' lists ----
@@ -214,6 +259,16 @@ namespace {
     }
 } // namespace
 
+namespace {
+    std::vector<std::string> MineChoices() {
+        std::vector<std::string> choices = {"All in turn"};
+        for (int i = 1; i <= kMostMine; i++) {
+            choices.push_back(std::to_string(i));
+        }
+        return choices;
+    }
+} // namespace
+
 std::vector<recomp::FeatureInfo> Features(const Facts &facts) {
     const Lists &lists = ListsOf(facts);
     std::vector<std::string> numbers;
@@ -224,7 +279,7 @@ std::vector<recomp::FeatureInfo> Features(const Facts &facts) {
         {"dodge_fires", kPage, "Fires",
          "Every pattern in turn: all of them in the game's order, from the one chosen below, each for the time chosen. One "
          "pattern: the one chosen below, over and over. A scenario: the set chosen below.",
-         0, {"Every pattern in turn", "One pattern", "A scenario"}},
+         0, {"Every pattern in turn", "One pattern", "A scenario", "My patterns"}},
         {"dodge_stage", kPage, "Pattern's stage", "The stage whose enemies' and boss's patterns Pattern below counts through.", 0, facts.stages},
         {"dodge_pattern", kPage, "Pattern",
          "Which of the stage's patterns: its enemies' first, then its boss's. Its name is at the top of the picture while it is "
@@ -242,6 +297,12 @@ std::vector<recomp::FeatureInfo> Features(const Facts &facts) {
          0, {"Warm-up", "Every enemy", "Every boss", "Hard", "Crossfire", "The last boss", "Gauntlet"}},
         {"dodge_time", kPage, "Each pattern for", "How long a pattern is fired before the next, when they are taken in turn.", 0,
          {"15 seconds", "30 seconds", "1 minute", "10 seconds"}},
+        {"dodge_mine", kPage, "My pattern",
+         "With Fires at My patterns: which of your own patterns (made in the pattern editor, tools/dodge/editor, or shared by "
+         "other players), from the files in the dodge folder beside your settings, in the order of their names; they are "
+         "read again each time the mode begins. All in turn: each for the time chosen above. Its name is at the top of the "
+         "picture while it is fired; a pattern with a life can be shot, and moves on to its next phase as it is hurt.",
+         0, MineChoices()},
     };
 }
 
@@ -263,6 +324,7 @@ void Choices(const Facts &facts, const int *values, bool start) {
     g.scenario = values[4];
     // (the game's frames: 57.44 a second)
     g.frames = kSeconds[std::clamp(values[5], 0, 3)] * 5744 / 100;
+    g.mine = values[6];
     g.start = start;
 }
 
@@ -282,6 +344,16 @@ void Begin(Board &board, const Facts &facts) {
     }
     Write(board, facts.state + kMagic, kBegun, 2);
     Write(board, facts.state + kGapLeft, 90, 2);
+    if (Mine(facts)) {
+        g_mineProblems.clear();
+        g_mine = custom::ReadFolder(custom::Folder(), g_mineProblems);
+        if (g_mine.size() > kMostMine) {
+            g_mine.resize(kMostMine);
+        }
+        for (const std::string &problem : g_mineProblems) {
+            fprintf(stderr, "dodge training: %s\n", problem.c_str());
+        }
+    }
 }
 
 void Hit(Board &board, const Facts &facts) {
@@ -291,10 +363,68 @@ void Hit(Board &board, const Facts &facts) {
     }
 }
 
+namespace {
+    // The players' own patterns' turn (Fires: My patterns)
+    void StepMine(Board &board, const Facts &facts) {
+        const uint32_t s = facts.state;
+        uint32_t slot = Read(board, s + kSlot, 2), slotTime = Read(board, s + kSlotTime, 2), gap = Read(board, s + kGapLeft, 2);
+        const bool held = Byte(board, s + kStartHeld) != 0;
+        Byte(board, s + kStartHeld) = g.start ? 1 : 0;
+        Write(board, s + kChannel1 + kPattern, 0, 2);
+        const custom::Memory memory = MemoryOf(board, facts);
+        if (g_mine.empty()) {
+            facts.emitter(board, custom::kEmitterX, custom::kEmitterY, 32, false);
+            Write(board, s + kChannel0 + kPattern, 0, 2);
+            return;
+        }
+        const bool inTurn = g.mine == 0;
+        if ((g.start && !held) || (inTurn && g.frames && slotTime >= static_cast<uint32_t>(g.frames))) {
+            slot = (slot + 1) & 0xFFFF;
+            slotTime = 0;
+            Write(board, s + kChannel0 + kPattern, 0, 2); // (one pattern alone: from its beginning again)
+        }
+        const size_t index = inTurn ? slot % g_mine.size() : std::min<size_t>(static_cast<size_t>(g.mine - 1), g_mine.size() - 1);
+        const custom::Pattern &p = *g_mine[index];
+        const uint32_t want = kMineMark + static_cast<uint32_t>(index) + 1;
+        if (Read(board, s + kChannel0 + kPattern, 2) != want) {
+            Write(board, s + kChannel0 + kPattern, want, 2);
+            custom::Begin(p, memory);
+            gap = std::max<uint32_t>(gap, kGap);
+            slotTime = 0;
+            facts.damage(board); // (what was done before it began does not count)
+        }
+        if (gap) {
+            gap--;
+            if (gap == 0 && facts.loop(board) != 0) {
+                facts.clear(board, 0);
+            }
+            facts.damage(board);
+        } else {
+            slotTime = std::min<uint32_t>(slotTime + 1, 0xFFFF);
+            custom::Step(p, memory, WorldOf(board, facts), facts.damage(board));
+        }
+        int x = 0, y = 0;
+        custom::EmitterAt(p, memory, x, y);
+        facts.emitter(board, x, y, custom::SizeOf(p), custom::LifeOf(p) > 0);
+        Write(board, s + kSlot, slot, 2);
+        Write(board, s + kSlotTime, slotTime, 2);
+        Write(board, s + kGapLeft, gap, 2);
+        Write(board, s + kSinceHit, Read(board, s + kSinceHit, 4) + 1, 4);
+    }
+} // namespace
+
 void Step(Board &board, const Facts &facts) {
     const uint32_t s = facts.state;
     if (Read(board, s + kMagic, 2) != kBegun) {
         return;
+    }
+    if (g.fires == kMine && Mine(facts)) {
+        StepMine(board, facts);
+        return;
+    }
+    if (Mine(facts) && (Read(board, s + kChannel0 + kPattern, 2) & kMineMark)) {
+        // (back from the players' patterns: the emitter where the recorded ones fire from, not to be shot)
+        facts.emitter(board, facts.emitterX, facts.emitterY, 32, false);
     }
     uint32_t slot = Read(board, s + kSlot, 2), slotTime = Read(board, s + kSlotTime, 2), gap = Read(board, s + kGapLeft, 2);
     // Start, pressed: the next pattern (one pattern: it begins again)
@@ -355,6 +485,26 @@ std::string Readout(const Board &board, const Facts &facts) {
         return "";
     }
     std::string words;
+    if (const uint32_t mine = Read(board, s + kChannel0 + kPattern, 2); (mine & kMineMark) && Mine(facts)) {
+        const size_t index = (mine & ~kMineMark) - 1;
+        if (index < g_mine.size()) {
+            const custom::Pattern &p = *g_mine[index];
+            const custom::Memory memory = MemoryOf(const_cast<Board &>(board), facts);
+            std::string name = custom::NameOf(p);
+            for (char &ch : name) {
+                ch = static_cast<char>(toupper(static_cast<unsigned char>(ch)));
+            }
+            char more[96];
+            if (custom::LifeOf(p)) {
+                snprintf(more, sizeof more, "   LIFE %d%%   BEATEN %d", custom::LifeLeft(p, memory), custom::Beaten(p, memory));
+            } else {
+                more[0] = 0;
+            }
+            words = name + more;
+        }
+    } else if (g.fires == kMine && Mine(facts) && g_mine.empty()) {
+        words = "NO PATTERNS IN THE DODGE FOLDER";
+    }
     for (uint32_t channel : {s + kChannel0, s + kChannel1}) {
         const uint32_t number = Read(board, channel + kPattern, 2);
         if (number && number <= facts.patternCount) {

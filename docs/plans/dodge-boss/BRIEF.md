@@ -3,7 +3,7 @@
 Goal: describe every boss attack in DoDonPachi as the *rules* its code follows (not recorded bullets), in one shared
 vocabulary, so that a web editor can show, change and make patterns, and Dodge training can fire them.
 
-## Where things are (worktree ~/code/recomp/spelunkomp-dodgeboss)
+## Where things are
 
 - Disassembly of the whole program: `work/ddonpach/program.lst` (lines look like ` 0326E6  jsr $50F94`; `>` marks a
   branch target). The program bytes: `work/ddonpach/program.bin` (68000, big-endian; read tables with python struct).

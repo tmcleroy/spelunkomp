@@ -1,0 +1,12 @@
+{"format": "spelunkomp-dodge-1", "name": "Random rain", "author": "spelunkomp", "life": 25000,
+ "look": {"shape": "circle", "size": 24, "colour": "#9dff7a"},
+ "muzzles": [{"x": 0, "y": 0}],
+ "phases": [
+   {"name": "drizzle", "lifeBelow": 50, "attacks": [
+     {"angle": 128, "random": 48, "randomStep": 4, "every": 2, "kind": 11, "speed": "rnd(10, 24)"}
+   ]},
+   {"name": "downpour", "attacks": [
+     {"angle": 128, "random": 64, "every": 1, "ways": 2, "spread": 40, "kind": 12, "speed": "rnd(12, 30)", "twins": "pair"},
+     {"aim": "fine", "track": 3, "angle": 0, "every": 10, "kind": 10, "speed": 16}
+   ]}
+ ]}

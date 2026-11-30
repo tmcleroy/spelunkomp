@@ -1,0 +1,6 @@
+{"format": "spelunkomp-dodge-1", "name": "Aimed fans", "author": "spelunkomp", "life": 0,
+ "look": {"shape": "circle", "size": 32, "colour": "#e04040"},
+ "muzzles": [{"name": "middle", "x": 0, "y": 0}],
+ "phases": [{"name": "fans", "attacks": [
+   {"aim": "fine", "angle": 0, "every": 12, "times": 6, "rest": 50, "ways": 5, "spread": 12, "kind": 0, "speed": 18}
+ ]}]}
