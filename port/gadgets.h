@@ -27,6 +27,32 @@ public:
     std::vector<uint32_t> pixels; // red in the low byte, alpha in the high; width x height, each dot `scale` window pixels
     int width = 0, height = 0, scale = 1;
 
+    // A frame presented, `ms` after the last one (0: not a frame to count, the pause, the menu, fast forward or a
+    // stall of a second or more: the next starts afresh), `targetMs` the time the board gives a frame. The FPS
+    // gadget's: the worst frame of each few shown is the graph's point, and a frame later than half again its time a
+    // drop. It is the host's, wall-clock between presents: the game's own slowdown (the Speed gadget's) paces the
+    // same and shows nothing here.
+    void HostFrame(double ms, double targetMs, double fps) {
+        m_hostFps = fps;
+        if (ms <= 0 || ms >= 1000 || targetMs <= 0) {
+            m_hostCount = 0;
+            m_hostWorst = 0;
+            return;
+        }
+        m_hostWorst = std::max(m_hostWorst, ms);
+        if (++m_hostCount < kGraphEvery) {
+            return;
+        }
+        m_fpsHistory.push_back(static_cast<float>(std::min(1.0, targetMs / m_hostWorst)));
+        m_fpsDrops.push_back(m_hostWorst > targetMs * 1.5 ? 1 : 0);
+        if (m_fpsHistory.size() > kGraphSamples) {
+            m_fpsHistory.erase(m_fpsHistory.begin());
+            m_fpsDrops.erase(m_fpsDrops.begin());
+        }
+        m_hostCount = 0;
+        m_hostWorst = 0;
+    }
+
     // This frame's panels, for a window of ow x oh pixels with the picture at `picture` (its pixels too). (Whether a
     // game is played is each gadget's own: its words empty, its level false, the score -1 otherwise.) `inputs`:
     // player 1's controls held (machine/cv1000.h's kIn bits). `speed`: the game's speed over the last second, as the
@@ -127,6 +153,20 @@ public:
             m_items.push_back(std::move(item));
         }
         {
+            // (the host's frame rate, as a graph: where this machine drops frames, a red bar for each)
+            Item item;
+            item.title = "FPS";
+            item.kind = spelunk::Gadget::Kind::Graph;
+            item.value = static_cast<int>(std::lround(std::clamp(m_hostFps, 0.0, 999.0)));
+            item.most = std::max(item.value, 1);
+            item.words = std::to_string(item.value) + " FPS";
+            item.colour = 0xFFFFB040u;
+            item.right = true;
+            item.history = &m_fpsHistory;
+            item.drops = &m_fpsDrops;
+            m_items.push_back(std::move(item));
+        }
+        {
             Item item;
             item.title = "CONTROLS";
             item.kind = kControls;
@@ -142,7 +182,8 @@ public:
             for (const Item &item : m_items) {
                 m_words += item.title + "|" + std::to_string(static_cast<int>(item.kind)) + "|" + item.words + "|" + std::to_string(item.value) +
                            "/" + std::to_string(item.most) + "|" + std::to_string(item.history ? item.history->size() : 0) + "|" +
-                           std::to_string(item.history && !item.history->empty() ? item.history->back() : 0.0f) + "\n";
+                           std::to_string(item.history && !item.history->empty() ? item.history->back() : 0.0f) +
+                           (item.drops && !item.drops->empty() ? (*item.drops)[item.drops->size() - 1] ? "!" : "." : "") + "\n";
             }
         }
         if (m_words == m_wordsBefore) {
@@ -183,6 +224,10 @@ public:
         m_wordsBefore.clear();
         m_history.clear();
         m_speedHistory.clear();
+        m_fpsHistory.clear();
+        m_fpsDrops.clear();
+        m_hostCount = 0;
+        m_hostWorst = 0;
         m_entries.clear();
         m_scoreLines.clear();
         const bool had = !pixels.empty();
@@ -205,10 +250,14 @@ private:
         uint32_t colour = 0xFFFFC040u;
         bool right = false;
         const std::vector<float> *history = nullptr;
+        const std::vector<uint8_t> *drops = nullptr; // (a graph's: a 1 for each sample that was a drop, marked in red)
     };
     std::vector<Item> m_items;
     std::vector<std::vector<float>> m_history;
-    std::vector<float> m_speedHistory;
+    std::vector<float> m_speedHistory, m_fpsHistory;
+    std::vector<uint8_t> m_fpsDrops;
+    double m_hostFps = 0, m_hostWorst = 0;
+    uint64_t m_hostCount = 0;
     std::string m_words, m_wordsBefore;
     uint64_t m_frame = 0;
 
@@ -360,9 +409,15 @@ private:
                 const int top = by + kGraphHeight - 1 - static_cast<int>(std::lround(hist[i] * (kGraphHeight - 1)));
                 Box(bx + col, top + 1, 1, by + kGraphHeight - top - 1, under);
                 Box(bx + col, top, 1, 1, item.colour);
+                if (item.drops && static_cast<size_t>(i) < item.drops->size() && (*item.drops)[i]) {
+                    Box(bx + col, by, 1, kGraphHeight, 0xFF2020F0u); // (a drop: the whole column red)
+                }
             }
             char pct[16];
             snprintf(pct, sizeof pct, "  %d%%", item.value * 100 / item.most);
+            if (item.drops) {
+                pct[0] = 0; // (the FPS graph's words are its number)
+            }
             // (the share of its most, unless the words give one)
             Words(bx, by + kGraphHeight + 2, fit(item.words.find('%') == std::string::npos ? item.words + pct : item.words), 0xFFFFFFFFu);
             break;

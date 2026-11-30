@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **FPS**, a gadget every game has (Game > Gadgets): this machine's frame rate as a graph over the last half minute, with
+  the rate as a number and a red bar where a frame came late, so you can see when your system drops frames. It times
+  the frames shown, not the game's own speed, which the SPEED gadget shows: a game that slows down on its own stays flat here.
 - **Make side art** (the launcher's Games page, Tools): every game's side art made from your ROM sets at once, two
   games at a time, with a bar, instead of the first time each is played. Side art is made 2.5 times faster, and shows
   each picture as soon as it is made.
