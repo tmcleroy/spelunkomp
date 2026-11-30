@@ -25,6 +25,7 @@
 #include "../machine/board.h"
 #include "../machine/zip.h"
 #include "../recomp-common/arcade_screen.h"
+#include "../recomp-common/crt_picture.h"
 #include "../recomp-common/hotkey.h"
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
@@ -120,7 +121,7 @@ using port::Hw;
 // Online page's; the autofire is the Controllers page's too, and kept in the menu)
 constexpr const char *kInLauncher[] = {
     "renderer",                                                                          // how the picture is drawn
-    "crt_resolution", "crt_screen", "crt_board_pace", "crt_compact_menu",                // the arcade monitor's mode
+    "crt_output", "crt_display",                                                         // the arcade monitor's mode
     "online_ping", "online_delay", "online_hide_names",                                  // how a match shows
     "screen", "menu_orientation", "scanline_direction",                                  // how the monitor stands
     "slowdown", "boot", "keep_awake",                                                    // how the game starts and runs
@@ -158,27 +159,19 @@ int MenuRank(const std::string &name) {
 const recomp::sdl::ArcadeBoard kArcadeBoard{Hw::kWidth, Hw::kHeight, 1e9 / static_cast<double>(Hw::kFrameTime.count())};
 
 // The Arcade monitor page, the game program's own features (runtime/game.h: AddProgramFeatures), as cps2recomp has
-// it: the resolution, the screen, the mode made at the board's rate and its monitor (where Switchres is built in:
-// Windows) are set on the launcher, so a mode the monitor may not take is never chosen in the menu while playing
+// it: two, set on the launcher (kFeatureLauncherOnly) so that a mode the monitor may not take is never chosen in the menu
+// while playing. CRT output (off, a TV or an arcade monitor) and CRT screen (Auto finds the CRT by its desktop); the rest
+// follows: full screen on that screen, a super resolution of the game's own lines at its exact rate made by Switchres on
+// Windows (nothing to install; else a mode the system lists, else the desktop's own), the frames synced to the screen with
+// the frame delay, the menu compact. The board's numbers are each game's own (kArcadeBoard)
 std::vector<recomp::FeatureInfo> ArcadeFeatures() {
     using namespace recomp::sdl;
+    static const std::string output = CrtOutputDescription(kArcadeBoard);
     std::vector<recomp::FeatureInfo> list;
-    // (the in-game menu offers only Off for it: a mode the monitor can't take, chosen while playing, could harm it. Said, as
-    // a player looking for the other choices there would think the row broken)
-    list.push_back({"crt_resolution", "Arcade monitor", "Full screen resolution",
-                    ArcadeDescription(kArcadeBoard) + " The in-game menu can only put it back to Off.", kFeatureLauncherOnly,
-                    {"Off", ArcadeBoardName(kArcadeBoard), "Super resolution"}});
-    list.push_back({"crt_screen", "Arcade monitor", "Screen", kScreenDescription, kFeatureLauncherOnly, {"Main", "Second", "Third", "Fourth"}});
-    if (SwitchresBuilt()) {
-        list.push_back({"crt_switchres", "Arcade monitor", "Make the mode at the board's rate", SwitchresDescription(kArcadeBoard),
-                        kFeatureLauncherOnly, {}});
-        list.push_back({"crt_monitor", "Arcade monitor", "Monitor", kMonitorDescription, kFeatureLauncherOnly,
-                        std::vector<std::string>(std::begin(kMonitorNames), std::end(kMonitorNames))});
-    }
-    // (off, the default: in full screen at an arcade mode the frames are paced by the screen's refreshes, with the
-    // frame delay; on: by the board's clock, as in a window)
-    list.push_back({"crt_board_pace", "Arcade monitor", "Keep the board's pace", BoardPaceDescription(kArcadeBoard), 0, {}});
-    list.push_back({"crt_compact_menu", "Arcade monitor", "Compact menu", kCompactDescription, 0, {}});
+    list.push_back({"crt_output", "Arcade monitor", "CRT output", output.c_str(), kFeatureLauncherOnly,
+                    std::vector<std::string>(std::begin(kCrtOutputNames), std::end(kCrtOutputNames))});
+    list.push_back({"crt_display", "Arcade monitor", "CRT screen", kCrtScreenDescription, kFeatureLauncherOnly,
+                    std::vector<std::string>(std::begin(kCrtScreenNames), std::end(kCrtScreenNames))});
     return list;
 }
 
@@ -819,18 +812,19 @@ int main(int argc, char **argv) {
     }
     fflush(stdout);
 
-    // The Arcade monitor page's choices as the features have them now (none on a phone: all off)
+    // The Arcade monitor page's two choices and what follows from them (none on a phone: all off)
     auto arcadeChoices = [&]() {
         auto value = [&](const char *name) {
             const size_t at = FeatureIndex(name);
             return at < features.size() ? features[at] : 0;
         };
         recomp::sdl::ArcadeChoices choices;
-        choices.mode = static_cast<recomp::sdl::ArcadeMode>(std::clamp(value("crt_resolution"), 0, 2));
-        choices.screen = std::clamp(value("crt_screen"), 0, 3);
-        choices.switchres = value("crt_switchres") != 0;
-        choices.monitor = std::clamp(value("crt_monitor"), 0, recomp::sdl::kMonitorPresetCount - 1);
-        choices.boardPace = value("crt_board_pace") != 0;
+        const int output = std::clamp(value("crt_output"), 0, 2);
+        choices.mode = recomp::sdl::CrtMode(output);
+        choices.screen = recomp::sdl::CrtScreen(value("crt_display"), output);
+        choices.switchres = recomp::sdl::SwitchresBuilt() && output != 0;
+        choices.monitor = recomp::sdl::CrtMonitorPreset(output);
+        choices.boardPace = false; // (synced to the screen in an arcade mode: at the board's rate where Switchres made it)
         return choices;
     };
     // The arcade monitor (recomp-common/arcade_screen.h): the window's full screen in the board's mode, the frames
@@ -967,8 +961,10 @@ int main(int argc, char **argv) {
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_Y_NUMBER, y);
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w);
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, h);
-        // (an arcade resolution: made a window, given its mode, then made full screen)
+        // (an arcade resolution: made a window, given its mode, then made full screen; with the CRT output on, always full
+        // screen on it: a window there would be larger than its few lines)
         const recomp::sdl::ArcadeChoices choices = arcadeChoices();
+        full = full || choices.mode != recomp::sdl::ArcadeMode::Off;
         const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off;
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (fullNow ? SDL_WINDOW_FULLSCREEN : 0) |
@@ -1095,10 +1091,10 @@ int main(int argc, char **argv) {
 #ifdef __ANDROID__
     fullscreen = true; // (a phone: its one screen, all of it, the system's bars hidden)
 #endif
-    // (on the Arcade monitor page's screen, where another than the main one is chosen)
+    // (on the CRT screen: the one found by its desktop, or another than the main one chosen)
     int startX = SDL_WINDOWPOS_UNDEFINED, startY = SDL_WINDOWPOS_UNDEFINED;
 #ifndef __ANDROID__
-    if (const int screen = arcadeChoices().screen; screen > 0) {
+    if (const int screen = arcadeChoices().screen; screen != 0) { // (Auto, kAutoScreen, is -1)
         startX = startY = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(recomp::sdl::ChosenDisplay(screen)));
     }
 #endif
@@ -1718,13 +1714,20 @@ int main(int argc, char **argv) {
     const recomp::MenuCommand picturesFolderRow{kScenePage, "Show pictures folder",
                                                 "Opens exports/pictures beside your saves, where Export pictures writes, in your file "
                                                 "manager."};
+    // (the Arcade monitor page's: recomp-common's crt_picture.h, where Switchres made the mode; not on a phone)
+    const recomp::MenuCommand crtRow{"Arcade monitor", "CRT picture",
+                                     "The picture's size and place on the CRT, set on the CRT itself: a test grid in place of the "
+                                     "game, the d-pad or the arrows moving it, the shoulders or Q and E making it narrower or wider "
+                                     "(the mode's own timings, never scaled). Kept for every game on this computer. Only with the "
+                                     "CRT output on, on Windows."};
 #ifdef __ANDROID__
     const bool hasPictures = false; // (no running this program again on a phone)
 #else
     const bool hasPictures = !sideArtPlan.moments.empty();
 #endif
     bool hostWanted = false, attractWanted = false;
-    int firstGameCommand = 0, stepCommand = -1, attractCommand = -1, sceneCommand = -1, picturesCommand = -1;
+    int firstGameCommand = 0, stepCommand = -1, attractCommand = -1, sceneCommand = -1, picturesCommand = -1, crtCommand = -1;
+    bool crtPictureAsked = false; // (the Arcade monitor page's CRT picture, opened at the loop's next turn)
     auto setHostRow = [&](bool hosting) {
         menuConfig.commands = {hosting ? stopRow : hostRow};
         if (ThisGame().beginNow) {
@@ -1748,6 +1751,10 @@ int main(int argc, char **argv) {
             menuConfig.commands.push_back(exportRow);
             menuConfig.commands.push_back(picturesFolderRow);
         }
+#ifndef __ANDROID__
+        crtCommand = static_cast<int>(menuConfig.commands.size());
+        menuConfig.commands.push_back(crtRow);
+#endif
         menu.Configure(menuConfig);
     };
     // The Display page's Your own preset, under the Shader (recomp-common/own_shaders.h): the presets in the shaders
@@ -1881,6 +1888,9 @@ int main(int argc, char **argv) {
         mc.pages.push_back({kGadgetsPage, "Game",
                             "Panels beside the picture, in the space a wide window leaves at its sides: the game's hidden "
                             "counters, the score each stage made, the controls held; or the game's own pictures (Side art)."});
+#ifndef __ANDROID__
+        mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the game's own resolution: set on the launcher."});
+#endif
         // (the Scene export page under Game: port/scene.h)
         mc.pages.push_back({kScenePage, "Game",
                             "The picture taken apart: each of the board's layers by itself, as pictures with nothing where a layer "
@@ -2159,9 +2169,8 @@ int main(int argc, char **argv) {
     };
     // (Start and Select of one gamepad held together: they open the menu, and close it)
     recomp::sdl::MenuChord chord;
-    // (compact as the Arcade monitor page asks, or by itself on an arcade monitor: recomp-common/arcade_sdl.h)
-    const size_t compactAt = FeatureIndex("crt_compact_menu");
-    auto compactMenu = [&]() { return (compactAt < features.size() && features[compactAt]) || arcade.OnArcade(window); };
+    // (compact on the CRT itself, by itself: recomp-common/arcade_sdl.h)
+    auto compactMenu = [&]() { return arcade.OnArcade(window); };
     // The menu's own picture: the picture under it (frozen) turned back by the menu's turn, so the menu lays itself out
     // for the screen as the player has it (a monitor turned on its side: taller than wide); drawn there, then turned
     // onto the picture as shown (shown, frozenW x frozenH). Not turned: drawn on frozen as it is
@@ -2510,6 +2519,13 @@ int main(int argc, char **argv) {
                 wantExport();
             } else if (picturesCommand >= 0 && chosen.id == picturesCommand + 1) {
                 showFolder(picturesFolder());
+            } else if (crtCommand >= 0 && chosen.id == crtCommand) {
+                if (recomp::sdl::SwitchresActive()) {
+                    crtPictureAsked = true;
+                } else {
+                    menu.Note("Only with the CRT output on, in full screen on the CRT, on Windows.");
+                    return;
+                }
             } else if (chosen.id == sceneCommand + 2) {
                 showScenesFolder();
             } else if (chosen.id == attractCommand) {
@@ -3118,6 +3134,62 @@ int main(int argc, char **argv) {
             }
         }
     };
+    // The CRT picture (the menu's command: recomp-common's crt_picture.h): a test grid in place of the game, which doesn't
+    // run meanwhile; the player's presses its own
+    recomp::sdl::CrtPictureAdjust crtPicture;
+    std::vector<uint32_t> crtGrid;
+    auto crtPress = [&](recomp::sdl::CrtAction action) {
+        using Result = recomp::sdl::CrtPictureAdjust::Result;
+        const Result result = crtPicture.Press(action, SDL_GetTicksNS());
+        if (result == Result::Kept) {
+            recomp::sdl::SaveCrtGeometry(crtPicture.Now());
+            if (crtPicture.Applied() != crtPicture.Now()) {
+                arcade.SetGeometry(crtPicture.Now());
+            }
+        } else if (result == Result::Cancelled && crtPicture.Applied() != crtPicture.Was()) {
+            arcade.SetGeometry(crtPicture.Was());
+        }
+        if (result != Result::Open) {
+            next = std::chrono::steady_clock::now();
+            arcade.Menu(); // (its time not the game's)
+        }
+    };
+    // (an event of the CRT picture's: true where it took it)
+    auto crtEvent = [&](const SDL_Event &ev) {
+        using recomp::sdl::CrtAction;
+        if (ev.type == SDL_EVENT_KEY_DOWN) {
+            switch (ev.key.scancode) {
+            case SDL_SCANCODE_LEFT: crtPress(CrtAction::Left); break;
+            case SDL_SCANCODE_RIGHT: crtPress(CrtAction::Right); break;
+            case SDL_SCANCODE_UP: crtPress(CrtAction::Up); break;
+            case SDL_SCANCODE_DOWN: crtPress(CrtAction::Down); break;
+            case SDL_SCANCODE_Q: crtPress(CrtAction::Narrower); break;
+            case SDL_SCANCODE_E: crtPress(CrtAction::Wider); break;
+            case SDL_SCANCODE_DELETE: case SDL_SCANCODE_BACKSPACE: crtPress(CrtAction::Reset); break;
+            case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: if (!ev.key.repeat) crtPress(CrtAction::Keep); break;
+            case SDL_SCANCODE_ESCAPE: if (!ev.key.repeat) crtPress(CrtAction::Cancel); break;
+            default: break;
+            }
+            return true;
+        }
+        if (ev.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+            switch (ev.gbutton.button) {
+            case SDL_GAMEPAD_BUTTON_DPAD_LEFT: crtPress(CrtAction::Left); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: crtPress(CrtAction::Right); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_UP: crtPress(CrtAction::Up); break;
+            case SDL_GAMEPAD_BUTTON_DPAD_DOWN: crtPress(CrtAction::Down); break;
+            case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: crtPress(CrtAction::Narrower); break;
+            case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: crtPress(CrtAction::Wider); break;
+            case SDL_GAMEPAD_BUTTON_WEST: crtPress(CrtAction::Reset); break;
+            case SDL_GAMEPAD_BUTTON_SOUTH: crtPress(CrtAction::Keep); break;
+            case SDL_GAMEPAD_BUTTON_EAST: case SDL_GAMEPAD_BUTTON_BACK: crtPress(CrtAction::Cancel); break;
+            default: break;
+            }
+            return true;
+        }
+        return ev.type == SDL_EVENT_KEY_UP || ev.type == SDL_EVENT_GAMEPAD_BUTTON_UP || ev.type == SDL_EVENT_GAMEPAD_AXIS_MOTION ||
+               ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP || ev.type == SDL_EVENT_TEXT_INPUT;
+    };
     while (running) {
         const uint64_t workFrom = SDL_GetTicksNS() - aheadPastNs; // (with an early run's time past the frame's)
         aheadPastNs = 0;
@@ -3176,6 +3248,9 @@ int main(int argc, char **argv) {
             }
             if (touch.Event(e)) {
                 continue; // (a finger: the touch controls')
+            }
+            if (crtPicture.IsOpen() && crtEvent(e)) {
+                continue;
             }
             // Hotkeys: while the menu asks for one (H or Y on an option's row) the key or button pressed is the answer, any
             // but those that play the game or this program's own; in the game (not online: the match decides its options)
@@ -3470,6 +3545,31 @@ int main(int argc, char **argv) {
                 std::this_thread::sleep_until(next);
                 continue;
             }
+        }
+        // The CRT picture asked for in the menu: the menu closed, the grid in place of the game (which doesn't run)
+        if (crtPictureAsked) {
+            crtPictureAsked = false;
+            if (menu.IsOpen()) {
+                menu.Close();
+            }
+            if (net) {
+                say("NOT IN AN ONLINE MATCH"); // (the game goes on under the menu there: no grid in its place)
+            } else {
+                crtPicture.Start(arcade.Geometry());
+            }
+        }
+        if (crtPicture.IsOpen()) {
+            recomp::sdl::CrtGeometry due;
+            if (crtPicture.Due(SDL_GetTicksNS(), due)) {
+                arcade.SetGeometry(due);
+            }
+            crtGrid.assign(static_cast<size_t>(Hw::kWidth) * Hw::kHeight, 0);
+            crtPicture.Draw(crtGrid.data(), Hw::kWidth, Hw::kHeight);
+            show(crtGrid, Hw::kWidth, Hw::kHeight);
+            SDL_Delay(8);
+            next = std::chrono::steady_clock::now();
+            arcade.Menu();
+            continue;
         }
         if (menu.IsOpen()) {
             drawMenu();

@@ -24,16 +24,22 @@ namespace {
         bool flag = false;
         std::string text;
         std::vector<Json> items;
-        std::vector<std::pair<std::string, Json>> fields;
-        const Json *operator[](const char *name) const {
-            for (const auto &[key, value] : fields) {
-                if (key == name) {
-                    return &value;
-                }
-            }
-            return nullptr;
-        }
+        struct Field; // (a name and its value: defined below, where Json is whole; a pair of Json in Json is not)
+        std::vector<Field> fields;
+        const Json *operator[](const char *name) const;
     };
+    struct Json::Field {
+        std::string key;
+        Json value;
+    };
+    const Json *Json::operator[](const char *name) const {
+        for (const auto &[key, value] : fields) {
+            if (key == name) {
+                return &value;
+            }
+        }
+        return nullptr;
+    }
     struct JsonReader {
         const std::string &s;
         size_t at = 0;
@@ -124,7 +130,7 @@ namespace {
                         }
                         Json item;
                         ok = Value(item);
-                        v.fields.emplace_back(std::move(key), std::move(item));
+                        v.fields.push_back({std::move(key), std::move(item)});
                         Space();
                         if (at < s.size() && s[at] == ',') {
                             at++;
