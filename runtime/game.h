@@ -105,6 +105,9 @@ struct Game {
     int (*stage)(const Board &board) = nullptr;
     // (the stages' names for that gadget, in order; none: their numbers)
     std::vector<std::string> stageNames;
+    // (the picture Side art's Follow the stage shows, "Stage N" N-1, where it is not `stage`'s: a game whose stages are
+    // played in an order the player chooses has its pictures by place; none: `stage`)
+    int (*stagePicture)(const Board &board) = nullptr;
 };
 // The game's own (games/<id>/src)
 const Game &ThisGame();

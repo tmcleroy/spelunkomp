@@ -3972,7 +3972,9 @@ int main(int argc, char **argv) {
                 const bool follow = pickAt < AllFeatures().size() && AllFeatures()[pickAt].choices.size() > 1 &&
                                     AllFeatures()[pickAt].choices[1] == "Follow the stage";
                 sideArt.Choose(features[at] == 2, value("side_art_size") == 1, value("side_art_picture"), follow,
-                               follow && ThisGame().stage ? ThisGame().stage(*board) : -1);
+                               !follow || !ThisGame().stage ? -1
+                               : ThisGame().stagePicture  ? ThisGame().stagePicture(*board)
+                                                          : ThisGame().stage(*board));
                 int ow = 0, oh = 0;
                 SDL_GetWindowSizeInPixels(window, &ow, &oh);
                 if (sideArt.Frame(place(), ow, oh)) {
