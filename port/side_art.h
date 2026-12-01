@@ -21,7 +21,9 @@
 //   side_art_2 = ...                              (up to 32: the first on the left, the second on the right)
 //   side_art_features = start_stage=2             (the features the run has, as --features names them; free play always)
 //   side_art_press = 3000:4:0x10 4100:2:0x10:2    (the controls held, as --press: FRAME:COUNT:BITS[:PLAYER]; a
-//                                                 FRAME:COUNT:BITS written s... is the switches', as --system)
+//                                                 FRAME:COUNT:BITS written s... is the switches', as --system;
+//                                                 FRAME:COUNT:BITS:PLAYER:EVERY:UNTIL pressed again every EVERY
+//                                                 frames up to frame UNTIL)
 //
 // The pictures go to the game's folder (side-art/: <name>.png, and side-art.txt, which says which game.cfg's moments
 // they were made for and each one's pixel shape). A player's own left.png or right.png there is shown in that side's
