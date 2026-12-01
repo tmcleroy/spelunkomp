@@ -126,7 +126,7 @@ constexpr const char *kInLauncher[] = {
     "online_ping", "online_delay", "online_hide_names",                                  // how a match shows
     "screen", "menu_orientation", "scanline_direction",                                  // how the monitor stands
     "slowdown", "boot", "keep_awake",                                                    // how the game starts and runs
-    "scene_clip_length", "side_art_size",                                                // export and panel sizes
+    "scene_clip_length",                                                                 // export sizes
 };
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
@@ -143,7 +143,7 @@ int MenuRank(const std::string &name) {
         "sound_filter",                                                                              // Sound
         "start_stage", "to_boss", "out_of_harm", "endless_ships", "endless_bombs", "practice_point", "rewind", "fast_forward",
         "input_display", "speed_readout", "readouts", "hit_boxes",                                   // Training
-        "gadgets", "side_art", "side_art_picture",                                                   // Gadgets
+        "gadgets", "side_art", "side_art_picture", "side_art_size", "side_art_blur",                 // Gadgets, Side art
     };
     for (size_t i = 0; i < std::size(kOrder); i++) {
         if (name == kOrder[i]) {
@@ -598,7 +598,7 @@ int main(int argc, char **argv) {
             d.hold = hold;
             drags.push_back(d);
         } else if (a == "--menu" && i + 1 < argc) {
-            const std::string v = argv[++i]; // FRAME:KEYS:shot.png (u d l r c b n p: the menu's buttons, n and p the tab after and before; 0-9 a finger's tap at that tenth of the way down), for checks
+            const std::string v = argv[++i]; // FRAME:KEYS:shot.png (u d l r c b n p: the menu's buttons, n and p the tab after and before; w the window shot; 0-9 a finger's tap at that tenth of the way down), for checks
             const size_t c1 = v.find(':'), c2 = v.find(':', c1 + 1);
             menuTests.push_back({strtoull(v.substr(0, c1).c_str(), nullptr, 0), v.substr(c1 + 1, c2 - c1 - 1), v.substr(c2 + 1)});
         } else if (a == "--rollback-test") {
@@ -1139,12 +1139,14 @@ int main(int argc, char **argv) {
     const bool useGpu = hw.Init(preset.empty() ? window : nullptr, softwareOnly, checkVideo);
     SDL_Renderer *renderer = nullptr;
     SDL_Texture *texture = nullptr;
-    int textureW = 0, textureH = 0, lastBackdropW = 0, lastBackdropH = 0;
+    int textureW = 0, textureH = 0, lastBackdropW = 0, lastBackdropH = 0, lastBackdropStrength = 0;
     std::unique_ptr<port::Shading> shading;
     // Side art's Blurred game in SDL's renderer (the GPU's and the shader's draw it themselves, port/backdrop.h): the
-    // picture halved by linear filtering into small textures, down to about 20 across, and the last stretched to cover
-    // the window, dimmed; nothing is read back
+    // picture halved by linear filtering into small textures, down to about 20 to 80 across (Side art blur), and the
+    // last stretched to cover the window, dimmed; nothing is read back
     bool rendererBackdrop = false;
+    int backdropStrength = 0; // (Side art blur's choice: port/backdrop.h)
+    unsigned sideArtPolls = 0; // (side-art.txt looked at every 30th time while the pictures are made)
     std::vector<SDL_Texture *> backdropTextures;
     bool overlayStale = false; // (the shader's overlay to be given the tools' writing again)
     bool rendererVsync = false; // (SDL's renderer waits for the screen's refresh: setVsync)
@@ -1457,14 +1459,17 @@ int main(int argc, char **argv) {
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
         if (rendererBackdrop) {
-            if (backdropTextures.empty() || textureW != lastBackdropW || textureH != lastBackdropH) {
+            if (backdropTextures.empty() || textureW != lastBackdropW || textureH != lastBackdropH || backdropStrength != lastBackdropStrength) {
                 for (SDL_Texture *t : backdropTextures) {
                     SDL_DestroyTexture(t);
                 }
                 backdropTextures.clear();
                 lastBackdropW = textureW;
                 lastBackdropH = textureH;
-                for (int bw = textureW / 2, bh = textureH / 2; bw >= 20 && bh >= 15; bw /= 2, bh /= 2) {
+                lastBackdropStrength = backdropStrength;
+                // (each halving twice as blurred: port/backdrop.h's BackdropSmallest)
+                const int least = port::BackdropSmallest(backdropStrength);
+                for (int bw = textureW / 2, bh = textureH / 2; bw >= least && bh >= least * 3 / 4; bw /= 2, bh /= 2) {
                     SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_TARGET, bw, bh);
                     if (!t) {
                         break;
@@ -1935,8 +1940,13 @@ int main(int argc, char **argv) {
         // (the Gadgets page under Game: the panels beside the picture, port/gadgets.h; for any play, not only training)
         mc.pages.push_back({kGadgetsPage, "Game",
                             "Panels beside the picture, in the space a wide window leaves at its sides: the game's hidden "
-                            "counters, the score each stage made, the controls held; or the game's own pictures (Side art)."});
+                            "counters, the score each stage made, the controls held."});
 #ifndef __ANDROID__
+        // (the Side art page under Display, its own: what fills the space beside the picture, port/side_art.h)
+        mc.pages.push_back({kSideArtPage, "Display",
+                            "What fills the space beside the picture in a wide window: the game's own pictures (its title, a "
+                            "stage's picture while it is played), or a blur of the game.",
+                            false});
         mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the game's own resolution: set on the launcher."});
 #endif
         // (the Scene export page under Game: port/scene.h)
@@ -2481,6 +2491,83 @@ int main(int argc, char **argv) {
             say("MAKING THE PICTURES FROM THE GAME...");
         } else {
             say("THE PICTURES COULD NOT BE MADE");
+        }
+    };
+    // Side art as the features have it now: each frame, and while the menu is open, so that a change there is seen at
+    // once
+    auto followSideArt = [&]() {
+        // (side art, where the gadgets show nothing: port/side_art.h; its pictures made by this program run again,
+        // for it or for Export pictures, taken when that ends)
+        const size_t sideArtFeature = FeatureIndex("side_art");
+        // (1 On and 2 Split: the game's pictures; 3 Blurred game: its own picture, live, under the window's picture
+        // in each way of showing it, port/backdrop.h)
+        const int sideArtChoice = sideArtFeature < features.size() ? features[sideArtFeature] : 0;
+        const bool sideArtOn = sideArtChoice == 1 || sideArtChoice == 2;
+        // (and how blurred: Side art blur, port/backdrop.h's BackdropDivisor)
+        const size_t blurAt = FeatureIndex("side_art_blur");
+        backdropStrength = blurAt < features.size() ? features[blurAt] : 0;
+        hw.gpu.SetBackdrop(sideArtChoice == 3, backdropStrength);
+        if (shading) {
+            shading->SetBackdrop(sideArtChoice == 3, backdropStrength);
+        }
+        rendererBackdrop = sideArtChoice == 3;
+        if (sideArtMaking) {
+            int code = 0;
+            // (the pictures made so far, shown while the rest are made: side-art.txt written again after each run)
+            if (sideArtOn && ++sideArtPolls % 30 == 0) {
+                std::error_code e;
+                const auto when = std::filesystem::last_write_time(port::SideArtPath(sideArtFolder) / "side-art.txt", e);
+                if (!e && when != sideArtListed) {
+                    sideArtListed = when;
+                    sideArt.Load(sideArtFolder);
+                }
+            }
+            if (SDL_WaitProcess(sideArtMaking, false, &code)) {
+                SDL_DestroyProcess(sideArtMaking);
+                sideArtMaking = nullptr;
+                if (sideArtOn) {
+                    say(code == 0 && sideArt.Load(sideArtFolder) ? "SIDE ART MADE" : "SIDE ART COULD NOT BE MADE");
+                }
+                if (exportWanted) {
+                    exportWanted = false;
+                    if (code == 0) {
+                        exportPictures();
+                    } else {
+                        say("THE PICTURES COULD NOT BE MADE");
+                    }
+                }
+            }
+        }
+        if (const size_t at = sideArtFeature; sideArtOn) {
+            if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
+                sideArtTried = true;
+                if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
+                    say(makeSideArt() ? "MAKING SIDE ART FROM THE GAME..." : "SIDE ART COULD NOT BE MADE");
+                } else {
+                    sideArt.Load(sideArtFolder);
+                }
+            }
+            auto value = [&](const char *name) { return FeatureIndex(name) < features.size() ? features[FeatureIndex(name)] : 0; };
+            // (Follow the stage: the first choice where the game has it, then the game's order, then each picture;
+            // without it the game's order first: runtime/features.cpp)
+            const size_t pickAt = FeatureIndex("side_art_picture");
+            const bool hasFollow = pickAt < AllFeatures().size() && !AllFeatures()[pickAt].choices.empty() &&
+                                   AllFeatures()[pickAt].choices[0] == "Follow the stage";
+            const int pick = value("side_art_picture");
+            const bool follow = hasFollow && pick == 0;
+            sideArt.Choose(features[at] == 2, value("side_art_size") == 1, follow ? -1 : pick - (hasFollow ? 2 : 1), follow,
+                           !follow || !ThisGame().stage ? -1
+                           : ThisGame().stagePicture  ? ThisGame().stagePicture(*board)
+                                                      : ThisGame().stage(*board));
+            int ow = 0, oh = 0;
+            SDL_GetWindowSizeInPixels(window, &ow, &oh);
+            if (sideArt.Frame(place(), ow, oh)) {
+                gadgetsStale = true;
+            }
+        } else if (sideArt.Off()) {
+            gadgetsStale = true;
+            sideArtTried = false; // (on again later: looked for again, the player's own pictures too)
+            sideArt.Clear();
         }
     };
     auto sceneClip = [&]() {
@@ -3621,6 +3708,7 @@ int main(int argc, char **argv) {
         }
         if (menu.IsOpen()) {
             drawMenu();
+            followSideArt(); // (Side art and its rows changed in the menu: seen at once, beside it)
             show(shown, frozenW, frozenH);
             SDL_Delay(16);
             next = std::chrono::steady_clock::now();
@@ -4075,73 +4163,7 @@ int main(int argc, char **argv) {
             } else if (gadgets.Off()) {
                 gadgetsStale = true;
             }
-            // (side art, where the gadgets show nothing: port/side_art.h; its pictures made by this program run again,
-            // for it or for Export pictures, taken when that ends)
-            const size_t sideArtFeature = FeatureIndex("side_art");
-            // (1 On and 2 Split: the game's pictures; 3 Blurred game: its own picture, live, under the window's picture
-            // in each way of showing it, port/backdrop.h)
-            const int sideArtChoice = sideArtFeature < features.size() ? features[sideArtFeature] : 0;
-            const bool sideArtOn = sideArtChoice == 1 || sideArtChoice == 2;
-            hw.gpu.SetBackdrop(sideArtChoice == 3);
-            if (shading) {
-                shading->SetBackdrop(sideArtChoice == 3);
-            }
-            rendererBackdrop = sideArtChoice == 3;
-            if (sideArtMaking) {
-                int code = 0;
-                // (the pictures made so far, shown while the rest are made: side-art.txt written again after each run)
-                if (sideArtOn && frameCount % 30 == 0) {
-                    std::error_code e;
-                    const auto when = std::filesystem::last_write_time(port::SideArtPath(sideArtFolder) / "side-art.txt", e);
-                    if (!e && when != sideArtListed) {
-                        sideArtListed = when;
-                        sideArt.Load(sideArtFolder);
-                    }
-                }
-                if (SDL_WaitProcess(sideArtMaking, false, &code)) {
-                    SDL_DestroyProcess(sideArtMaking);
-                    sideArtMaking = nullptr;
-                    if (sideArtOn) {
-                        say(code == 0 && sideArt.Load(sideArtFolder) ? "SIDE ART MADE" : "SIDE ART COULD NOT BE MADE");
-                    }
-                    if (exportWanted) {
-                        exportWanted = false;
-                        if (code == 0) {
-                            exportPictures();
-                        } else {
-                            say("THE PICTURES COULD NOT BE MADE");
-                        }
-                    }
-                }
-            }
-            if (const size_t at = sideArtFeature; sideArtOn) {
-                if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
-                    sideArtTried = true;
-                    if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
-                        say(makeSideArt() ? "MAKING SIDE ART FROM THE GAME..." : "SIDE ART COULD NOT BE MADE");
-                    } else {
-                        sideArt.Load(sideArtFolder);
-                    }
-                }
-                auto value = [&](const char *name) { return FeatureIndex(name) < features.size() ? features[FeatureIndex(name)] : 0; };
-                // (Follow the stage: the choice after the first where the game has it, runtime/features.cpp)
-                const size_t pickAt = FeatureIndex("side_art_picture");
-                const bool follow = pickAt < AllFeatures().size() && AllFeatures()[pickAt].choices.size() > 1 &&
-                                    AllFeatures()[pickAt].choices[1] == "Follow the stage";
-                sideArt.Choose(features[at] == 2, value("side_art_size") == 1, value("side_art_picture"), follow,
-                               !follow || !ThisGame().stage ? -1
-                               : ThisGame().stagePicture  ? ThisGame().stagePicture(*board)
-                                                          : ThisGame().stage(*board));
-                int ow = 0, oh = 0;
-                SDL_GetWindowSizeInPixels(window, &ow, &oh);
-                if (sideArt.Frame(place(), ow, oh)) {
-                    gadgetsStale = true;
-                }
-            } else if (sideArt.Off()) {
-                gadgetsStale = true;
-                sideArtTried = false; // (on again later: looked for again, the player's own pictures too)
-                sideArt.Clear();
-            }
+            followSideArt();
             const bool changed = hud.Changed();
             if (changed) {
                 hw.SetOverlay(hud);
@@ -4335,7 +4357,18 @@ int main(int argc, char **argv) {
                 continue;
             }
             openMenu();
+            int windowShotsTaken = 0;
             for (char k : test.keys) {
+                // (w: the window as it is shown with the menu open, beside it what Side art shows then, written beside
+                // the menu's shot as <shot>-window-N.png: --software)
+                if (k == 'w') {
+                    windowShotNow = test.shot + "-window-" + std::to_string(++windowShotsTaken) + ".png";
+                    drawMenu();
+                    followSideArt();
+                    show(shown, frozenW, frozenH);
+                    windowShotNow.clear();
+                    continue;
+                }
                 if (k >= '0' && k <= '9') {
                     // (a finger's tap, half way across and at that tenth of the way down the window: the menu's taps)
                     int ow = 0, oh = 0;
