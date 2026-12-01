@@ -347,6 +347,21 @@ struct Controls {
     bool menuShown = false;
     uint32_t heldOver[2] = {0, 0};
     uint32_t NotHeldOver(int player, uint32_t bits) const { return menuShown ? 0 : bits & ~heldOver[player]; }
+    void FollowHeldOver(uint32_t p1, uint32_t p2) {
+        if (menuShown) {
+            menuShown = false;
+            heldOver[0] = p1;
+            heldOver[1] = p2;
+        }
+        heldOver[0] &= p1;
+        heldOver[1] &= p2;
+    }
+    // (the countdown after the menu: what is let go in it, and pressed again, is the game's when it goes on)
+    void FollowHeldOver() {
+        SDL_PumpEvents();
+        const bool *keys = SDL_GetKeyboardState(nullptr);
+        FollowHeldOver(port::BoundBits(*table, *bindings, 0, keys, pads[0]), port::BoundBits(*table, *bindings, 1, keys, pads[1]));
+    }
 
     // The controls given instead of the host's (a replay, a game run unseen): players 1 and 2, then the switches
     const uint32_t *forced = nullptr;
@@ -402,13 +417,7 @@ struct Controls {
             p1 |= touch->Read(false);
         }
         uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
-        if (menuShown) {
-            menuShown = false;
-            heldOver[0] = p1;
-            heldOver[1] = p2;
-        }
-        heldOver[0] &= p1;
-        heldOver[1] &= p2;
+        FollowHeldOver(p1, p2);
         p1 &= ~heldOver[0];
         p2 &= ~heldOver[1];
         board->inputs[0] = (p1 & kBoardBits) | scripted[0];
@@ -3657,6 +3666,7 @@ int main(int argc, char **argv) {
         if (resumeAt) {
             const uint64_t now = SDL_GetTicksNS();
             if (now < resumeAt) {
+                controls.FollowHeldOver();
                 const uint64_t left = (resumeAt - now + 999999999ull) / 1000000000ull; // (the seconds still to wait)
                 int w = 0, h = 0;
                 canvasSize(w, h);
