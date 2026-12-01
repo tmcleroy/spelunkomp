@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art for the Mushihime games, from VRAM**: Mushihime-sama, Mushihime-sama 1.5, Futari 1.0 and Futari Black Label
+  (Japan) keep each stage's illustration, and Reco and Palm's select art, clean of the HUD and frames, as the board draws
+  them. **Follow the stage** shows a stage with several pictures ("Stage N", "Stage N b", "Stage N c"): the first on
+  the left, the second on the right, and with more than two the right side moves on every 8 seconds.
+
 - **Pink Sweets: Suicide Club** (`pinkswtssc`), Four Horsemen's 2017 hack of Pink Sweets: three buttons, and the rank
   and the Zan counter on screen. MAME's set (a clone of pinkswts); in the Library it is in Pink Sweets' tile (its
   Version list). Pink Sweets' training all holds.
