@@ -5,6 +5,20 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Pink Sweets: Suicide Club** (`pinkswtssc`), Four Horsemen's 2017 hack of Pink Sweets: three buttons, and the rank
+  and the Zan counter on screen. MAME's set (a clone of pinkswts); in the Library it is in Pink Sweets' tile (its
+  Version list). Pink Sweets' training all holds.
+- **DoDonPachi Dai-Ou-Jou Blue Label** (`ddpdojblue`), retromeister's hack of Black Label: straight into the second
+  loop, an extend per stage for a long chain, the BRK counter, full power, Exy chosen, stage 5's continues. Made from
+  your Black Label set with the hack's patcher; in the Library it is in Black Label's tile (its Version list).
+- **Series pills and one tile per game in the Library**: Filter & Sort has a pill for each series (DoDonPachi,
+  Mushihimesama, Espgaluda, Deathsmiles, Ibara) and Other. A game's other versions are folded into its tile and chosen
+  in its Version list: Dai-Fukkatsu Ver 1.0 under Ver 1.5, DonPachi US under DonPachi, Futari Ver 1.0 under Ver 1.5,
+  Futari Black Label Another Ver under Black Label. Versions as tiles brings back a tile for each.
+- **Side art is made only by the launcher** (Tools > Make side art, every game's at once), never by a game as it plays,
+  so turning Side art on costs nothing while playing. Until a game's pictures are made, its Side art page and a notice
+  say where to make them. Blurred game needs no pictures.
+
 - **Side art, the DonPachi games**: Dai-Ou-Jou, its Black Label and SDOJ show each stage's own clear illustration
   for Follow the stage (SDOJ's taken straight from video memory, clean of the tally); the pictures of the stage with
   only the ship (SDOJ, Dai-Ou-Jou, Black Label) are gone. Bee Storm's pilot cards no longer catch the select's timer.
