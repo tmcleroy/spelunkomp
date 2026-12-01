@@ -70,9 +70,9 @@ The games' names are their owners' trademarks.
 
 - macOS 13 or later (Apple silicon or Intel), Linux x86_64 or ARM64 (the Steam Deck and Steam Machine included),
   Windows 10 or 11, 64-bit, or Android 9 or later on a 64-bit ARM phone or tablet with Vulkan.
-- Each game's arcade ROM set, as a zip named for the version (`mushisam.zip`, `futari15.zip`): each entry in the
+- Each game's arcade ROM set, as a `.zip` or `.7z` named for the version (`mushisam.zip`, `futari15.7z`): each entry in the
   launcher takes its own version's set, which its page names. A game with several versions has an entry for each.
-  MAME's split and merged sets work too: a clone's zip with its parent's (`ddpdfk.zip` for `ddpdfk10.zip`) beside it.
+  MAME's split and merged sets work too: a clone's archive with its parent's (`ddpdfk.zip` for `ddpdfk10.zip`) beside it.
 - A keyboard, or one or two gamepads; on Android the screen's own controls until a gamepad is used: the game's
   buttons, and the ship moving as your finger moves anywhere else on the screen, from where the ship is (so it stays
   in sight), as some of Cave's own phone ports played. An on-screen stick instead is a setting away.

@@ -37,6 +37,8 @@ struct HitBox {
 constexpr const char *kModesPage = "Alternative modes", *kTrainingPage = "Training mode";
 // The gadgets' page, under the Display page (their features' category): for play of every kind, not only training
 constexpr const char *kGadgetsPage = "Gadgets";
+// Side art's page, under the Display page: what fills the space beside the picture (port/side_art.h, port/backdrop.h)
+constexpr const char *kSideArtPage = "Side art";
 
 // (Game::unseen's bits besides player 1's controls: player 1's Start and a coin, held that frame)
 constexpr int kUnseenStart = 1 << 16, kUnseenCoin = 1 << 17;

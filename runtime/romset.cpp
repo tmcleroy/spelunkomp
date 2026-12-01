@@ -5,7 +5,6 @@
 
 #include "../machine/cave68k.h"
 #include "../machine/cv1000.h"
-#include "../machine/zip.h"
 
 #include <zlib.h>
 

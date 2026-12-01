@@ -650,7 +650,9 @@ void Shading::BackdropPass(uint32_t from, int frameIndex, int w, int h, int turn
 }
 
 void Shading::Backdrop(const SDL_FRect &where, int turn, int windowWidth, int windowHeight) {
-    const int div[4] = {4, 8, 16, 16};
+    // (a quarter, then the size Side art blur blurs at, blurred there: port/gpu_base.cpp's BuildBackdrop)
+    const int at = port::BackdropDivisor(m_backdropStrength);
+    const int div[4] = {4, std::min(8, at), at, at};
     int w[4], h[4];
     for (int i = 0; i < 4; i++) {
         w[i] = std::max(8, static_cast<int>(where.w / static_cast<float>(div[i])));
@@ -665,7 +667,7 @@ void Shading::Backdrop(const SDL_FRect &where, int turn, int windowWidth, int wi
     BackdropPass(m_picture, 0, w[0], h[0], turn, 0, 0, 1, all);
     BackdropPass(m_bd[0], 1, w[1], h[1], 0, 0, 0, 1, all);
     BackdropPass(m_bd[1], 2, w[2], h[2], 0, 0, 0, 1, all);
-    const float sx = 2.0f / static_cast<float>(w[2]), sy = 2.0f / static_cast<float>(h[2]);
+    const float tap = port::BackdropTap(m_backdropStrength), sx = tap / static_cast<float>(w[2]), sy = tap / static_cast<float>(h[2]);
     BackdropPass(m_bd[2], 3, w[3], h[3], 0, sx, 0, 1, all);
     BackdropPass(m_bd[3], 2, w[2], h[2], 0, 0, sy, 1, all);
     BackdropPass(m_bd[2], 3, w[3], h[3], 0, sx, 0, 1, all);

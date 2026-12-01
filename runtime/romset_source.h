@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of spelunkomp.
 // What the ROM set loaders share (runtime/romset.cpp, runtime/romset_pgm.cpp): a set's files found by checksum in a
-// folder or a zip.
+// folder or a zip or 7z.
 #pragma once
 
-#include "../machine/zip.h"
+#include "../machine/read_file.h"
+#include "../recomp-common/archive.h"
 
 #include <zlib.h>
 
@@ -17,10 +18,11 @@
 
 namespace spelunk::romset {
 
+
 // The files of one place (a folder or a zip), read on demand by checksum; and, for a split set (MAME's, where a
 // clone's zip holds only the files that differ from its parent's), the places of its parents, looked in after it
 struct Source {
-    Zip zip;
+    recomp::Archive zip; // (a .zip or a .7z)
     bool isZip = false;
     struct Plain {
         std::string path;
@@ -77,7 +79,7 @@ struct Source {
         }
         return false;
     }
-    // The set's parents (`rom_parent`: MAME's parent, then its parent or BIOS, if any), each a <name>.zip or <name>
+    // The set's parents (`rom_parent`: MAME's parent, then its parent or BIOS, if any), each a <name>.zip, <name>.7z or <name>
     // folder found beside the set: in the folder the set's zip or folder is in (`place` the set's own zip or folder,
     // `where` the folder or zip the player gave), or in the folder given when its files are the set's
     void OpenParents(const std::string &place, const std::string &where, const std::string &names) {
@@ -100,7 +102,9 @@ struct Source {
         while (list >> name) {
             for (const std::string &folder : folders) {
                 bool found = false;
-                for (const std::string &path : {folder + "/" + name + ".zip", folder + "/" + name}) {
+                std::vector<std::string> paths = recomp::ArchivePaths(folder, name);
+                paths.push_back(folder + "/" + name);
+                for (const std::string &path : paths) {
                     Source parent;
                     if (path != place && path != where && parent.Open(path)) {
                         parents.push_back(std::move(parent));
@@ -116,8 +120,8 @@ struct Source {
     }
     bool FindAnyHere(uint32_t crc, std::vector<uint8_t> &data) {
         if (isZip) {
-            for (const Zip::Entry &e : zip.entries) {
-                if (e.crc == crc) {
+            for (const recomp::Archive::Entry &e : zip.entries) {
+                if (e.hasCrc && e.crc == crc) {
                     return zip.Read(e, data);
                 }
             }
@@ -141,8 +145,8 @@ struct Source {
     }
     bool FindHere(uint32_t crc, uint64_t size, std::vector<uint8_t> &data) {
         if (isZip) {
-            for (const Zip::Entry &e : zip.entries) {
-                if (e.crc == crc && (e.size == size || e.size == size + kExtra)) {
+            for (const recomp::Archive::Entry &e : zip.entries) {
+                if (e.hasCrc && e.crc == crc && (e.size == size || e.size == size + kExtra)) {
                     if (!zip.Read(e, data)) {
                         return false;
                     }
@@ -177,11 +181,17 @@ struct Source {
 // Where a game's set is looked for in `where` (the folder or zip the player gave): its own folder or zip in it, then
 // `where` itself; then, for a merged set (a clone's files kept in its parent's zip), the parents' zips or folders in it
 inline std::vector<std::string> Places(const std::string &where, const std::string &set, const std::string &parents) {
-    std::vector<std::string> places = {where + "/" + set, where + "/" + set + ".zip", where};
+    std::vector<std::string> places = {where + "/" + set};
+    for (const std::string &path : recomp::ArchivePaths(where, set)) {
+        places.push_back(path);
+    }
+    places.push_back(where);
     std::istringstream names(parents);
     std::string name;
     while (names >> name) {
-        places.push_back(where + "/" + name + ".zip");
+        for (const std::string &path : recomp::ArchivePaths(where, name)) {
+            places.push_back(path);
+        }
         places.push_back(where + "/" + name);
     }
     return places;
@@ -195,7 +205,7 @@ inline std::string ParentsNeeded(const std::string &parents) {
     std::istringstream names(parents);
     std::string name, list;
     while (names >> name) {
-        list += (list.empty() ? "" : " and ") + name + ".zip";
+        list += (list.empty() ? "" : " and ") + name + ".zip or .7z";
     }
     return " (a split set also needs " + list + " beside it)";
 }
