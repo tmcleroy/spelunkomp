@@ -117,6 +117,10 @@ struct Hw {
     void PresentPicture(const uint32_t *pixels, int width, int height, const SDL_FRect &to) {
         gpu.PresentPicture(pixels, width, height, to);
     }
+    // (side art's `vram` moments are the CV1000's alone)
+    bool VramArt(const std::string &, int, std::vector<uint32_t> &, int &, int &) {
+        return false;
+    }
     void ReadScreen(uint32_t *out) {
         if (useGpu) {
             gpu.ReadScreen(out);
