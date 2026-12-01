@@ -737,7 +737,8 @@ stage 3's centre route, so the model is the one of these sections.
   Pork), a new one by 35 or more, so `held --threshold 20` (the automatic pick, 2.2, is too low here).
 - A short band of one repeat in six about every 55 s: the board against the capture clock, as on buffi's videos.
   R·Δt − Δg still counts it right.
-- Crops: Mushihimesama `386,4,506,712` (follow.py `--warp 383,0,2.1333,2.25`), Muchi Muchi Pork `374,4,520,712`.
+- Crops: Mushihimesama `386,4,506,712` (follow.py `--warp 383,0,2.1333,2.25`), Muchi Muchi Pork `374,4,520,712`
+  (its picture is x 371-897, y 0-717: `--warp 371,0,2.192,2.244`).
 
 ### Mushihimesama Original: a third board agrees
 
@@ -766,21 +767,46 @@ The full run (5 stages to the credits at ~2000 s) is late 19,578 of 128,713 pict
 stretches. Unlike Mushihimesama's or Futari's play, it holds pictures for three refreshes for seconds at a time:
 - **Stage 1 boss, its ring patterns** (198-216 s, with the player's bombs): one repeat in two, then two in three
   for most of it (about 70-80 repeats every 2 s). The port's run (`mmpork`, out of harm, shot held, centre ship)
-  kills the boss before these patterns come, so there is nothing of the port's to set against them.
+  kills the boss before these patterns come.
+- **The same patterns on the port, bare:** the boss moves on by damage, not time (with no shot it stays in its
+  first pattern for good). With the shot let go at refresh 16,600 it stays in the ring patterns and loops them for
+  7,000 refreshes: **not one late frame** (`--press 5200:11400:0x10`, otherwise the run above). On the board the
+  same patterns hold far more: rings two and three deep where the port draws one or two, the screen full of the
+  pig score items that point-blank shooting makes, the bomb and the lard attack. So the board's two-in-three comes
+  with what the player puts on screen, and only his route can say whether the port would slow down as much with
+  it. This is the scene to replay first.
 - **Stage 1 boss dying,** in two parts on both sides, the second with two-in-three in the middle:
 
   | | first part | second part |
   |---|---|---|
   | board (video frames 14,256-14,516 and 14,878-15,041) | 262 refreshes, 137 late | 165, 101 |
-  | port (game frames 17,200-17,416 and 17,969-18,091) | 218, 109 | 118, 68 |
+  | port (refreshes 17,200-17,416 and 17,969-18,091) | 218, 109 | 118, 68 |
 
   The board is longer and heavier in both, but the time between the two parts differs too (622 board pictures,
   769 port refreshes), so these may not be scripted scenes like Mushihimesama's: the routes differ (bombs, point-blank
   scoring, what is on screen), not shown to be the model.
-- **The lining up failed:** `follow.py` found 41 sure anchors in stage 1, all at 147-171 s (board and port late 0
-  there). The boss fight's background barely moves, and the port's run reaches the boss at another time.
-- The scene at 132.6 s (169 refreshes, 84 late) and the port's at game frame 13,992 (283, 141) are not shown to be
+- **Lined up by background** (`follow.py`, the port run with `to_boss=1`, so it jumps ahead before the boss): 93
+  sure anchors over 11-82 s, game frames 5,188-9,369: the board late 52, the port 69. The boss fight's
+  background barely moves; with an earlier, slightly wrong warp, 41 anchors at 147-171 s (late 0 on both) put the
+  boss's arrival, video 146.85 s, at game frame 13,883. From there `repeats.py chain` (a game frame a new picture)
+  agrees with those anchors within ±2 frames over 25 s.
+- The scene at 132.6 s (169 refreshes, 84 late) and the port's at refresh 13,992 (283, 141) are not shown to be
   the same.
+
+### Muchi Muchi Pork: the player's route, not yet
+
+- **Its overlay is another layout:** a red-lit cross and four buttons (`overlay.py read --layout pad`). Buttons, by
+  game.cfg's order: the shot (held 40% of stage 1, tapped), the lard attack (tapped every ~1.5 s), the bomb (pressed
+  at the boss's rings, 197-207 s), the fourth never.
+- **The ship's place** is the record at 0x0C510B28: +28 across the board (up the stood-up picture: 320 − y) and +32
+  down it from the camera word 0x0C53EDE0 (392 in stage 1; across the picture: camera + x). A port picture puts the
+  sprite's centre within 2 pixels of it. `route.py make --axes turned --camera 392 --x-at 0x0C510B44 --y-at
+  0x0C510B48 --overlay OV.npz` writes the route.
+- **Tracking the ship fails under the boss.** A free search (`route.py track`) locks onto the picture's edge or
+  something scrolling (in 84% of its finds the stick says left). Steering it by the overlay's stick (`--steer`, 2
+  board pixels a frame, a template averaged over the ship's own frames) holds it for 25-30 s and then drifts; in
+  the ring patterns, under the glow, the bomb's cut-ins and the lard attack, it is lost. A route from this video
+  needs places set by hand every second or two there, or his capture's log.
 
 ### What to ask him for
 
@@ -800,9 +826,9 @@ above, `follow.py thumbs/track/report`, and `overlay.py read`.
 - **A board run of a known route** for Futari 1.5 (or any CV1000 game): the attract demo at 60 fps, or a TAS-like
   input replay on a board. Only that tests heavy play frame for frame. pdp80's input capture (above) is the
   nearest yet: his logs, or a port route played back on his boards.
-- **Muchi Muchi Pork's stage 1 boss** on a route that meets its ring patterns (a route from pdp80's video: the ship
-  track and the overlay's buttons, with its ship's address found for `route.py make`), to set the board's
-  two-in-three against the port's.
+- **Muchi Muchi Pork's stage 1 boss** with the player's route through its ring patterns (198-216 s of pdp80's
+  video), to set the board's two-in-three against the port's: the port is not late there at all without what the
+  player puts on screen (above). Needs the ship placed there by hand, or his capture's log.
 - **Clean 60 fps CV1000 captures**: found for Mushihimesama (KidpandaAG, Aaron Kraten) and used above. Next, the
   same stage-by-stage lining up for Futari 1.5's stages 1-2 and Espgaluda II (the other games #56 had moved most),
   and the untested 60 fps uploads in the list above (Muchi Muchi Pork, Akai Katana, DFK, Deathsmiles, Ibara).
