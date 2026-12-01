@@ -36,7 +36,7 @@ launcher::Description describe_game(const char *config) {
         std::istringstream names(parents);
         std::string one, list;
         while (names >> one) {
-            list += (list.empty() ? "" : " and ") + one + ".zip";
+            list += (list.empty() ? "" : " and ") + one + ".zip or .7z";
         }
         if (!list.empty()) {
             beside = ", with " + list + " beside it if it is a split set";
@@ -56,18 +56,18 @@ launcher::Description describe_game(const char *config) {
     d.file_heading = "ROM SET";
 #ifdef __ANDROID__
     // (Android: the set is copied into the app's folder; the screen's controls have a Menu button, and Back opens it)
-    d.file_intro = keep("Choose your own copy of the game: the arcade ROM set " + set + ".zip (" + name + ")" + beside +
+    d.file_intro = keep("Choose your own copy of the game: the arcade ROM set " + set + ".zip or .7z (" + name + ")" + beside +
                         ". Only this version works. It is copied into the app's folder.\n\nWhile playing, Back or the screen's "
                         "Menu button, or Guide (or Start and Select together) on a gamepad, opens the in-game menu.");
-    d.file_empty = keep("None chosen. Choose " + set + ".zip.");
+    d.file_empty = keep("None chosen. Choose " + set + ".zip or " + set + ".7z.");
 #else
-    d.file_intro = keep("Choose your own copy of the game: the arcade ROM set " + set + ".zip (" + name +
+    d.file_intro = keep("Choose your own copy of the game: the arcade ROM set " + set + ".zip or .7z (" + name +
                         ")" + beside +
                         ". Only this version works. The files stay where they are: the launcher only reads them.");
-    d.file_empty = keep("None chosen. Drop " + set + ".zip here, or choose it.");
+    d.file_empty = keep("None chosen. Drop " + set + ".zip or .7z here, or choose it.");
 #endif
     d.file_not_set_up = "The game isn't set up yet. Open the launcher (without --play) once to choose your ROM set.";
-    d.file_filter = {"ROM set (zip)", "zip"};
+    d.file_filter = {"ROM set (zip, 7z)", "zip;7z"};
     d.file_key = "rom";
     // The set's zip (or a folder holding its files). Only ever read.
     d.check = [config, set, name, beside](const std::string &path) {
@@ -90,11 +90,12 @@ launcher::Description describe_game(const char *config) {
     d.check_on_thread = true; // (reading and checking the set takes a moment)
     // (the set's zip or folder; a merged set: the clone's files in its parent's zip)
     d.candidates = [set, parents](const std::filesystem::path &folder) {
-        std::vector<std::filesystem::path> places = {folder / (set + ".zip"), folder / set};
+        std::vector<std::filesystem::path> places = {folder / (set + ".zip"), folder / (set + ".7z"), folder / set};
         std::istringstream names(parents);
         std::string one;
         while (names >> one) {
             places.push_back(folder / (one + ".zip"));
+            places.push_back(folder / (one + ".7z"));
         }
         return places;
     };
@@ -168,14 +169,14 @@ const launcher::Collection &launcher::describe_collection() {
                   "While playing, Back or the screen's Menu button, or Guide (or Start and Select together) on a gamepad, opens "
                   "the in-game menu.";
         c.find_title = "Add your sets";
-        c.find_detail = "Choose the ROM sets, as many as you like at once, by the set's name (mushisam.zip, say). Each goes to its game.";
+        c.find_detail = "Choose the ROM sets, as many as you like at once, by the set's name (mushisam.zip or mushisam.7z, say). Each goes to its game.";
 #else
         c.intro = "Each game needs your own copy of it: its arcade ROM set. Show the launcher the folder you keep them in, or "
                   "drop a set (or the folder) on this window. The sets stay where they are: the launcher only reads them.\n\n"
                   "While playing, Esc or F1 on the keyboard, or Guide (or Start and Select together) on a gamepad, opens the "
                   "in-game menu.";
         c.find_title = "Look in a folder";
-        c.find_detail = "Finds each game's ROM set in a folder of them, by the set's name (mushisam.zip, say).";
+        c.find_detail = "Finds each game's ROM set in a folder of them, by the set's name (mushisam.zip or mushisam.7z, say).";
 #endif
         static std::deque<std::string> words;
         for (const spelunk::GameEntry &game : spelunk::AllGames()) {

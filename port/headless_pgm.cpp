@@ -61,8 +61,8 @@
 //                                      sent when the last one's answer (6 bytes of header, the last its length) is in,
 //                                      each answer written to RESPONSES as a hex line; the run ends after the last
 //   SPELUNK_TRACE_ARM=1                (a game with the ARM run: DoDonPachi II) every word put in either latch
+#include "../machine/read_file.h"
 #include "../machine/pgm.h"
-#include "../machine/zip.h"
 #include "../runtime/game.h"
 #include "../runtime/native68k.h"
 #include "../runtime/romset.h"

@@ -22,7 +22,7 @@ others='^(tools/audit\.sh|third_party/.*|recomp-common/.*)$'
 grep_files() { grep -vE "$others" "$LIST" | tr '\n' '\0' | xargs -0 grep -nIE "$@" 2>/dev/null || true; }
 grep_files_i() { grep -vE "$others" "$LIST" | tr '\n' '\0' | xargs -0 grep -nIiE "$@" 2>/dev/null || true; }
 
-# (ROM sets are zips; the chips' dumps are named for the chip or its place on the board: u4, u24, ic10, .bin, .rom)
+# (ROM sets are zips or 7zs; the chips' dumps are named for the chip or its place on the board: u4, u24, ic10, .bin, .rom)
 check "no game, key, save or archive file types" "$(grep -iE '\.(zip|7z|rar|gz|tgz|key|bin|rom|chd|state|sav|eep|nv|nand|lst|u[0-9]+|ic[0-9]+|[0-9]{2}[a-z]?)$' "$LIST" || true)"
 # (a game's folder holds its own sources, its game.cfg, notes and recipe.txt: the options the checks play it with)
 check "nothing made from a game (translated code, recordings, listings, memory dumps)" "$(grep -E '(^|/)(work|build|build-[^/]*)/|(^|/)gen/|(^|/)blocks_[0-9]+\.cpp$|(^|/)registry\.cpp$|\.(dump|ram|sprites|frames|trace|wav)$|(^|/)RECORDING' "$LIST" || true)"

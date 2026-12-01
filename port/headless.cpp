@@ -41,12 +41,12 @@
 //                                      draw list in, counted from the run's start): lines `G BITS [ADDRESS:VALUE:BYTES]...`,
 //                                      player 1's inputs and RAM pokes from game frame G on, until the next line
 //                                      (tools/boardvideo/route.py: a board video's ship replayed)
+#include "../machine/read_file.h"
 #include "../machine/cv1000.h"
 #include "../runtime/blocks.h"
 #include "../runtime/game.h"
 #include "../runtime/romset.h"
 #include "../runtime/state.h"
-#include "../machine/zip.h"
 #include "frame_dump.h"
 #include "png_write.h"
 
