@@ -5,6 +5,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
+  game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
+  were on are all on, as before.
+- **Overlay opacity** (Display), as in the CPS-2 collection: Soft (as before), Faint or High contrast, for everything
+  drawn over the picture (the training tools' readouts, the input display, the hit boxes, online play's names) and the
+  gadgets' panels. It changes at once.
+- **The input lag readout is at the bottom of the picture**, above the input display and the speed readout only where
+  they leave it no room.
 - **ROM sets kept as .7z** work as well as .zip, for every game and for a clone with its parent or BIOS beside it (each
   either kind): the launcher finds them by name, the file picker and the Android import take both. The reader is
   recomp-common's, with the LZMA SDK for the 7z (solid or not).
@@ -18,7 +26,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **CRT picture**: the picture's size and place on the CRT, set on the CRT itself from the menu (Display > Arcade
   monitor; Windows, with the CRT output on): a test grid, the d-pad moving it and the shoulders sizing it, kept for every
   game on the computer, the other recomp ports too.
-- **FPS**, a gadget every game has (Game > Gadgets): this machine's frame rate as a graph over the last half minute, with
+- **FPS**, a gadget every game has (Display > Gadgets): this machine's frame rate as a graph over the last half minute, with
   the rate as a number and a red bar where a frame came late, so you can see when your system drops frames. It times
   the frames shown, not the game's own speed, which the SPEED gadget shows: a game that slows down on its own stays flat here.
 - **Side art: Blurred game.** A new choice for Side art in every game, with no pictures to make: each side shows the

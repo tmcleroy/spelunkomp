@@ -5,10 +5,12 @@
 // held. Drawn on a picture of its own a whole fraction of the window's size (about 360 lines, so a dot is a few of the
 // window's pixels and sharp, as the board's own picture is), laid over the whole window by whichever draws it, in the
 // place of the touch controls' layer (port/touch.h: those and the gadgets want the same sides; the touch controls,
-// while shown, come first). Only read from the board (runtime/game.h's Gadget), never written to it.
+// while shown, come first). Only read from the board (runtime/game.h's Gadget), never written to it. Each gadget is a
+// feature of its own (runtime/game.h's GadgetFeatures), on or off by itself.
 #pragma once
 
 #include "../recomp-common/text.h"
+#include "hud.h"
 #include "../runtime/game.h"
 
 #include <SDL3/SDL.h>
@@ -56,11 +58,23 @@ public:
     // This frame's panels, for a window of ow x oh pixels with the picture at `picture` (its pixels too). (Whether a
     // game is played is each gadget's own: its words empty, its level false, the score -1 otherwise.) `inputs`:
     // player 1's controls held (machine/cv1000.h's kIn bits). `speed`: the game's speed over the last second, as the
-    // Speed readout has it (the share of the last 60 refreshes the board gave a new picture in, 0 to 100). True if the
+    // Speed readout has it (the share of the last 60 refreshes the board gave a new picture in, 0 to 100). `features`:
+    // every feature's value (AllFeatures' order), for which gadgets are on; `opacity`: the Overlay opacity's. True if the
     // picture differs from the last (to be handed on again); none to show: pixels empty
     bool Frame(const spelunk::Game &game, const spelunk::Board &board, uint32_t inputs, int speed, const SDL_FRect &picture, int ow,
-               int oh) {
+               int oh, const std::vector<int> &features, const OverlayOpacity &opacity) {
         m_words.clear();
+        // (each gadget's feature: the game's own in their order, then the toolkit's by name)
+        if (m_featureAt.empty()) {
+            for (const spelunk::GadgetFeature &g : spelunk::GadgetFeatures()) {
+                m_featureAt.push_back(spelunk::FeatureIndex(g.name));
+            }
+        }
+        auto on = [&](const char *name) {
+            const size_t at = spelunk::FeatureIndex(std::string(name));
+            return at < features.size() && features[at] != 0;
+        };
+        auto ownOn = [&](size_t i) { return i < m_featureAt.size() && m_featureAt[i] < features.size() && features[m_featureAt[i]] != 0; };
         m_frame++;
         // (the layer's size: a whole fraction of the window, about 360 lines)
         const int s = std::max(1, (oh + 180) / 360);
@@ -108,11 +122,14 @@ public:
                     item.words = std::to_string(item.value) + " / " + std::to_string(most);
                 }
             }
-            m_items.push_back(std::move(item));
+            // (off: not shown, its graph kept going for when it is on again)
+            if (ownOn(i)) {
+                m_items.push_back(std::move(item));
+            }
         }
         // (the game's scoring readouts, the feature "readouts"'s counters, as one panel: for a game with no gadgets of
         // its own, whose gadgets show the same)
-        if (game.gadgets.empty()) {
+        if (game.gadgets.empty() && on("gadget_counters")) {
             std::string lines;
             for (const spelunk::Readout &r : game.readouts) {
                 if (const std::string value = r.value(board); !value.empty()) {
@@ -126,7 +143,7 @@ public:
                 m_items.push_back(std::move(item));
             }
         }
-        if (!m_scoreLines.empty()) {
+        if (!m_scoreLines.empty() && on("gadget_score_by_stage")) {
             Item item;
             item.title = "SCORE BY STAGE";
             item.words = m_scoreLines;
@@ -150,7 +167,9 @@ public:
                 }
             }
             item.history = &m_speedHistory;
-            m_items.push_back(std::move(item));
+            if (on("gadget_speed")) {
+                m_items.push_back(std::move(item));
+            }
         }
         {
             // (the host's frame rate, as a graph: where this machine drops frames, a red bar for each)
@@ -164,9 +183,11 @@ public:
             item.right = true;
             item.history = &m_fpsHistory;
             item.drops = &m_fpsDrops;
-            m_items.push_back(std::move(item));
+            if (on("gadget_fps")) {
+                m_items.push_back(std::move(item));
+            }
         }
-        {
+        if (on("gadget_controls")) {
             Item item;
             item.title = "CONTROLS";
             item.kind = kControls;
@@ -177,7 +198,7 @@ public:
 
         // (the signature of what is drawn: the same as the last frame's, nothing drawn again)
         m_words = std::to_string(lw) + "x" + std::to_string(lh) + "@" + std::to_string(px0) + "," + std::to_string(px1) + (left ? "L" : "") +
-                  (right ? "R" : "") + "\n";
+                  (right ? "R" : "") + "/" + std::to_string(opacity.panel) + "," + std::to_string(opacity.ink) + "\n";
         if (left || right) {
             for (const Item &item : m_items) {
                 m_words += item.title + "|" + std::to_string(static_cast<int>(item.kind)) + "|" + item.words + "|" + std::to_string(item.value) +
@@ -190,7 +211,7 @@ public:
             return false;
         }
         m_wordsBefore = m_words;
-        if (!left && !right) {
+        if ((!left && !right) || m_items.empty()) {
             const bool had = !pixels.empty();
             pixels.clear();
             width = height = 0;
@@ -217,6 +238,8 @@ public:
                 }
             }
         }
+        // (the panels as solid as the Overlay opacity has them: Soft as they were drawn)
+        FadePixels(pixels, opacity, true);
         return true;
     }
     // The feature off: nothing shown (true if something was)
@@ -253,6 +276,7 @@ private:
         const std::vector<uint8_t> *drops = nullptr; // (a graph's: a 1 for each sample that was a drop, marked in red)
     };
     std::vector<Item> m_items;
+    std::vector<size_t> m_featureAt; // (the game's own gadgets' features: runtime/game.h's GadgetFeatures)
     std::vector<std::vector<float>> m_history;
     std::vector<float> m_speedHistory, m_fpsHistory;
     std::vector<uint8_t> m_fpsDrops;
