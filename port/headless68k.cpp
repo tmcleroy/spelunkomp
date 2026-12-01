@@ -59,8 +59,8 @@
 //                                      and the clock then (measurement, against a reference's bus log)
 //   SPELUNK_WATCH=lo-hi                (interpreter) who writes to those addresses
 //   SPELUNK_TRACE_IRQ=file             (measurement) each change of the interrupt line: frame, cycle in it, level, why
+#include "../machine/read_file.h"
 #include "../machine/cave68k.h"
-#include "../machine/zip.h"
 #include "../runtime/native68k.h"
 #include "../runtime/native_z80.h"
 #include "../runtime/romset.h"

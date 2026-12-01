@@ -33,6 +33,8 @@ if(ANDROID)
 endif()
 
 find_package(ZLIB REQUIRED)
+# (the ROM sets' .zip and .7z: recomp-common/archive.h)
+include(recomp-common/archive.cmake)
 
 add_library(spelunk_machine STATIC
   machine/sh3.cpp
@@ -78,7 +80,7 @@ if(CHECK68K)
   add_compile_definitions(SPELUNK_CHECK68K)
 endif()
 target_include_directories(spelunk_machine PUBLIC machine)
-target_link_libraries(spelunk_machine PUBLIC ZLIB::ZLIB)
+target_link_libraries(spelunk_machine PUBLIC ZLIB::ZLIB recomp_archive)
 
 # The game's game.cfg, built into the programs; and every game's (the collection's launcher)
 set(GAME mushisam CACHE STRING "the game whose translations are linked in")

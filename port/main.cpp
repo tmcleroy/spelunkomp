@@ -5,7 +5,7 @@
 // and port/hw_cave68k.h. A CV1000's picture is the native renderer's (port/gpu.h: the game's draw lists run on the
 // GPU); --software shows the software blitter's through SDL's renderer instead.
 //
-//   <game> --roms SET.zip|FOLDER [--settings settings.ini] [--saves FOLDER] [--fullscreen]
+//   <game> --roms SET.zip|SET.7z|FOLDER [--settings settings.ini] [--saves FOLDER] [--fullscreen]
 // (the launcher starts it so; game.cfg is built in)
 //
 // Keys: arrows and Z X C V (player 1's stick and buttons), Enter start, 5 coin, F2 the board's test switch, F3 or 9
@@ -22,8 +22,8 @@
 // sync interrupt), not at the top of the host's loop, and each frame is shown as soon as it is done.
 #include "auto_ahead.h"
 #include "keep_awake.h"
+#include "../machine/read_file.h"
 #include "../machine/board.h"
-#include "../machine/zip.h"
 #include "../recomp-common/arcade_screen.h"
 #include "../recomp-common/crt_picture.h"
 #include "../recomp-common/hotkey.h"

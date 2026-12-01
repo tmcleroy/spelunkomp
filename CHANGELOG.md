@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **ROM sets kept as .7z** work as well as .zip, for every game and for a clone with its parent or BIOS beside it (each
+  either kind): the launcher finds them by name, the file picker and the Android import take both. The reader is
+  recomp-common's, with the LZMA SDK for the 7z (solid or not).
 - **CRTs with one setting, nothing to install**: the Arcade monitor page's six options are now two, **CRT output**
   (Off, TV, Arcade monitor) and **CRT screen** (Auto finds the CRT by its low-resolution desktop). On Windows the game
   makes its own mode with Switchres as it starts, at its own lines and exact rate (320 x 240 at 60.018 Hz on the

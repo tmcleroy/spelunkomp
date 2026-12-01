@@ -27,7 +27,7 @@ make check       # the audit, the copy of recomp-common, and both started with n
 
 ## With your ROM sets
 
-Each game's set is a zip named by the game's id (`mushisam.zip`, `ddonpach.zip`; the launcher's page for a game
+Each game's set is a `.zip` or `.7z` named by the game's id (`mushisam.zip`, `ddonpach.7z`; the launcher's page for a game
 names the set and its version: only that version works). Translate a game's code once into `work/<id>/gen` (kept out of git), then build it as above:
 
 ```sh

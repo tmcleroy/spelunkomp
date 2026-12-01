@@ -172,6 +172,8 @@ settings, the launcher), kept by tools/sync-common.sh. Its own notices apply and
   (SIL Open Font License 1.1, Copyright (c) 2016 The Inter Project Authors).
 - `recomp-common/launcher/flags.png`: the flags of **flag-icons 7.2.3** (MIT License, Copyright (c) 2013 Panayiotis
   Lipiridis), its licence in `recomp-common/launcher/flags-LICENSE.txt`.
+- `recomp-common/lzma/`: the 7z decoder of Igor Pavlov's **LZMA SDK 26.06** (https://www.7-zip.org/sdk.html),
+  **public domain**, its files unchanged; it reads the ROM sets kept as .7z (`recomp-common/archive.h`).
 - `recomp-common/text.h`: a generic 5x7 dot-matrix font, typed in for that project.
 - Downloaded when a Windows game program is built and inside it: **Switchres 2.2.2**
   (https://github.com/antonioginer/switchres, **GPL-2.0-or-later**, used here under GPL-3.0; Copyright 2010-2021
