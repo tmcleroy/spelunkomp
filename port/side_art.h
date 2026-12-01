@@ -8,6 +8,11 @@
 //
 //   side_art_1 = Title | 2650 | 0 0 240 244      (its name, the frame, then the part kept: x y width height, in the
 //                                                 picture as the player sees it, stood up; none: all of it)
+//   side_art_4 = Stage 3 | 4830 | vram 4096 0 320 240   (or parts of VRAM as they are at that frame, x y width
+//                                                 height, more joined by + with where each goes: "vram 3840 256 256 256
+//                                                 0 0 + 4096 256 192 256 256 0": a bitmap the game draws, clean of what
+//                                                 is drawn over it, stood up as the screen is. CV1000 only; the
+//                                                 headless runner's --find-art finds them: port/art_finder.h)
 //   side_art_3 = Stage 2 | 4830 | 0 34 240 268 | start_stage=2
 //                                                (then, if it needs them, the features of a run of its own, as
 //                                                 side_art_features names them, and that run's controls, as
@@ -51,16 +56,17 @@ struct SideArtMoment {
     std::string Run() const { return features + "\n" + press; } // (moments with the same are made in one run)
     uint64_t frame = 0;
     int x = 0, y = 0, w = 0, h = 0; // (w 0: the whole picture)
+    std::string vram;               // (else: parts of VRAM, as port/art_finder.h's ReadVramParts reads them)
 };
 
 struct SideArtPlan {
     std::vector<SideArtMoment> moments;
     std::string features, press;
     std::string Key() const { // (what the pictures were made from: they are made again when it changes)
-        std::string key = "4|" + features + "|" + press;
+        std::string key = "5|" + features + "|" + press;
         for (const SideArtMoment &m : moments) {
             key += "|" + m.name + ":" + std::to_string(m.frame) + ":" + std::to_string(m.x) + "," + std::to_string(m.y) + "," +
-                   std::to_string(m.w) + "," + std::to_string(m.h) + ":" + m.features + ":" + m.press;
+                   std::to_string(m.w) + "," + std::to_string(m.h) + (m.vram.empty() ? "" : "v" + m.vram) + ":" + m.features + ":" + m.press;
         }
         return key;
     }
@@ -97,7 +103,11 @@ inline SideArtPlan ReadSideArtPlan(const std::map<std::string, std::string> &con
         m.name = fields[0];
         m.frame = strtoull(fields[1].c_str(), nullptr, 0);
         if (fields.size() > 2) {
-            sscanf(fields[2].c_str(), "%d %d %d %d", &m.x, &m.y, &m.w, &m.h);
+            if (fields[2].rfind("vram", 0) == 0) {
+                m.vram = fields[2].substr(4);
+            } else {
+                sscanf(fields[2].c_str(), "%d %d %d %d", &m.x, &m.y, &m.w, &m.h);
+            }
         }
         if (fields.size() > 3) {
             m.features = fields[3];

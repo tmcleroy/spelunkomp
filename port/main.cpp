@@ -4380,7 +4380,16 @@ int main(int argc, char **argv) {
             WritePng(it->second.c_str(), turned.data(), static_cast<uint32_t>(turnedW), static_cast<uint32_t>(turnedH));
         }
         for (auto [it, end] = sideArtAt.equal_range(frameCount); it != end; ++it) {
-            if (port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
+            // (a part of VRAM: the bitmap as the game holds it, turned as the screen is)
+            std::vector<uint32_t> art;
+            int artW = 0, artH = 0;
+            port::SideArtMoment whole = *it->second;
+            whole.x = whole.y = whole.w = whole.h = 0;
+            const bool wantsVram = !it->second->vram.empty();
+            const bool fromVram = wantsVram && hw.VramArt(it->second->vram, turnNow(), art, artW, artH);
+            if (wantsVram && !fromVram) {
+                fprintf(stderr, "side art: %s wants VRAM that is not there (a CV1000's alone)\n", it->second->file.c_str());
+            } else if (fromVram ? port::SaveSideArt(sideArtOut, whole, art, artW, artH) : port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
                 sideArtSaved++;
             } else {
                 fprintf(stderr, "side art: %s not written\n", it->second->file.c_str());

@@ -114,6 +114,10 @@ struct Hw {
         gpu.PresentPicture(pixels, width, height, to);
     }
     // The screen as the board has it now, as pixels here (from the GPU when that is where the picture is)
+    // (side art's `vram` moments are the CV1000's alone)
+    bool VramArt(const std::string &, int, std::vector<uint32_t> &, int &, int &) {
+        return false;
+    }
     void ReadScreen(uint32_t *out) {
         if (useGpu) {
             gpu.ReadScreen(out);
