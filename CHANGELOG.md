@@ -5,6 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Countdown after the menu** (Game > Countdown after the menu: Off, the default, or 1 to 5 seconds): when the menu
+  closes, a state loaded or not, the game waits that long with the seconds left over the picture in pink, so you are
+  ready when it goes on. Buttons pressed during it are the game's at once.
+- **A press in the menu is no longer also the game's**: a button still held when the menu closes (the one that chose
+  Load state, say) is kept from the game until it is let go, so choosing Load state with the bomb button no longer
+  loads the state and bombs. Run-ahead's frames see the same.
 - **ROM sets kept as .7z** work as well as .zip, for every game and for a clone with its parent or BIOS beside it (each
   either kind): the launcher finds them by name, the file picker and the Android import take both. The reader is
   recomp-common's, with the LZMA SDK for the 7z (solid or not).
