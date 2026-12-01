@@ -36,7 +36,7 @@ build() {
     ninja -C $B spelunk-headless >/dev/null
 }
 build
-features=$($H --game games/$GAME/game.cfg --features list)
+features=$($H --game games/$GAME/game.cfg --roms "$ROMS" --features list)
 has() { echo "$features" | grep -q "^$1 "; }
 # (what keeps the ship in play: out of harm and bombs, where the game has them)
 keep=free_play
