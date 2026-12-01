@@ -750,8 +750,11 @@ int main(int argc, char **argv) {
             unsigned long long from = 0, count = 1;
             unsigned bits = 0;
             int player = 1;
-            sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d", &from, &count, &bits, &player);
-            held.push_back({from, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+            unsigned long long every = 0, until = 0; // (:EVERY:UNTIL: pressed again every EVERY frames up to UNTIL)
+            sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d:%llu:%llu", &from, &count, &bits, &player, &every, &until);
+            for (unsigned long long at = from; at == from || (every && at <= until); at += every ? every : 1) {
+                held.push_back({at, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+            }
         }
         for (const port::SideArtMoment &m : sideArtPlan.moments) {
             if (m.Run() == sideArtRuns[run]) {
