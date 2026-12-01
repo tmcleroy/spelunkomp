@@ -39,6 +39,11 @@ bitrates: use `held`. Neither counts still screens (title, menus, fades), where 
     repeats.py dips OUT.npz [--ratio 0.6] [--min-dips N] [--from S] [--to S] [--every S] [--list]
         repeated frames found as dips in the change (for captures whose repeats are not exact), and the stretches
         of half speed (a dip every other frame, at least --min-dips of them): start, frames, dips
+    repeats.py chain OUT.npz CHAIN.txt --anchor T,G --threshold V [--from S] [--to S]
+        game frames by video time from one anchor (follow.py's: video second T showed game frame G), a game frame a
+        new picture: a chain for route.py make where follow.py finds no anchors (a still background). The board
+        refreshes a little faster than the capture (60.0184 against 60), so it drifts by a frame or so a minute
+        where the capture drops a refresh unseen; keep the stretch short or check it against anchors
     repeats.py late LATE_LOG [--from N] [--to N] [--every N]
         the same counts for the port's SPELUNK_LATE_LOG (a line a frame: the frame, 1 if late)
 
@@ -338,6 +343,32 @@ def dips(a):
             print('%.3f %d %.2f' % (t[k], k, block[k]))
 
 
+def chain(a):
+    d = np.load(a.npz)
+    block = d['block'].astype(np.float64)
+    t = float(d['start']) + np.arange(len(block)) / 60.0
+    t0, g0 = a.anchor
+    new = block >= a.threshold
+    k0 = int(np.argmin(abs(t - t0)))
+    g = np.empty(len(t))
+    g[k0] = g0
+    # forward: a new picture is the next game frame; backward the same, undone
+    for k in range(k0 + 1, len(t)):
+        g[k] = g[k - 1] + (1 if new[k] else 0)
+    for k in range(k0 - 1, -1, -1):
+        g[k] = g[k + 1] - (1 if new[k + 1] else 0)
+    sel = np.ones(len(t), bool)
+    if a.start is not None:
+        sel &= t >= a.start
+    if a.end is not None:
+        sel &= t < a.end
+    with open(a.out, 'w') as f:
+        f.write('# t g (repeats.py chain, anchor %.4f %d)\n' % (t0, g0))
+        for k in np.where(sel & new)[0]:
+            f.write('%.4f %d\n' % (t[k], g[k]))
+    print('game frames %d-%d over %.1f-%.1f s' % (g[sel][0], g[sel][-1], t[sel][0], t[sel][-1]))
+
+
 def late(a):
     fr, lt = [], []
     for line in open(a.log):
@@ -393,13 +424,20 @@ def main():
     hd.add_argument('--to', dest='end', type=float)
     hd.add_argument('--every', type=float, help='a table row per this many seconds')
     hd.add_argument('--list', action='store_true', help='each repeated frame: time, index, block change')
+    c = sub.add_parser('chain')
+    c.add_argument('npz')
+    c.add_argument('out')
+    c.add_argument('--anchor', required=True, type=lambda v: [float(x) for x in v.split(',')])
+    c.add_argument('--threshold', required=True, type=float)
+    c.add_argument('--from', dest='start', type=float)
+    c.add_argument('--to', dest='end', type=float)
     l = sub.add_parser('late')
     l.add_argument('log')
     l.add_argument('--from', dest='start', type=int)
     l.add_argument('--to', dest='end', type=int)
     l.add_argument('--every', type=int, help='a table row per this many frames')
     a = ap.parse_args()
-    {'scan': scan, 'runs': runs, 'beat': beat, 'held': held, 'dips': dips, 'late': late}[a.cmd](a)
+    {'scan': scan, 'runs': runs, 'beat': beat, 'held': held, 'dips': dips, 'chain': chain, 'late': late}[a.cmd](a)
 
 
 if __name__ == '__main__':

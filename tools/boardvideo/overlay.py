@@ -7,8 +7,9 @@ pdp80's 720p60 videos show his JAMMA input capture beside the game, at the botto
 sits in one of 3 places on each axis) and four buttons that turn yellow while held. This reads both in each video
 frame, and measures how far the overlay runs behind the ship that route.py track found.
 
-    overlay.py read VIDEO OUT.npz [--box X,Y,W,H] [--from S] [--to S]
-        each frame: the ball's centre (cx, cy; NaN when not found) and the four buttons (btn, True = held)
+    overlay.py read VIDEO OUT.npz [--layout stick|pad] [--box X,Y,W,H] [--from S] [--to S]
+        each frame: the ball's centre (cx, cy; NaN when not found; with --layout pad, the cross's -1/0/1 across and
+        down) and the four buttons (btn, True = held)
     overlay.py show OUT.npz [--from S] [--to S]
         the stick's three places per axis and each button's share of frames held
     overlay.py lag OUT.npz TRACK.npz [--max K]
@@ -28,9 +29,15 @@ import numpy as np
 # Button centres and the stick's search area, in the overlay box (pdp80's 1280x720 layout).
 BUTTONS = [(180, 47), (220, 29), (265, 31), (170, 96)]
 STICK_W = 150
+# The other layout (his Muchi Muchi Pork video): a cross of four direction cells and four buttons, each lit red while
+# held, in the box 0,490,370,180.
+PAD_DIRS = [(85, 30), (38, 88), (133, 88), (85, 145)]  # up, left, right, down
+PAD_BUTTONS = [(226, 88), (273, 88), (320, 88), (226, 145)]
 
 
 def read(a):
+    if a.box is None:
+        a.box = [0, 575, 300, 140] if a.layout == 'stick' else [0, 490, 370, 180]
     x0, y0, w, h = a.box
     cmd = ['ffmpeg', '-v', 'error']
     if a.start is not None:
@@ -48,6 +55,14 @@ def read(a):
         if len(b) < size:
             break
         f = np.frombuffer(b, np.uint8).reshape(h, w, 3).astype(np.int16)
+        if a.layout == 'pad':
+            lit = [bool((lambda c: c[:, :, 0].mean() > 180 and c[:, :, 1].mean() < 90)(f[y - 6:y + 6, x - 6:x + 6]))
+                   for x, y in PAD_DIRS + PAD_BUTTONS]
+            up, left, right, down = lit[:4]
+            cx.append(float(right) - float(left))
+            cy.append(float(down) - float(up))
+            btn.append(lit[4:])
+            continue
         s = f[:, :STICK_W]
         ball = (s[:, :, 1] > 150) & (s[:, :, 0] < 170) & (s[:, :, 2] < 170)
         if ball.sum() > 50:
@@ -77,6 +92,8 @@ def window(z, start, end):
 def places(v):
     """The stick's place on one axis: -1, 0, 1 by the ball's centre (three clusters)."""
     ok = ~np.isnan(v)
+    if np.isin(v[ok], (-1, 0, 1)).all():  # the pad layout: already places
+        return np.where(ok, v, 0).astype(int)
     lo, hi = np.nanpercentile(v, [2, 98])
     mid = (lo + hi) / 2
     third = (hi - lo) / 3
@@ -143,8 +160,10 @@ def main():
     r = sub.add_parser('read')
     r.add_argument('video')
     r.add_argument('out')
-    r.add_argument('--box', type=lambda v: [int(x) for x in v.split(',')], default=[0, 575, 300, 140],
-                   help='x,y,w,h of the overlay (default: pdp80\'s 1280x720 layout)')
+    r.add_argument('--layout', choices=['stick', 'pad'], default='stick',
+                   help='stick: the green ball and yellow buttons (Mushihimesama); pad: the red cross (Muchi Muchi Pork)')
+    r.add_argument('--box', type=lambda v: [int(x) for x in v.split(',')],
+                   help='x,y,w,h of the overlay (default: the layout\'s place in pdp80\'s 1280x720 videos)')
     r.add_argument('--from', dest='start', type=float)
     r.add_argument('--to', dest='end', type=float)
     s = sub.add_parser('show')
