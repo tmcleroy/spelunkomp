@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **More side art from the games' own pictures**: Espgaluda's stage story cards (Follow the stage) and character
+  select, ESP Ra.De.'s magazine covers and stage story cards (Follow the stage), Mazinger Z's and Air Gallet's opening
+  scenes, Ketsui's stage-clear pilots, Dangun Feveron's dancers. Made again once, as the plan's key changed.
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
   were on are all on, as before.
