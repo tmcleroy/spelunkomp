@@ -34,6 +34,10 @@
 //                                      the emulation is the same, VRAM's pixels aside: no --shot)
 //   --auto SEED[:FROM[:2]]             made-up play from frame FROM (400): coins, starts, the stick and buttons
 //                                      (:2 both players)
+//   --find-art FOLDER                  every large bitmap the game draws from VRAM written there as a PNG, once each,
+//                                      with index.txt: each one's frames and its side-art moment (port/art_finder.h;
+//                                      to reach a later stage: --features free_play,start_stage=N)
+//   --plan-press "s3300:3:0x10 ..."    controls as game.cfg's side_art_press writes them (s...: the switches')
 //   SPELUNK_FRAME_DUMP=FILE[:DIV]      (measurement) every frame's picture, small and grey (port/frame_dump.h:
 //                                      lining the port up against a board's video, tools/boardvideo)
 //   SPELUNK_LATE_LOG=FILE              (with --timing) a line a frame: the frame, 1 if the game started no draw list
@@ -47,14 +51,17 @@
 #include "../runtime/game.h"
 #include "../runtime/romset.h"
 #include "../runtime/state.h"
+#include "art_finder.h"
 #include "frame_dump.h"
 #include "png_write.h"
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 
 using namespace spelunk;
@@ -100,6 +107,7 @@ int main(int argc, char **argv) {
     uint64_t autoSeed = 0, autoFrom = 400;
     int autoPlayers = 1;
     std::string featureList;
+    port::ArtFinder artFinder;
     struct Poke {
         uint64_t from;
         uint32_t address, value, bytes;
@@ -157,6 +165,18 @@ int main(int argc, char **argv) {
         };
         if (a == "--timing") {
             timingOn = true;
+        } else if (a == "--find-art") {
+            artFinder.folder = next();
+        } else if (a == "--plan-press") {
+            std::stringstream presses(next());
+            for (std::string p; presses >> p;) {
+                const bool system = p[0] == 's';
+                unsigned long long from = 0, count = 1;
+                unsigned bits = 0;
+                int player = 1;
+                sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d", &from, &count, &bits, &player);
+                held.push_back({from, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+            }
         } else if (a == "--set-reg") {
             const std::string v = next();
             char *end = nullptr;
@@ -256,6 +276,16 @@ int main(int argc, char **argv) {
         return 1;
     }
     const int rotate = atoi(config["rotate"].c_str());
+    if (!artFinder.folder.empty()) {
+        if (noRaster) {
+            fprintf(stderr, "--find-art reads VRAM's pixels: not with --no-raster\n");
+            return 2;
+        }
+        std::error_code e;
+        std::filesystem::create_directories(artFinder.folder, e);
+        artFinder.rotate = rotate;
+        board->blitter.record = true;
+    }
     NativeList drawList; // (--no-raster: the lists noted as the GPU renderer has them, emptied a frame)
     if (noRaster) {
         board->blitter.native = &drawList;
@@ -430,6 +460,9 @@ int main(int argc, char **argv) {
             fprintf(lateLog, "%llu %d\n", static_cast<unsigned long long>(board->frame), board->blitter.lists == listsBefore);
         }
         const uint64_t done = board->frame;
+        if (!artFinder.folder.empty()) {
+            artFinder.Frame(board->blitter, done);
+        }
         if (withGame && ThisGame().afterFrame) {
             ThisGame().afterFrame(*board, features);
         }
@@ -477,6 +510,9 @@ int main(int argc, char **argv) {
                 fclose(out);
             }
         }
+    }
+    if (!artFinder.folder.empty()) {
+        artFinder.Finish();
     }
     if (hashes) {
         fclose(hashes);
