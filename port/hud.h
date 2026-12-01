@@ -16,6 +16,41 @@
 
 namespace port {
 
+// The Overlay opacity (the feature "overlay_opacity", as cps2recomp's: Soft, Faint, High contrast): how solid the boxes
+// behind the words are (`panel`), and the words and marks themselves (`ink`). Soft is how everything was drawn before
+// the choice, so each alpha is taken as Soft's and made the choice's share of it
+struct OverlayOpacity {
+    uint8_t panel, ink;
+};
+constexpr OverlayOpacity kOverlayOpacity[] = {{112, 232}, {64, 190}, {220, 255}};
+inline const OverlayOpacity &OverlayOpacityOf(int choice) {
+    return kOverlayOpacity[std::clamp(choice, 0, 2)];
+}
+// (a colour's alpha, red in the low byte, as Soft's made `share` of `soft`'s, at most `most`)
+inline uint32_t Faded(uint32_t colour, unsigned share, unsigned soft, unsigned most) {
+    const unsigned a = std::min(most, (colour >> 24) * share / soft);
+    return (colour & 0x00FFFFFFu) | (a << 24);
+}
+// A box behind words, a see-through one (kept under 255, so the words' pass below never takes it for words)
+inline uint32_t PlateAlpha(uint32_t colour, const OverlayOpacity &o) {
+    return Faded(colour, o.panel, 112, 254);
+}
+// Every pixel of a picture as the opacity has it: the solid ones (words, lines) the ink's, the see-through ones the
+// panel's (`plates`: those are boxes; else they were made with PlateAlpha already, and only the solid are changed)
+inline void FadePixels(std::vector<uint32_t> &pixels, const OverlayOpacity &o, bool plates) {
+    if (o.panel == kOverlayOpacity[0].panel && o.ink == kOverlayOpacity[0].ink) {
+        return; // (Soft: as drawn)
+    }
+    for (uint32_t &p : pixels) {
+        const uint32_t a = p >> 24;
+        if (a == 255) {
+            p = Faded(p, o.ink, 232, 255);
+        } else if (a && plates) {
+            p = PlateAlpha(p, o);
+        }
+    }
+}
+
 class Hud {
 public:
     static constexpr int kScale = 3;
@@ -45,6 +80,10 @@ public:
         m_showLine = false;
         m_texts.clear();
     }
+    // The Overlay opacity the frame's writing is drawn with (a change draws it again)
+    void Opacity(const OverlayOpacity &o) {
+        m_opacity = o;
+    }
     // A line of words in a box near the top, in the middle
     void Note(const char *words) {
         m_words += "N:";
@@ -73,7 +112,8 @@ public:
         m_corner = words;
         m_showCorner = true;
     }
-    // A line along the bottom, in the middle (the input lag readout), above the corner's
+    // A line along the bottom, in the middle (the input lag readout), at the foot of the picture where the input
+    // display and the corner leave it room, above them where they do not
     void Line(const char *words) {
         m_words += "L:";
         m_words += words;
@@ -97,9 +137,11 @@ public:
     }
     // What is written differs from the frame before: the picture is drawn again (call once, after the frame's writing)
     bool Changed() {
-        if (m_words == m_wordsBefore) {
+        const bool sameOpacity = m_opacity.panel == m_drawnOpacity.panel && m_opacity.ink == m_drawnOpacity.ink;
+        if (m_words == m_wordsBefore && sameOpacity) {
             return false;
         }
+        m_drawnOpacity = m_opacity;
         std::fill(pixels.begin(), pixels.end(), 0u);
         if (m_words.empty()) {
             return true;
@@ -108,7 +150,7 @@ public:
         m_toW = width;
         m_toH = height;
         for (const MarkBox &m : m_marks) {
-            Box(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0, m.fill);
+            Box(m.x0, m.y0, m.x1 - m.x0, m.y1 - m.y0, Faded(m.fill, m_opacity.ink, 232, 254));
             if (m.edge >> 24) {
                 const int t = 2; // (the outline's thickness)
                 Box(m.x0 - t, m.y0 - t, m.x1 - m.x0 + 2 * t, t, m.edge);
@@ -119,6 +161,7 @@ public:
         }
         if (m_turn == 0) {
             Words(width, height);
+            FadePixels(pixels, m_opacity, false);
             return true;
         }
         // (turned: the words drawn upright on a picture of the turned screen's shape, then turned onto this one over
@@ -140,6 +183,7 @@ public:
         m_to = pixels.data();
         m_toW = width;
         m_toH = height;
+        FadePixels(pixels, m_opacity, false);
         return true;
     }
     // What is written this frame without the marks and the note (the scene export's readout layer, port/scene.h: the
@@ -187,7 +231,7 @@ private:
             const int lines = recomp::text::TextLines(m_note.c_str(), dot, most);
             const float x = (width - w) / 2, y = height * 0.12f;
             Box(static_cast<int>(x - 8), static_cast<int>(y - 6), static_cast<int>(w + 16),
-                static_cast<int>((lines - 1) * recomp::text::kLineHeight * dot + 8 * dot + 12), 0xC0000000u);
+                static_cast<int>((lines - 1) * recomp::text::kLineHeight * dot + 8 * dot + 12), PlateAlpha(0xC0000000u, m_opacity));
             canvas.Text(x, y, dot, most, {255, 255, 255, 255}, m_note.c_str());
         }
         for (const TextAt &t : m_texts) {
@@ -196,7 +240,7 @@ private:
             float x = t.x * width - (t.align == 0 ? w / 2 : t.align > 0 ? w : 0);
             x = std::max(8.0f, std::min(x, width - w - 8.0f));
             const float y = std::max(6.0f, std::min(t.y * height, height - 8 * dot - 6.0f));
-            Box(static_cast<int>(x - 6), static_cast<int>(y - 5), static_cast<int>(w + 12), static_cast<int>(8 * dot + 10), 0xA0000000u);
+            Box(static_cast<int>(x - 6), static_cast<int>(y - 5), static_cast<int>(w + 12), static_cast<int>(8 * dot + 10), PlateAlpha(0xA0000000u, m_opacity));
             canvas.Text(x, y, dot, 0,
                         {static_cast<uint8_t>(t.colour), static_cast<uint8_t>(t.colour >> 8), static_cast<uint8_t>(t.colour >> 16), 255},
                         t.words.c_str());
@@ -205,35 +249,96 @@ private:
             const float dot = Dot();
             const float w = recomp::text::TextWidth(m_corner.c_str(), dot);
             const float x = width - w - 14, y = height - 8 * dot - 14;
-            Box(static_cast<int>(x - 6), static_cast<int>(y - 5), static_cast<int>(w + 12), static_cast<int>(8 * dot + 10), 0x90000000u);
+            Box(static_cast<int>(x - 6), static_cast<int>(y - 5), static_cast<int>(w + 12), static_cast<int>(8 * dot + 10), PlateAlpha(0x90000000u, m_opacity));
             canvas.Text(x, y, dot, 0, {255, 255, 255, 255}, m_corner.c_str());
         }
         if (m_showLine) {
+            // (at the foot of the picture, on the corner's line, clear of the game's play; moved over in the room
+            // between the input display and the corner, or above whichever of those, or words along the bottom, it
+            // would cover)
             const float dot = Dot();
-            const float w = recomp::text::TextWidth(m_line.c_str(), dot);
-            const float x = (width - w) / 2, y = height - 130.0f - (dot - 2) * 8; // (above the input display and the corner)
-            Box(static_cast<int>(x - 6), static_cast<int>(y - 5), static_cast<int>(w + 12), static_cast<int>(8 * dot + 10), 0x90000000u);
+            const float w = recomp::text::TextWidth(m_line.c_str(), dot), h = 8 * dot + 10;
+            struct Room {
+                float x0, y0, x1, y1;
+            };
+            std::vector<Room> taken;
+            if (m_showInputs) {
+                taken.push_back({8, static_cast<float>(InputsTop(height)) - 6, static_cast<float>(14 + 7 * (kCell + kCellGap) + 10),
+                                 static_cast<float>(height)});
+            }
+            if (m_showCorner) {
+                const float cw = recomp::text::TextWidth(m_corner.c_str(), dot);
+                taken.push_back({width - cw - 20, height - 8 * dot - 19, static_cast<float>(width), static_cast<float>(height)});
+            }
+            for (const TextAt &t : m_texts) {
+                if (t.y > 0.85f) {
+                    const float tw = recomp::text::TextWidth(t.words.c_str(), dot);
+                    const float tx = std::max(8.0f, std::min(t.x * width - (t.align == 0 ? tw / 2 : t.align > 0 ? tw : 0), width - tw - 8.0f));
+                    const float ty = std::max(6.0f, std::min(t.y * height, height - 8 * dot - 6.0f));
+                    taken.push_back({tx - 6, ty - 5, tx + tw + 6, static_cast<float>(height)});
+                }
+            }
+            // (the room on the line at y: from left to right, the boxes there; the line centred in it if it can be)
+            float y = height - 8 * dot - 14, x = (width - w) / 2;
+            for (int tries = 0; tries < 4; tries++) {
+                float left = 8, right = static_cast<float>(width) - 8, top = y - 5;
+                bool clear = true;
+                for (const Room &r : taken) {
+                    if (r.y1 <= y - 5 || r.y0 >= y - 5 + h) {
+                        continue;
+                    }
+                    if (r.x0 + r.x1 < width) {
+                        left = std::max(left, r.x1 + 4); // (one in the left half: the room begins after it)
+                    } else {
+                        right = std::min(right, r.x0 - 4);
+                    }
+                    top = std::min(top, r.y0);
+                }
+                if (right - left >= w + 12) {
+                    x = std::clamp((width - w) / 2, left + 6, right - 6 - w);
+                } else {
+                    clear = false;
+                }
+                // (a box in the middle, words along the bottom, is in the way too)
+                for (const Room &r : taken) {
+                    if (clear && !(r.y1 <= y - 5 || r.y0 >= y - 5 + h) && r.x0 < x + w + 6 && r.x1 > x - 6) {
+                        clear = false;
+                    }
+                }
+                if (clear) {
+                    break;
+                }
+                y = top - h - 4 + 5; // (above the highest in the way)
+                x = (width - w) / 2;
+            }
+            Box(static_cast<int>(x - 6), static_cast<int>(y - 5), static_cast<int>(w + 12), static_cast<int>(h), PlateAlpha(0x90000000u, m_opacity));
             canvas.Text(x, y, dot, 0, {255, 255, 255, 255}, m_line.c_str());
         }
         if (m_showInputs) {
             // (the stick as a 3 x 3 grid with the way it leans lit, then the four buttons)
-            const int cell = 20, gap = 4, x0 = 14, y0 = height - 12 - 3 * (cell + gap);
-            Box(x0 - 6, y0 - 6, 7 * (cell + gap) + 16, 3 * (cell + gap) + 9, 0x90000000u);
+            const int cell = kCell, gap = kCellGap, x0 = 14, y0 = InputsTop(height);
+            Box(x0 - 6, y0 - 6, 7 * (cell + gap) + 16, 3 * (cell + gap) + 9, PlateAlpha(0x90000000u, m_opacity));
             const int sx = (m_inputs & 0x08 ? 1 : 0) - (m_inputs & 0x04 ? 1 : 0), sy = (m_inputs & 0x02 ? 1 : 0) - (m_inputs & 0x01 ? 1 : 0);
             for (int gy = -1; gy <= 1; gy++) {
                 for (int gx = -1; gx <= 1; gx++) {
                     const bool lit = gx == sx && gy == sy;
-                    Box(x0 + (gx + 1) * (cell + gap), y0 + (gy + 1) * (cell + gap), cell, cell, lit ? 0xFF40E0FFu : 0xA0404040u);
+                    Box(x0 + (gx + 1) * (cell + gap), y0 + (gy + 1) * (cell + gap), cell, cell, lit ? 0xFF40E0FFu : PlateAlpha(0xA0404040u, m_opacity));
                 }
             }
             for (int b = 0; b < 4; b++) {
                 const bool held = m_inputs & (0x10u << b);
                 const int bx = x0 + 3 * (cell + gap) + 8 + b * (cell + gap), by = y0 + (cell + gap);
-                Box(bx, by, cell, cell, held ? 0xFF60FF60u : 0xA0404040u);
+                Box(bx, by, cell, cell, held ? 0xFF60FF60u : PlateAlpha(0xA0404040u, m_opacity));
                 const char digit[2] = {static_cast<char>('1' + b), 0};
                 canvas.Text(static_cast<float>(bx + 5), static_cast<float>(by - cell + 2), 2, 0, {220, 220, 220, 255}, digit);
             }
         }
+    }
+
+    // (the input display's: its squares and the gap between, and its top on a picture `height` tall)
+    static constexpr int kCell = 20, kCellGap = 4;
+    static int InputsTop(int height) {
+        return height - 12 - 3 * (kCell + kCellGap);
     }
 
     struct MarkBox {
@@ -250,6 +355,7 @@ private:
     std::vector<TextAt> m_texts;
     std::string m_words, m_wordsBefore, m_note;
     bool m_large = false;
+    OverlayOpacity m_opacity = kOverlayOpacity[0], m_drawnOpacity = kOverlayOpacity[0];
     float Dot() const {
         return m_large ? static_cast<float>(kScale) : 2.0f;
     }

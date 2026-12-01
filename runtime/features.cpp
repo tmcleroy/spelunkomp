@@ -102,6 +102,13 @@ namespace {
              "shader, a slow processor). The game's own slowdown is not counted here (the board's screen goes on at its "
              "rate): Speed readout shows that.",
              0, {}},
+            // (as cps2recomp's: port/hud.h's kOverlayOpacity, the boxes behind the words and the words' own)
+            {"overlay_opacity", "Display", "Overlay opacity",
+             "How solid everything the port draws over the game's picture is: the training tools' readouts and notes, the "
+             "input display, the speed, FPS and input lag readouts, the hit boxes, the scoring readouts, Dodge training's "
+             "readout and online play's names and notes; and the gadgets' panels beside it. Soft is the default, Faint shows "
+             "more of the picture, High contrast the most solid. The game's own graphics and the menu are as they are.",
+             0, {"Soft", "Faint", "High contrast"}},
 #ifdef __ANDROID__
             // (port/touch.h)
             {"touch_controls", "Controls", "Touch controls",
@@ -208,19 +215,51 @@ namespace {
         static std::vector<recomp::FeatureInfo> features;
         return features;
     }
-    // (the game's own gadgets' titles, for the feature's description: "rank, hyper")
-    std::string GadgetTitles() {
-        std::string out;
-        for (const Gadget &g : ThisGame().gadgets) {
-            std::string t = g.title;
-            for (char &c : t) {
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            }
-            out += (out.empty() ? "" : ", ") + t;
-        }
-        return out;
-    }
 } // namespace
+
+const std::vector<GadgetFeature> &GadgetFeatures() {
+    static const std::vector<GadgetFeature> list = [] {
+        std::vector<GadgetFeature> out;
+        const char *const kAbout = " A panel beside the picture, in the space a wide window leaves at its sides; none when "
+                                   "the picture fills the window's width. Only read, never written: the game runs as it does "
+                                   "without it.";
+        for (const Gadget &g : ThisGame().gadgets) {
+            // (its name from its title: "BULLET SPEED" gadget_bullet_speed, its row's title "Bullet speed")
+            std::string name = "gadget_", title;
+            for (const char *c = g.title; *c; c++) {
+                const unsigned char u = static_cast<unsigned char>(*c);
+                name += std::isalnum(u) ? static_cast<char>(std::tolower(u)) : '_';
+                title += title.empty() ? static_cast<char>(*c) : static_cast<char>(std::tolower(u));
+            }
+            out.push_back({name, title, "What the game keeps and does not show, read from its memory as it plays." + std::string(kAbout)});
+        }
+        if (ThisGame().gadgets.empty() && !ThisGame().readouts.empty()) {
+            out.push_back({"gadget_counters", "Counters", "The game's scoring readouts, the counters it keeps and does not show, in one panel." + std::string(kAbout)});
+        }
+        if (ThisGame().score && ThisGame().stage) {
+            out.push_back({"gadget_score_by_stage", "Score by stage", "The score each stage of the game being played made, and the total." + std::string(kAbout)});
+        }
+        out.push_back({"gadget_speed", "Speed graph",
+                       "The game's own speed over the last half minute: where it slows down (the board's slowdown, part of these "
+                       "games' scoring and survival)." + std::string(kAbout)});
+        out.push_back({"gadget_fps", "FPS graph",
+                       "This machine's frame rate over the last half minute: the longest time between two frames shown in each "
+                       "eight, against the board's frame, red where a frame came late, and the rate as a number. The game's own "
+                       "slowdown is the Speed graph's, not this one's." + std::string(kAbout)});
+        out.push_back({"gadget_controls", "Controls", "Player 1's stick and buttons held." + std::string(kAbout)});
+        return out;
+    }();
+    return list;
+}
+
+bool AnyGadget(const std::vector<int> &values) {
+    for (const GadgetFeature &g : GadgetFeatures()) {
+        if (const size_t at = FeatureIndex(g.name); at < values.size() && values[at]) {
+            return true;
+        }
+    }
+    return false;
+}
 
 void AddProgramFeatures(std::vector<recomp::FeatureInfo> features) {
     ProgramFeatures().insert(ProgramFeatures().end(), features.begin(), features.end());
@@ -237,17 +276,11 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                                 (ThisGame().readoutsWhat ? ThisGame().readoutsWhat : "") + ".",
                             0, {"Off", "Left", "Right"}});
         }
-        // (every game's: the speed, the controls and, where the game's facts have its score, the score by stage; and the
-        // game's own, port/gadgets.h)
-        list.push_back({"gadgets", kGadgetsPage, "Gadgets",
-                        "Panels in the space beside the picture: what "
-                        "the game keeps and does not show, read from its memory as it plays (its own: " +
-                            std::string(ThisGame().gadgets.empty() ? "none yet" : GadgetTitles()) +
-                            "), the game's speed, this machine's frame rate (red where it dropped frames), the controls held" + (ThisGame().score ? ", the score each stage made" : "") +
-                            (ThisGame().readouts.empty() || !ThisGame().gadgets.empty() ? "" : ", the scoring readouts") +
-                            ". None when the picture fills the window's width; never over the picture, and the game "
-                            "runs as it does without them.",
-                        0, {"Off", "On"}});
+        // (the gadgets, each on or off by itself on the Gadgets page: the game's own, then every game's, in the order
+        // port/gadgets.h draws them; GadgetFeatures)
+        for (const GadgetFeature &g : GadgetFeatures()) {
+            list.push_back({g.name, kGadgetsPage, g.title, g.description, 0, {}});
+        }
 #ifndef __ANDROID__
         // (port/side_art.h: the game's own pictures, made from the player's ROM set by the game program)
         list.push_back({"side_art", kGadgetsPage, "Side art",

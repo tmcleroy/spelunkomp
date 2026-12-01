@@ -5,6 +5,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
+  game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
+  were on are all on, as before.
+- **Overlay opacity** (Display), as in the CPS-2 collection: Soft (as before), Faint or High contrast, for everything
+  drawn over the picture (the training tools' readouts, the input display, the hit boxes, online play's names) and the
+  gadgets' panels. It changes at once.
+- **The input lag readout is at the bottom of the picture**, above the input display and the speed readout only where
+  they leave it no room.
 - **CRTs with one setting, nothing to install**: the Arcade monitor page's six options are now two, **CRT output**
   (Off, TV, Arcade monitor) and **CRT screen** (Auto finds the CRT by its low-resolution desktop). On Windows the game
   makes its own mode with Switchres as it starts, at its own lines and exact rate (320 x 240 at 60.018 Hz on the
@@ -15,7 +23,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **CRT picture**: the picture's size and place on the CRT, set on the CRT itself from the menu (Display > Arcade
   monitor; Windows, with the CRT output on): a test grid, the d-pad moving it and the shoulders sizing it, kept for every
   game on the computer, the other recomp ports too.
-- **FPS**, a gadget every game has (Game > Gadgets): this machine's frame rate as a graph over the last half minute, with
+- **FPS**, a gadget every game has (Display > Gadgets): this machine's frame rate as a graph over the last half minute, with
   the rate as a number and a red bar where a frame came late, so you can see when your system drops frames. It times
   the frames shown, not the game's own speed, which the SPEED gadget shows: a game that slows down on its own stays flat here.
 - **Side art: Blurred game.** A new choice for Side art in every game, with no pictures to make: each side shows the

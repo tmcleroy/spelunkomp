@@ -139,14 +139,16 @@ bool InGameMenu(const recomp::FeatureInfo &feature) {
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
         "free_play", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
-        "shader", "aspect", "scaling", "fps_counter", "input_lag",                                   // Display
+        "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag",                // Display
         "sound_filter",                                                                              // Sound
         "start_stage", "to_boss", "out_of_harm", "endless_ships", "endless_bombs", "practice_point", "rewind", "fast_forward",
         "input_display", "speed_readout", "readouts", "hit_boxes",                                   // Training
         "gadgets", "side_art", "side_art_picture",                                                   // Gadgets
     };
+    // (each gadget's own feature, runtime/game.h's GadgetFeatures: in their own order, where "gadgets" is)
+    const std::string ranked = name.rfind("gadget_", 0) == 0 ? "gadgets" : name;
     for (size_t i = 0; i < std::size(kOrder); i++) {
-        if (name == kOrder[i]) {
+        if (ranked == kOrder[i]) {
             return static_cast<int>(i);
         }
     }
@@ -770,6 +772,17 @@ int main(int argc, char **argv) {
         if (recomp::MigrateFeatures(ini, AllFeatures())) {
             ini.save();
         }
+        // (a file from before each gadget was a feature of its own: the one "gadgets" for every one of them, made
+        // over once, and emptied so Reset all options is not undone by it at the next start)
+        if (const std::string all = ini.get("features", "gadgets"); !all.empty()) {
+            for (const GadgetFeature &g : GadgetFeatures()) {
+                if (ini.get("features", g.name).empty()) {
+                    ini.set("features", g.name, recomp::SettingOff(all) ? "0" : "1");
+                }
+            }
+            ini.set("features", "gadgets", "");
+            ini.save();
+        }
         features = recomp::FeatureValues(ini, AllFeatures());
     } else {
         for (size_t i = 0; i < features.size(); i++) {
@@ -790,6 +803,14 @@ int main(int argc, char **argv) {
             text = name.substr(equals + 1);
             value = atoi(text.c_str());
             name.resize(equals);
+        }
+        // ("gadgets", as before each was a feature of its own: every one of them; tools/check_gadgets.sh)
+        if (name == "gadgets") {
+            for (const GadgetFeature &g : GadgetFeatures()) {
+                if (const size_t at = FeatureIndex(g.name); at < features.size()) {
+                    features[at] = value;
+                }
+            }
         }
         if (const size_t at = FeatureIndex(name); at < features.size()) {
             const std::vector<std::string> &ids = AllFeatures()[at].ids;
@@ -1074,7 +1095,7 @@ int main(int argc, char **argv) {
     // (the panels beside the picture, gadgets or side art, on: the window wide, 16:9, as tall, or the most of the
     // display it may take, for the room beside the picture they are drawn in)
     auto featureOn = [&](const char *name) { return FeatureIndex(name) < features.size() && features[FeatureIndex(name)] != 0; };
-    if ((featureOn("gadgets") || featureOn("side_art")) && startW * 9 < startH * 16) {
+    if ((AnyGadget(features) || featureOn("side_art")) && startW * 9 < startH * 16) {
         SDL_Rect usable{0, 0, 1280, 800};
         SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
         const float scale = std::min({1.0f, usable.w * 0.9f / (startH * 16 / 9.0f), usable.h * 0.9f / startH});
@@ -1577,6 +1598,11 @@ int main(int argc, char **argv) {
     FrameControls unseenControls{};
     port::Hud hud;
     const size_t hitBoxesAt = FeatureIndex("hit_boxes");
+    // (the Overlay opacity, as the menu has it now: the hud's and the gadgets')
+    auto overlayOpacity = [&]() -> const port::OverlayOpacity & {
+        const size_t at = FeatureIndex("overlay_opacity");
+        return port::OverlayOpacityOf(at < features.size() ? features[at] : 0);
+    };
 
     std::string note;
     int noteFrames = 0;
@@ -1932,10 +1958,11 @@ int main(int argc, char **argv) {
         mc.pages.push_back({kAttractPage, kModesPage,
                             "The game's own show on a loop, with no coin in: the logos, the title, the demonstrations of play and the rankings.", false});
         // (no Board page: the board's settings are the launcher's, a card on the game's page)
-        // (the Gadgets page under Game: the panels beside the picture, port/gadgets.h; for any play, not only training)
-        mc.pages.push_back({kGadgetsPage, "Game",
-                            "Panels beside the picture, in the space a wide window leaves at its sides: the game's hidden "
-                            "counters, the score each stage made, the controls held; or the game's own pictures (Side art)."});
+        // (the Gadgets page under Display: the panels beside the picture, each on or off, port/gadgets.h; for any play,
+        // not only training)
+        mc.pages.push_back({kGadgetsPage, recomp::layout::kDisplay,
+                            "Panels beside the picture, in the space a wide window leaves at its sides, each on or off: the game's "
+                            "hidden counters, the score each stage made, the game's speed, this machine's frame rate, the controls held."});
 #ifndef __ANDROID__
         mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the game's own resolution: set on the launcher."});
 #endif
@@ -2934,6 +2961,7 @@ int main(int argc, char **argv) {
         int w = 0, h = 0;
         canvasSize(w, h);
         hud.Begin(w, h, menuTurnNow(), compactMenu());
+        hud.Opacity(overlayOpacity());
         netScreen.Wait(hud, net.get(), netEnded, tick);
         hud.Changed();
         shown.assign(static_cast<size_t>(w) * h, 0xFF000000u);
@@ -3662,6 +3690,7 @@ int main(int argc, char **argv) {
                 int w = 0, h = 0;
                 canvasSize(w, h);
                 hud.Begin(w, h, menuTurnNow(), compactMenu());
+                hud.Opacity(overlayOpacity());
                 hud.Note(("STOPPED  FRAME " + std::to_string(frameCount)).c_str());
                 hud.Changed();
                 hw.SetOverlay(hud);
@@ -3957,6 +3986,7 @@ int main(int argc, char **argv) {
                 int w = 0, h = 0;
                 canvasSize(w, h);
                 hud.Begin(w, h, menuTurnNow(), compactMenu());
+                hud.Opacity(overlayOpacity());
                 hud.Text(0.5f, 0.5f, 0, "STRAIGHT TO THE TITLE...", 0xFFB0B0B0u);
                 hud.Changed();
                 shown.assign(static_cast<size_t>(w) * h, 0xFF000000u);
@@ -4000,6 +4030,7 @@ int main(int argc, char **argv) {
             int canvasW = 0, canvasH = 0;
             canvasSize(canvasW, canvasH);
             hud.Begin(canvasW, canvasH, menuTurnNow(), compactMenu());
+            hud.Opacity(overlayOpacity());
             if (paused) {
                 hud.Note(("STOPPED  FRAME " + std::to_string(frameCount)).c_str()); // (a frame on: which it is)
             } else if (noteFrames > 0) {
@@ -4066,10 +4097,11 @@ int main(int argc, char **argv) {
                 netScreen.Match(hud, *net, localIn, on("online_ping"), on("online_delay"), on("online_hide_names"), tick, frameCount);
             }
             // (the gadgets beside the picture: port/gadgets.h)
-            if (const size_t at = FeatureIndex("gadgets"); at < features.size() && features[at]) {
+            if (AnyGadget(features)) {
                 int ow = 0, oh = 0;
                 SDL_GetWindowSizeInPixels(window, &ow, &oh);
-                if (gadgets.Frame(ThisGame(), *board, board->inputs[0], static_cast<int>((60 - lateFrames) * 100 / 60), place(), ow, oh)) {
+                if (gadgets.Frame(ThisGame(), *board, board->inputs[0], static_cast<int>((60 - lateFrames) * 100 / 60), place(), ow, oh, features,
+                                  overlayOpacity())) {
                     gadgetsStale = true;
                 }
             } else if (gadgets.Off()) {
