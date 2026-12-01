@@ -2569,7 +2569,8 @@ int main(int argc, char **argv) {
             sideArt.Choose(features[at] == 2, value("side_art_size") == 1, follow ? -1 : pick - (hasFollow ? 2 : 1), follow,
                            !follow || !ThisGame().stage ? -1
                            : ThisGame().stagePicture  ? ThisGame().stagePicture(*board)
-                                                      : ThisGame().stage(*board));
+                                                      : ThisGame().stage(*board),
+                           static_cast<double>(SDL_GetTicks()) / 1000.0);
             int ow = 0, oh = 0;
             SDL_GetWindowSizeInPixels(window, &ow, &oh);
             // (below the gadgets' panels where they are on too, so that neither is over the other)
