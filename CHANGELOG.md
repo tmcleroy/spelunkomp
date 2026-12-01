@@ -39,8 +39,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Side art: the whole title screen**: each game's title picture is the title screen as it is, where it was cut to
   the top part of it, which left out half of the logo in DoDonPachi SaiDaiOuJou, Dai-Ou-Jou, Dai-Fukkatsu, Guwange,
   Ketsui and the Mushihimesama games. Pictures made before are made again the next time Side art is on.
-- **Side art blur** (Blurred game): half as blurred as before by default (Medium), with Light (half again) and Heavy
-  (as it was).
+- **Side art and gadgets side by side**: with both on, each side's picture fits in the room below that side's gadget
+  panels, where the panels were drawn over it.
+- **Side art blur** (Blurred game): how blurred the sides are, changed as you choose it: Medium (the default), Light
+  (half as blurred) or Heavy (twice).
 - **Follow the stage** is the default Side art picture in the games that have it, and DoDonPachi SaiDaiOuJou,
   Dai-Ou-Jou and Dai-Ou-Jou Black Label have it now, a picture for each of their five stages. A picture chosen before
   stays chosen.

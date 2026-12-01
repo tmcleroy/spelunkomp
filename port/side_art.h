@@ -22,8 +22,9 @@
 // they were made for and each one's pixel shape). A player's own left.png or right.png there is shown in that side's
 // place instead of what was made, and split.png for Split. Shown one each side, or one split across both sides (its
 // left half on the left), each fitted whole over a blurred copy of itself or made to fill its side. Drawn on the
-// window's layer as the gadgets are (port/gadgets.h), with them over it where both are on (With), while the touch
-// controls show nothing; never over the picture, never read by or written to the board.
+// window's layer as the gadgets are (port/gadgets.h), with them over it where both are on (With; each picture fits
+// below their panels, Frame), while the touch controls show nothing; never over the picture, never read by or
+// written to the board.
 #pragma once
 
 #include <SDL3/SDL.h>
@@ -265,20 +266,31 @@ public:
     }
 
     // The layer for a window of ow x oh pixels with the picture at `picture`: true if it is new (to be handed on);
-    // nothing to show (no room, no pictures): pixels empty
-    bool Frame(const SDL_FRect &picture, int ow, int oh) {
+    // nothing to show (no room, no pictures): pixels empty. `topLeft`, `topRight`: how far down the window (in its
+    // pixels) the gadgets' panels reach on that side (port/gadgets.h; 0 none): each picture fits in the room below
+    // them, its blurred copy still filling the side under the panels
+    bool Frame(const SDL_FRect &picture, int ow, int oh, int topLeft = 0, int topRight = 0) {
         const int px0 = static_cast<int>(std::floor(picture.x)), px1 = static_cast<int>(std::ceil(picture.x + picture.w));
-        if (ow == m_shapeW && oh == m_shapeH && px0 == m_px0 && px1 == m_px1) {
+        if (ow == m_shapeW && oh == m_shapeH && px0 == m_px0 && px1 == m_px1 && topLeft == m_topLeft && topRight == m_topRight) {
             return false;
         }
         m_shapeW = ow;
         m_shapeH = oh;
         m_px0 = px0;
         m_px1 = px1;
+        m_topLeft = topLeft;
+        m_topRight = topRight;
         // (made at most about 1080 lines high, smoothed up to the window)
         const int s = std::max(1, (oh + 1079) / 1080);
         width = (ow + s - 1) / s;
         height = (oh + s - 1) / s;
+        // (the room the gadgets leave, in the layer's pixels: a side with less than a third of its height left is
+        // drawn whole as before, the panels over it)
+        auto below = [&](int top) {
+            const int t = (top + s - 1) / s;
+            return t > 0 && height - t >= height / 3 ? t : 0;
+        };
+        const int tl = below(topLeft), tr = below(topRight);
         const int left = px0 / s, right = (px1 + s - 1) / s;
         const int least = std::max(8, height / 12); // (a side narrower than this: none there)
         const Art *picked = m_picked >= 0 && static_cast<size_t>(m_picked) < m_made.size() && !m_made[m_picked].pixels.empty()
@@ -301,19 +313,21 @@ public:
         if (m_split) {
             // (one picture across both sides, its halves against the game's picture: as large as both sides allow,
             // the narrower side's room deciding, so that the halves are the same size)
+            // (and below the lower of the two sides' gadgets)
             const int room = std::min(drawLeft ? left : width - right, drawRight ? width - right : left);
+            const int top = std::max(tl, tr);
             if (drawLeft) {
-                Panel(*l, 0, left, 0.0, 0.5, +1, room);
+                Panel(*l, 0, left, 0.0, 0.5, +1, room, top);
             }
             if (drawRight) {
-                Panel(*r, right, width, 0.5, 1.0, -1, room);
+                Panel(*r, right, width, 0.5, 1.0, -1, room, top);
             }
         } else {
             if (drawLeft) {
-                Panel(*l, 0, left, 0.0, 1.0, 0, left);
+                Panel(*l, 0, left, 0.0, 1.0, 0, left, tl);
             }
             if (drawRight) {
-                Panel(*r, right, width, 0.0, 1.0, 0, width - right);
+                Panel(*r, right, width, 0.0, 1.0, 0, width - right, tr);
             }
         }
         return true;
@@ -376,7 +390,7 @@ private:
     Art m_left, m_right, m_whole; // (the player's own)
     bool m_split = false, m_fill = false;
     int m_picked = -1;
-    int m_shapeW = -1, m_shapeH = -1, m_px0 = 0, m_px1 = 0;
+    int m_shapeW = -1, m_shapeH = -1, m_px0 = 0, m_px1 = 0, m_topLeft = 0, m_topRight = 0;
 
     static bool Read(const std::filesystem::path &path, double aspect, Art &art) {
         std::error_code e;
@@ -426,13 +440,14 @@ private:
     // whole, as large as fits (with a margin, none for split), centred, or against the game's picture (`toward`: +1 the
     // side's right edge, -1 its left). Fill: the part as large as fills the side, cut at the far edges. Its pixels
     // kept square-edged when it is made 2x or more and that is near the size wanted. `room`: the width the scale is
-    // worked out for (split: the narrower side's, so that both halves are the same size)
-    void Panel(const Art &a, int x0, int x1, double u0, double u1, int toward, int room) {
-        const int pw = x1 - x0, ph = height;
+    // worked out for (split: the narrower side's, so that both halves are the same size). `top`: the rows at the top
+    // the part keeps clear of (the gadgets' panels there); the blurred fill still covers them
+    void Panel(const Art &a, int x0, int x1, double u0, double u1, int toward, int room, int top = 0) {
+        const int pw = x1 - x0, ph = height, roomH = height - top;
         const double partW = a.w * a.aspect * (u1 - u0), partH = a.h; // (the part's shape as the screen shows it)
         // (the scale: fill the side, or fit in it)
         const int margin = m_fill || toward != 0 ? 0 : std::max(2, room / 16);
-        const double want = m_fill ? std::max(room / partW, ph / partH) : std::min((room - 2.0 * margin) / partW, (ph - 2.0 * margin) / partH);
+        const double want = m_fill ? std::max(room / partW, roomH / partH) : std::min((room - 2.0 * margin) / partW, (roomH - 2.0 * margin) / partH);
         if (want <= 0) {
             return;
         }
@@ -440,8 +455,8 @@ private:
         const bool sharp = whole >= 2 && (m_fill ? want / (whole + 1) >= 0.8 : whole / want >= 0.8);
         const double scale = !sharp ? want : m_fill ? whole + 1 : whole;
         const int dw = static_cast<int>(std::lround(partW * scale)), dh = static_cast<int>(std::lround(partH * scale));
-        const int dx = toward > 0 ? x1 - dw : toward < 0 ? x0 : x0 + (pw - dw) / 2, dy = (ph - dh) / 2;
-        if (dw < pw || dh < ph) {
+        const int dx = toward > 0 ? x1 - dw : toward < 0 ? x0 : x0 + (pw - dw) / 2, dy = top + (roomH - dh) / 2;
+        if (dw < pw || dh < ph || top > 0) {
             // (the fill behind where the part does not cover the side: the part cut to the side's shape, 1/12 of its
             // size, smoothed up and darkened to 30%)
             Art small;
@@ -471,7 +486,7 @@ private:
             }
         }
         // (the part, only where it is in the side)
-        for (int y = std::max(0, dy); y < std::min(ph, dy + dh); y++) {
+        for (int y = std::max(top, dy); y < std::min(ph, dy + dh); y++) {
             for (int x = std::max(x0, dx); x < std::min(x1, dx + dw); x++) {
                 const double u = u0 + (x - dx + 0.5) / dw * (u1 - u0), v = (y - dy + 0.5) / dh;
                 uint32_t c;
