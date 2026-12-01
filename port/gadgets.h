@@ -28,6 +28,7 @@ class Gadgets {
 public:
     std::vector<uint32_t> pixels; // red in the low byte, alpha in the high; width x height, each dot `scale` window pixels
     int width = 0, height = 0, scale = 1;
+    int bottom[2] = {0, 0}; // (how far down the window the panels reach on the left and the right, in its pixels; 0: none)
 
     // A frame presented, `ms` after the last one (0: not a frame to count, the pause, the menu, fast forward or a
     // stall of a second or more: the next starts afresh), `targetMs` the time the board gives a frame. The FPS
@@ -215,6 +216,7 @@ public:
             const bool had = !pixels.empty();
             pixels.clear();
             width = height = 0;
+            bottom[0] = bottom[1] = 0;
             return had;
         }
         width = lw;
@@ -238,6 +240,10 @@ public:
                 }
             }
         }
+        // (how far down each side the panels reach, in window pixels: side art fits below them, port/side_art.h)
+        for (int at = 0; at < 2; at++) {
+            bottom[at] = y[at] > kMargin ? (y[at] - kGap + kMargin) * s : 0;
+        }
         // (the panels as solid as the Overlay opacity has them: Soft as they were drawn)
         FadePixels(pixels, opacity, true);
         return true;
@@ -256,6 +262,7 @@ public:
         const bool had = !pixels.empty();
         pixels.clear();
         width = height = 0;
+        bottom[0] = bottom[1] = 0;
         return had;
     }
 
