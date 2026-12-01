@@ -31,6 +31,10 @@
 #include <string>
 #include <vector>
 
+namespace recomp {
+struct FeatureInfo;
+}
+
 namespace port {
 
 // What online play asks of the game (port/main.cpp)
@@ -201,6 +205,9 @@ public:
     // both sides put each player's in the same way on the same frames (NetGame::Step's controls are as held). Theirs:
     // every feature's value, AllFeatures' order, 0 but these
     static bool PlayersOwn(const std::string &featureName);
+    // Whether a feature is each player's own (what is shown or heard, this machine's, the controls'): one that is not
+    // changes the game or is set for both (a replay file keeps those: port/main.cpp)
+    static bool OwnFeature(const recomp::FeatureInfo &feature);
     const std::vector<int> &TheirFeatures() const {
         return theirFeatures;
     }

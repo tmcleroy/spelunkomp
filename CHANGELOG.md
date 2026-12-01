@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Replays** (Capture tab): Record replay keeps your play in one of nine replay slots of their own, Play replay plays it again, exactly,
+  with the Game page and cheats it was recorded with. Rewind and the practice point take a recording back with the
+  game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded.
+
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
   were on are all on, as before.
