@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Series pills and one tile per game in the Library**: Filter & Sort has a pill for each series (DoDonPachi,
+  Mushihimesama, Espgaluda, Deathsmiles, Ibara) and Other. A game's other versions are folded into its tile and chosen
+  in its Version list: Dai-Fukkatsu Ver 1.0 under Ver 1.5, DonPachi US under DonPachi, Futari Ver 1.0 under Ver 1.5,
+  Futari Black Label Another Ver under Black Label. Versions as tiles brings back a tile for each.
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
   were on are all on, as before.
