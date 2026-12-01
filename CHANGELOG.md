@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art is made only by the launcher** (Tools > Make side art, every game's at once), never by a game as it plays,
+  so turning Side art on costs nothing while playing. Until a game's pictures are made, its Side art page and a notice
+  say where to make them. Blurred game needs no pictures.
+
 - **Side art, the DonPachi games**: Dai-Ou-Jou, its Black Label and SDOJ show each stage's own clear illustration
   for Follow the stage (SDOJ's taken straight from video memory, clean of the tally); the pictures of the stage with
   only the ship (SDOJ, Dai-Ou-Jou, Black Label) are gone. Bee Storm's pilot cards no longer catch the select's timer.
@@ -42,8 +46,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Side art: the whole title screen**: each game's title picture is the title screen as it is, where it was cut to
   the top part of it, which left out half of the logo in DoDonPachi SaiDaiOuJou, Dai-Ou-Jou, Dai-Fukkatsu, Guwange,
   Ketsui and the Mushihimesama games. Pictures made before are made again the next time Side art is on.
-- **Side art blur** (Blurred game): half as blurred as before by default (Medium), with Light (half again) and Heavy
-  (as it was).
+- **Side art and gadgets side by side**: with both on, each side's picture fits in the room below that side's gadget
+  panels, where the panels were drawn over it.
+- **Side art blur** (Blurred game): how blurred the sides are, changed as you choose it: Medium (the default), Light
+  (half as blurred) or Heavy (twice).
 - **Follow the stage** is the default Side art picture in the games that have it, and DoDonPachi SaiDaiOuJou,
   Dai-Ou-Jou and Dai-Ou-Jou Black Label have it now, a picture for each of their five stages. A picture chosen before
   stays chosen.
