@@ -26,6 +26,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
   the graphics card (the picture made smaller in a few tiny passes, then stretched over the window), so there is no lag and
   no cost to speak of, at any window size; the shader's path and a vertical (stood-up) picture have it too, and the
   gadgets are drawn over it.
+- **Side art has its own page** (Display > Side art), apart from the Gadgets, with Side art size there too. Changing
+  Side art, its picture, size or blur in the menu changes the sides at once, behind the menu.
+- **Side art: the whole title screen**: each game's title picture is the title screen as it is, where it was cut to
+  the top part of it, which left out half of the logo in DoDonPachi SaiDaiOuJou, Dai-Ou-Jou, Dai-Fukkatsu, Guwange,
+  Ketsui and the Mushihimesama games. Pictures made before are made again the next time Side art is on.
+- **Side art blur** (Blurred game): half as blurred as before by default (Medium), with Light (half again) and Heavy
+  (as it was).
+- **Follow the stage** is the default Side art picture in the games that have it, and DoDonPachi SaiDaiOuJou,
+  Dai-Ou-Jou and Dai-Ou-Jou Black Label have it now, a picture for each of their five stages. A picture chosen before
+  stays chosen.
 - **Side art's Follow the stage in more games**: a picture for every stage in DoDonPachi II, Deathsmiles and its
   MegaBlack Label (each place's opening view, whatever order you play them in), Guwange and Mushihimesama Matsuri; it is
   offered only where a game has pictures of two stages or more (not the Futari games, which show none after the first).

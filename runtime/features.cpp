@@ -250,7 +250,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                         0, {"Off", "On"}});
 #ifndef __ANDROID__
         // (port/side_art.h: the game's own pictures, made from the player's ROM set by the game program)
-        list.push_back({"side_art", kGadgetsPage, "Side art",
+        list.push_back({"side_art", kSideArtPage, "Side art",
                         "What fills the space beside the picture: the game's own pictures (its title screen, and in some games "
                         "the pictures between its stages), or a blur of the game itself. On: one each side. Split: one picture across both sides, its left half "
                         "on the left and its right half on the right. Made from your ROM set the first time (a few seconds, "
@@ -259,13 +259,18 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                         "it plays, enlarged to cover the side, blurred and dimmed, never over the picture (drawn by the "
                         "graphics card, nothing read back: no lag). With the gadgets on too, they are drawn over it.",
                         0, {"Off", "On", "Split", "Blurred game"}});
-        list.push_back({"side_art_size", kGadgetsPage, "Side art size",
+        // (how wide Blurred game's blur is: port/backdrop.h's BackdropDivisor; changed live, as Side art is)
+        list.push_back({"side_art_blur", kSideArtPage, "Side art blur",
+                        "With Side art on Blurred game: how blurred the sides are. Medium: the game still made out behind "
+                        "the blur. Light: half as blurred, the game plainer. Heavy: twice as blurred, only its colours left.",
+                        0, {"Medium", "Light", "Heavy"}});
+        list.push_back({"side_art_size", kSideArtPage, "Side art size",
                         "Fit: each picture whole, as large as fits, over a blurred copy of itself. Fill: made as large as "
                         "fills the side, cut where it is larger.",
                         0, {"Fit", "Fill"}});
         {
             // (the game's pictures by name: game.cfg's side_art_N)
-            recomp::FeatureInfo pick{"side_art_picture", kGadgetsPage, "Side art picture",
+            recomp::FeatureInfo pick{"side_art_picture", kSideArtPage, "Side art picture",
                                      "Which picture: as the game has them (the first on the left, the second on the right; "
                                      "Split: the first), or one of them for both sides.",
                                      0, {"As the game has them"}};
@@ -282,10 +287,24 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                     names.push_back(name);
                 }
             }
-            // (Follow the stage: where the game's facts say the stage played and it has pictures of two stages or more)
+            // (Follow the stage: where the game's facts say the stage played and it has pictures of two stages or more.
+            // There it is the first choice, the default, and the choices are kept by name (side_art_picture_id): the
+            // numbers of before are read as they were, but for 0, which was the default and is read as the default now)
             if (stages >= 2 && ThisGame().stage) {
-                pick.choices.push_back("Follow the stage");
-                pick.description += " Follow the stage: the stage's own picture while it is played.";
+                pick.choices.insert(pick.choices.begin(), "Follow the stage");
+                pick.description = "Which picture: Follow the stage, the stage's own picture while it is played (the game's "
+                                   "order between them); as the game has them (the first on the left, the second on the "
+                                   "right; Split: the first); or one of them for both sides.";
+                pick.ids = {"follow", "game"};
+                pick.numbered = {"follow", "follow"};
+                for (const std::string &name : names) {
+                    std::string id = "picture-";
+                    for (const char c : name) {
+                        id += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '-';
+                    }
+                    pick.ids.push_back(id);
+                    pick.numbered.push_back(id);
+                }
             }
             pick.choices.insert(pick.choices.end(), names.begin(), names.end());
             if (pick.choices.size() > 2) {
