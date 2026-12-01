@@ -204,7 +204,7 @@ const launcher::Collection &launcher::describe_collection() {
                     "Open diorama", "diorama.html"},
                    // (side art, every game's at once: port/side_art.h; each game run unseen, --make-side-art-here)
                    {"Side art",
-                    "Makes every game's side art (its title, illustrations and the like, for Game > Gadgets > Side art and Export "
+                    "Makes every game's side art (its title, illustrations and the like, for Display > Side art and Export "
                     "pictures) from your ROM sets now, two games at a time, instead of the first time each is played. A game whose "
                     "pictures are made already is passed over.",
                     "Make side art", nullptr, {"--make-side-art-here"}, 2, 2}};

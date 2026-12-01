@@ -570,7 +570,9 @@ void GpuBase::Present(SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture *texture
     if (m_window && AcquireSwapchain(cmd, &swapchain, &sw, &sh) && swapchain) {
         const SDL_FRect whole{0, 0, static_cast<float>(sw), static_cast<float>(sh)};
         m_bdShown = nullptr;
-        if (m_backdrop && m_backdropPipeline && pipeline == m_screenPipeline && to.w >= 1 && to.h >= 1) {
+        // (the screen's picture, or one made on the CPU: the menu's over the game's, so that Side art changed there is
+        // seen at once)
+        if (m_backdrop && m_backdropPipeline && to.w >= 1 && to.h >= 1) {
             BuildBackdrop(cmd, pipeline, texture, params, to, whole);
         }
         Draw(cmd, swapchain, true, pipeline, texture, params, &to, overlay, &whole);
@@ -666,8 +668,10 @@ void GpuBase::BackdropPass(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass, S
 
 void GpuBase::BuildBackdrop(SDL_GPUCommandBuffer *cmd, SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture *texture, const int32_t *params,
                             const SDL_FRect &to, const SDL_FRect &whole) {
-    // (sizes: a quarter of the picture as the window shows it, then an eighth and a sixteenth, in its shape)
-    const int div[4] = {4, 8, 16, 16};
+    // (sizes: a quarter of the picture as the window shows it, then halved to the size Side art blur blurs it at
+    // (BackdropDivisor: a quarter, an eighth or a sixteenth), in its shape; one the size of the one before: a copy)
+    const int at = port::BackdropDivisor(m_backdropStrength);
+    const int div[4] = {4, std::min(8, at), at, at};
     int w[4], h[4];
     for (int i = 0; i < 4; i++) {
         w[i] = std::max(8, static_cast<int>(to.w / static_cast<float>(div[i])));
@@ -690,9 +694,9 @@ void GpuBase::BuildBackdrop(SDL_GPUCommandBuffer *cmd, SDL_GPUGraphicsPipeline *
     Draw(cmd, m_bd[0], false, pipeline, texture, params, &small, false);
     BackdropPass(cmd, nullptr, m_bd[1], m_bd[0], 0, 0, 1, all); // (each a plain halving: the mean of four texels)
     BackdropPass(cmd, nullptr, m_bd[2], m_bd[1], 0, 0, 1, all);
-    // (two rounds of across and down, the taps two texels apart: a sixteenth of the picture is about 90 texels across,
-    // and the blur about a twentieth of its width)
-    const float sx = 2.0f / static_cast<float>(w[2]), sy = 2.0f / static_cast<float>(h[2]);
+    // (two rounds of across and down, the taps two texels apart (Light: one): at a sixteenth (Heavy) the picture is
+    // about 90 texels across, and the blur about a twentieth of its width; Medium half that, Light a quarter)
+    const float tap = port::BackdropTap(m_backdropStrength), sx = tap / static_cast<float>(w[2]), sy = tap / static_cast<float>(h[2]);
     BackdropPass(cmd, nullptr, m_bd[3], m_bd[2], sx, 0, 1, all);
     BackdropPass(cmd, nullptr, m_bd[2], m_bd[3], 0, sy, 1, all);
     BackdropPass(cmd, nullptr, m_bd[3], m_bd[2], sx, 0, 1, all);

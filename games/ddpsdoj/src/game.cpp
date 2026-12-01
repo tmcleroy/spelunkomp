@@ -149,6 +149,7 @@ namespace {
     // it is entered again)
     bool g_reentry = false;
     bool g_realGame = false; // (the last game set up was a real one, not the attract show's)
+    bool g_shipSeen = false; // (and its ship has been seen since: the stage is played, not the ship chosen)
     uint32_t g_saved[5];
 
     uint32_t Record(const Board &board) {
@@ -181,6 +182,7 @@ namespace {
         board.cpu.SetNativeCall(ddpsdoj::kNewGame, [](SH3 &cpu, void *) {
             if (cpu.R[4] == 0) {
                 g_realGame = (cpu.PR & 0x1FFFFFFFu) == (ddpsdoj::kNewGameCaller & 0x1FFFFFFFu);
+                g_shipSeen = false;
             }
             if ((cpu.PR & 0x1FFFFFFFu) == (ddpsdoj::kNewGameCaller & 0x1FFFFFFFu) && cpu.R[4] == 0) {
                 g_toBossPending = g_toBossWanted;
@@ -292,6 +294,14 @@ const Game &ThisGame() {
                             "above), the ship firing and out of harm on the way. With the practice point on, the point is set there.",
                             0,
                             {}}});
+        // (the stage played, for Side art's Follow the stage: in a real game, not the attract show's, once its ship is
+        // out; not while the ship is chosen)
+        g.stage = [](const Board &board) {
+            if (g_realGame && !g_shipSeen) {
+                Members(board, NS::kShipKind, [](uint32_t) { g_shipSeen = true; });
+            }
+            return g_realGame && g_shipSeen ? static_cast<int>(Long(board, ddpsdoj::kStage)) : -1;
+        };
         g.beforeFrame = BeforeFrame;
         g.start = Install;
         g.unseen = Unseen;

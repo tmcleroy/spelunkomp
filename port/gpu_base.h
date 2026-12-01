@@ -41,8 +41,10 @@ public:
     // picture the screen shader draws, so a turned game is as the player sees it. On the GPU: the picture into a texture
     // a quarter of its size on the screen, halved twice with linear filtering, blurred in four small passes, then one
     // pass into the window. Off: none
-    void SetBackdrop(bool on) {
+    // `strength`: Side art blur's choice (port/backdrop.h's BackdropDivisor)
+    void SetBackdrop(bool on, int strength = 0) {
         m_backdrop = on;
+        m_backdropStrength = strength;
     }
     // (checks: the whole window as the next present of the screen draws it, backdrop, picture, readouts and layer, drawn
     // into a texture the size of the window and written to this PNG file; a hidden window too, which is never shown)
@@ -159,6 +161,7 @@ private:
     // The backdrop (SetBackdrop): its textures (the picture's quarter, an eighth, and two a sixteenth for the blur), the
     // shader and pipeline, and what the window's pass draws from them
     bool m_backdrop = false;
+    int m_backdropStrength = 0;
     std::string m_shotPath;
     SDL_GPUShader *m_backdropShader = nullptr;
     SDL_GPUGraphicsPipeline *m_backdropPipeline = nullptr;

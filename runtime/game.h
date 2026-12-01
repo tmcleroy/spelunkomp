@@ -35,8 +35,10 @@ struct HitBox {
 // The menu's page of modes (every game's: the training tools' page is under it, and a game's other modes' pages), and
 // the training tools' page (the features' category)
 constexpr const char *kModesPage = "Alternative modes", *kTrainingPage = "Training mode";
-// The gadgets' page, under the Game page (the feature's category): for play of every kind, not only training
+// The gadgets' page, under the Display page (their features' category): for play of every kind, not only training
 constexpr const char *kGadgetsPage = "Gadgets";
+// Side art's page, under the Display page: what fills the space beside the picture (port/side_art.h, port/backdrop.h)
+constexpr const char *kSideArtPage = "Side art";
 
 // (Game::unseen's bits besides player 1's controls: player 1's Start and a coin, held that frame)
 constexpr int kUnseenStart = 1 << 16, kUnseenCoin = 1 << 17;
@@ -111,6 +113,17 @@ struct Game {
 };
 // The game's own (games/<id>/src)
 const Game &ThisGame();
+
+// The gadgets' features, one each, on the Gadgets page (runtime/features.cpp): the game's own (Game::gadgets, named
+// gadget_ and its title's words: gadget_bullet_speed), then the toolkit's: gadget_counters (a game with readouts and
+// no gadgets of its own), gadget_score_by_stage (with Game::score and stage), gadget_speed, gadget_fps, gadget_controls.
+// A settings file from before them, with one "gadgets" for all, has them all as it was (port/main.cpp)
+struct GadgetFeature {
+    std::string name, title, description;
+};
+const std::vector<GadgetFeature> &GadgetFeatures();
+// Whether any of them is on (`values` in AllFeatures' order)
+bool AnyGadget(const std::vector<int> &values);
 
 // (a port's own flag, recomp-common/settings.h's 16 to 1024: as cps2recomp's) Set on the launcher: the in-game menu
 // shows it and can only put it back to its first choice (off). For a monitor's resolution, where a mode the monitor

@@ -11,6 +11,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **A press in the menu is no longer also the game's**: a button still held when the menu closes (the one that chose
   Load state, say) is kept from the game until it is let go, so choosing Load state with the bomb button no longer
   loads the state and bombs. Run-ahead's frames see the same.
+- **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
+  game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
+  were on are all on, as before.
+- **Overlay opacity** (Display), as in the CPS-2 collection: Soft (as before), Faint or High contrast, for everything
+  drawn over the picture (the training tools' readouts, the input display, the hit boxes, online play's names) and the
+  gadgets' panels. It changes at once.
+- **The input lag readout is at the bottom of the picture**, above the input display and the speed readout only where
+  they leave it no room.
 - **ROM sets kept as .7z** work as well as .zip, for every game and for a clone with its parent or BIOS beside it (each
   either kind): the launcher finds them by name, the file picker and the Android import take both. The reader is
   recomp-common's, with the LZMA SDK for the 7z (solid or not).
@@ -24,7 +32,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **CRT picture**: the picture's size and place on the CRT, set on the CRT itself from the menu (Display > Arcade
   monitor; Windows, with the CRT output on): a test grid, the d-pad moving it and the shoulders sizing it, kept for every
   game on the computer, the other recomp ports too.
-- **FPS**, a gadget every game has (Game > Gadgets): this machine's frame rate as a graph over the last half minute, with
+- **FPS**, a gadget every game has (Display > Gadgets): this machine's frame rate as a graph over the last half minute, with
   the rate as a number and a red bar where a frame came late, so you can see when your system drops frames. It times
   the frames shown, not the game's own speed, which the SPEED gadget shows: a game that slows down on its own stays flat here.
 - **Side art: Blurred game.** A new choice for Side art in every game, with no pictures to make: each side shows the
@@ -32,6 +40,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
   the graphics card (the picture made smaller in a few tiny passes, then stretched over the window), so there is no lag and
   no cost to speak of, at any window size; the shader's path and a vertical (stood-up) picture have it too, and the
   gadgets are drawn over it.
+- **Side art has its own page** (Display > Side art), apart from the Gadgets, with Side art size there too. Changing
+  Side art, its picture, size or blur in the menu changes the sides at once, behind the menu.
+- **Side art: the whole title screen**: each game's title picture is the title screen as it is, where it was cut to
+  the top part of it, which left out half of the logo in DoDonPachi SaiDaiOuJou, Dai-Ou-Jou, Dai-Fukkatsu, Guwange,
+  Ketsui and the Mushihimesama games. Pictures made before are made again the next time Side art is on.
+- **Side art blur** (Blurred game): half as blurred as before by default (Medium), with Light (half again) and Heavy
+  (as it was).
+- **Follow the stage** is the default Side art picture in the games that have it, and DoDonPachi SaiDaiOuJou,
+  Dai-Ou-Jou and Dai-Ou-Jou Black Label have it now, a picture for each of their five stages. A picture chosen before
+  stays chosen.
 - **Side art's Follow the stage in more games**: a picture for every stage in DoDonPachi II, Deathsmiles and its
   MegaBlack Label (each place's opening view, whatever order you play them in), Guwange and Mushihimesama Matsuri; it is
   offered only where a game has pictures of two stages or more (not the Futari games, which show none after the first).

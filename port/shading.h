@@ -52,8 +52,10 @@ public:
     // The game's own picture, blurred and dimmed to cover the window, drawn under the picture shown by each Show after
     // this (Side art: Blurred game, port/backdrop.h): the unshaded picture made smaller and smaller and blurred in a few
     // small passes in OpenGL, never read back. Off: none
-    void SetBackdrop(bool on) {
+    // `strength`: Side art blur's choice (port/backdrop.h's BackdropDivisor)
+    void SetBackdrop(bool on, int strength = 0) {
         m_backdrop = on;
+        m_backdropStrength = strength;
     }
     // Each picture shown waits for the screen's refresh (on: full screen at an arcade monitor's mode, paced by the
     // screen, recomp-common/arcade_screen.h), or (off, as Open leaves it) is shown the moment it is done
@@ -78,6 +80,7 @@ private:
     // (the backdrop: its textures with a framebuffer each, a quarter of the picture as shown, an eighth and two a sixteenth,
     // and the program that draws a pass of it)
     bool m_backdrop = false;
+    int m_backdropStrength = 0;
     uint32_t m_bd[4] = {}, m_bdFrame[4] = {}, m_bdProgram = 0;
     int m_bdW[4] = {}, m_bdH[4] = {};
     void Backdrop(const SDL_FRect &where, int turn, int windowWidth, int windowHeight);

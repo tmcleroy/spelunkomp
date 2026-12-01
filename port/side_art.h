@@ -56,7 +56,7 @@ struct SideArtPlan {
     std::vector<SideArtMoment> moments;
     std::string features, press;
     std::string Key() const { // (what the pictures were made from: they are made again when it changes)
-        std::string key = "3|" + features + "|" + press;
+        std::string key = "4|" + features + "|" + press;
         for (const SideArtMoment &m : moments) {
             key += "|" + m.name + ":" + std::to_string(m.frame) + ":" + std::to_string(m.x) + "," + std::to_string(m.y) + "," +
                    std::to_string(m.w) + "," + std::to_string(m.h) + ":" + m.features + ":" + m.press;
@@ -196,13 +196,14 @@ public:
     // How they are shown (the features: runtime/features.cpp): `split` one picture cut in two, its left half on the
     // left and its right half on the right, each against the game's picture (else one each side); `fill` each made as
     // large as fills its side, cut where it is larger (else all of it, as large as fits, over a blurred copy);
-    // `pick` 0 the game's own order (the first on the left, the second on the right; split: the first); with
-    // `follow` 1 the stage's own picture (a moment named "Stage N") for both sides while that stage is played
-    // (`stage`: the game's, 0 the first, -1 none played), the game's order otherwise; then the picture of that number
-    // for both sides (or split)
-    void Choose(bool split, bool fill, int pick, bool follow, int stage) {
-        int picked = -1; // (a made picture's place, or -1: the game's order)
-        if (follow && pick == 1) {
+    // `picture` the made picture of that number for both sides (or split), or -1 the game's own order (the first on the
+    // left, the second on the right; split: the first); with `follow` the stage's own picture (a moment named "Stage
+    // N") for both sides while that stage is played (`stage`: the game's, 0 the first, -1 none played), the game's
+    // order otherwise
+    void Choose(bool split, bool fill, int picture, bool follow, int stage) {
+        int picked = picture; // (a made picture's place, or -1: the game's order)
+        if (follow) {
+            picked = -1;
             if (stage >= 0) {
                 for (size_t i = 0; i < m_stageOf.size(); i++) {
                     if (m_stageOf[i] == stage + 1 && i < m_made.size() && !m_made[i].pixels.empty()) {
@@ -210,8 +211,6 @@ public:
                     }
                 }
             }
-        } else if (pick > 0) {
-            picked = pick - (follow ? 2 : 1);
         }
         if (split != m_split || fill != m_fill || picked != m_picked) {
             m_split = split;

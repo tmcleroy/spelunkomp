@@ -107,6 +107,13 @@ namespace {
              "shader, a slow processor). The game's own slowdown is not counted here (the board's screen goes on at its "
              "rate): Speed readout shows that.",
              0, {}},
+            // (as cps2recomp's: port/hud.h's kOverlayOpacity, the boxes behind the words and the words' own)
+            {"overlay_opacity", "Display", "Overlay opacity",
+             "How solid everything the port draws over the game's picture is: the training tools' readouts and notes, the "
+             "input display, the speed, FPS and input lag readouts, the hit boxes, the scoring readouts, Dodge training's "
+             "readout and online play's names and notes; and the gadgets' panels beside it. Soft is the default, Faint shows "
+             "more of the picture, High contrast the most solid. The game's own graphics and the menu are as they are.",
+             0, {"Soft", "Faint", "High contrast"}},
 #ifdef __ANDROID__
             // (port/touch.h)
             {"touch_controls", "Controls", "Touch controls",
@@ -213,19 +220,51 @@ namespace {
         static std::vector<recomp::FeatureInfo> features;
         return features;
     }
-    // (the game's own gadgets' titles, for the feature's description: "rank, hyper")
-    std::string GadgetTitles() {
-        std::string out;
-        for (const Gadget &g : ThisGame().gadgets) {
-            std::string t = g.title;
-            for (char &c : t) {
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            }
-            out += (out.empty() ? "" : ", ") + t;
-        }
-        return out;
-    }
 } // namespace
+
+const std::vector<GadgetFeature> &GadgetFeatures() {
+    static const std::vector<GadgetFeature> list = [] {
+        std::vector<GadgetFeature> out;
+        const char *const kAbout = " A panel beside the picture, in the space a wide window leaves at its sides; none when "
+                                   "the picture fills the window's width. Only read, never written: the game runs as it does "
+                                   "without it.";
+        for (const Gadget &g : ThisGame().gadgets) {
+            // (its name from its title: "BULLET SPEED" gadget_bullet_speed, its row's title "Bullet speed")
+            std::string name = "gadget_", title;
+            for (const char *c = g.title; *c; c++) {
+                const unsigned char u = static_cast<unsigned char>(*c);
+                name += std::isalnum(u) ? static_cast<char>(std::tolower(u)) : '_';
+                title += title.empty() ? static_cast<char>(*c) : static_cast<char>(std::tolower(u));
+            }
+            out.push_back({name, title, "What the game keeps and does not show, read from its memory as it plays." + std::string(kAbout)});
+        }
+        if (ThisGame().gadgets.empty() && !ThisGame().readouts.empty()) {
+            out.push_back({"gadget_counters", "Counters", "The game's scoring readouts, the counters it keeps and does not show, in one panel." + std::string(kAbout)});
+        }
+        if (ThisGame().score && ThisGame().stage) {
+            out.push_back({"gadget_score_by_stage", "Score by stage", "The score each stage of the game being played made, and the total." + std::string(kAbout)});
+        }
+        out.push_back({"gadget_speed", "Speed graph",
+                       "The game's own speed over the last half minute: where it slows down (the board's slowdown, part of these "
+                       "games' scoring and survival)." + std::string(kAbout)});
+        out.push_back({"gadget_fps", "FPS graph",
+                       "This machine's frame rate over the last half minute: the longest time between two frames shown in each "
+                       "eight, against the board's frame, red where a frame came late, and the rate as a number. The game's own "
+                       "slowdown is the Speed graph's, not this one's." + std::string(kAbout)});
+        out.push_back({"gadget_controls", "Controls", "Player 1's stick and buttons held." + std::string(kAbout)});
+        return out;
+    }();
+    return list;
+}
+
+bool AnyGadget(const std::vector<int> &values) {
+    for (const GadgetFeature &g : GadgetFeatures()) {
+        if (const size_t at = FeatureIndex(g.name); at < values.size() && values[at]) {
+            return true;
+        }
+    }
+    return false;
+}
 
 void AddProgramFeatures(std::vector<recomp::FeatureInfo> features) {
     ProgramFeatures().insert(ProgramFeatures().end(), features.begin(), features.end());
@@ -242,20 +281,14 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                                 (ThisGame().readoutsWhat ? ThisGame().readoutsWhat : "") + ".",
                             0, {"Off", "Left", "Right"}});
         }
-        // (every game's: the speed, the controls and, where the game's facts have its score, the score by stage; and the
-        // game's own, port/gadgets.h)
-        list.push_back({"gadgets", kGadgetsPage, "Gadgets",
-                        "Panels in the space beside the picture: what "
-                        "the game keeps and does not show, read from its memory as it plays (its own: " +
-                            std::string(ThisGame().gadgets.empty() ? "none yet" : GadgetTitles()) +
-                            "), the game's speed, this machine's frame rate (red where it dropped frames), the controls held" + (ThisGame().score ? ", the score each stage made" : "") +
-                            (ThisGame().readouts.empty() || !ThisGame().gadgets.empty() ? "" : ", the scoring readouts") +
-                            ". None when the picture fills the window's width; never over the picture, and the game "
-                            "runs as it does without them.",
-                        0, {"Off", "On"}});
+        // (the gadgets, each on or off by itself on the Gadgets page: the game's own, then every game's, in the order
+        // port/gadgets.h draws them; GadgetFeatures)
+        for (const GadgetFeature &g : GadgetFeatures()) {
+            list.push_back({g.name, kGadgetsPage, g.title, g.description, 0, {}});
+        }
 #ifndef __ANDROID__
         // (port/side_art.h: the game's own pictures, made from the player's ROM set by the game program)
-        list.push_back({"side_art", kGadgetsPage, "Side art",
+        list.push_back({"side_art", kSideArtPage, "Side art",
                         "What fills the space beside the picture: the game's own pictures (its title screen, and in some games "
                         "the pictures between its stages), or a blur of the game itself. On: one each side. Split: one picture across both sides, its left half "
                         "on the left and its right half on the right. Made from your ROM set the first time (a few seconds, "
@@ -264,13 +297,18 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                         "it plays, enlarged to cover the side, blurred and dimmed, never over the picture (drawn by the "
                         "graphics card, nothing read back: no lag). With the gadgets on too, they are drawn over it.",
                         0, {"Off", "On", "Split", "Blurred game"}});
-        list.push_back({"side_art_size", kGadgetsPage, "Side art size",
+        // (how wide Blurred game's blur is: port/backdrop.h's BackdropDivisor; changed live, as Side art is)
+        list.push_back({"side_art_blur", kSideArtPage, "Side art blur",
+                        "With Side art on Blurred game: how blurred the sides are. Medium: the game still made out behind "
+                        "the blur. Light: half as blurred, the game plainer. Heavy: twice as blurred, only its colours left.",
+                        0, {"Medium", "Light", "Heavy"}});
+        list.push_back({"side_art_size", kSideArtPage, "Side art size",
                         "Fit: each picture whole, as large as fits, over a blurred copy of itself. Fill: made as large as "
                         "fills the side, cut where it is larger.",
                         0, {"Fit", "Fill"}});
         {
             // (the game's pictures by name: game.cfg's side_art_N)
-            recomp::FeatureInfo pick{"side_art_picture", kGadgetsPage, "Side art picture",
+            recomp::FeatureInfo pick{"side_art_picture", kSideArtPage, "Side art picture",
                                      "Which picture: as the game has them (the first on the left, the second on the right; "
                                      "Split: the first), or one of them for both sides.",
                                      0, {"As the game has them"}};
@@ -287,10 +325,24 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                     names.push_back(name);
                 }
             }
-            // (Follow the stage: where the game's facts say the stage played and it has pictures of two stages or more)
+            // (Follow the stage: where the game's facts say the stage played and it has pictures of two stages or more.
+            // There it is the first choice, the default, and the choices are kept by name (side_art_picture_id): the
+            // numbers of before are read as they were, but for 0, which was the default and is read as the default now)
             if (stages >= 2 && ThisGame().stage) {
-                pick.choices.push_back("Follow the stage");
-                pick.description += " Follow the stage: the stage's own picture while it is played.";
+                pick.choices.insert(pick.choices.begin(), "Follow the stage");
+                pick.description = "Which picture: Follow the stage, the stage's own picture while it is played (the game's "
+                                   "order between them); as the game has them (the first on the left, the second on the "
+                                   "right; Split: the first); or one of them for both sides.";
+                pick.ids = {"follow", "game"};
+                pick.numbered = {"follow", "follow"};
+                for (const std::string &name : names) {
+                    std::string id = "picture-";
+                    for (const char c : name) {
+                        id += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '-';
+                    }
+                    pick.ids.push_back(id);
+                    pick.numbered.push_back(id);
+                }
             }
             pick.choices.insert(pick.choices.end(), names.begin(), names.end());
             if (pick.choices.size() > 2) {
