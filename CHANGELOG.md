@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Pink Sweets: Suicide Club** (`pinkswtssc`), Four Horsemen's 2017 hack of Pink Sweets: three buttons, and the rank
+  and the Zan counter on screen. MAME's set (a clone of pinkswts); in the Library it is in Pink Sweets' tile (its
+  Version list). Pink Sweets' training all holds.
 - **DoDonPachi Dai-Ou-Jou Blue Label** (`ddpdojblue`), retromeister's hack of Black Label: straight into the second
   loop, an extend per stage for a long chain, the BRK counter, full power, Exy chosen, stage 5's continues. Made from
   your Black Label set with the hack's patcher; in the Library it is in Black Label's tile (its Version list).
