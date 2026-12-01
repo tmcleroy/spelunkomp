@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art is made only by the launcher** (Tools > Make side art, every game's at once), never by a game as it plays,
+  so turning Side art on costs nothing while playing. Until a game's pictures are made, its Side art page and a notice
+  say where to make them. Blurred game needs no pictures.
+
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
   were on are all on, as before.
