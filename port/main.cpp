@@ -4045,7 +4045,7 @@ int main(int argc, char **argv) {
 
         // Run-ahead: the game run on unseen for the picture a few frames from now (the controls as they are), then put
         // back as it was
-        if (unseen && unseenFrames % 20 != 1) {
+        if (unseen && unseenFrames % 20 != 1 && !sideArtAt.count(frameCount)) { // (a side art moment is made even in a frame not shown)
             hw.Sound().clear();
             continue; // (not shown)
         }
