@@ -9,7 +9,8 @@
 //   the sprites drawn over it (DX DY: where the part goes in the picture, as the board's screen has it, unturned).
 // - ArtFinder (the headless runner's --find-art FOLDER): each frame's draws (Blitter::record), the pieces whose
 //   source and destination keep the same offset joined into one bitmap, and bitmaps drawn edge to edge on the screen
-//   sharing a whole edge (pages of 256) joined into one picture; each a quarter of the screen or larger, drawn on the
+//   sharing a whole edge (pages of 256) joined into one picture, and runs of tiles of one kind drawn edge to edge
+//   (each its own source) one picture too; each a quarter of the screen or larger, drawn on the
 //   screen, written to FOLDER as a PNG the first time its pixels are seen (a place seen with new pixels at most
 //   kMostPerPlace times, a run at most kMostFiles), with index.txt: a line each, the file, the frames it was drawn in
 //   (first, last, how many) and the moment to put in game.cfg. What it finds is the game's large bitmaps, art and
@@ -124,6 +125,7 @@ public:
 
     std::string folder;
     int rotate = 0;
+    uint64_t logFrame = ~0ull; // (--find-art-log: that frame's draws, each a line, to stderr)
 
     // After a frame the board ran with blitter.record on (and its draws then cleared here)
     void Frame(spelunk::Blitter &blitter, uint64_t frame) {
@@ -135,11 +137,85 @@ public:
         std::vector<std::tuple<int, int, int, int>> targets; // (each draw's destination: VRAM drawn into is no bitmap)
         for (const Blitter::Draw &d : blitter.draws) {
             const int w = (d.width & 0x1FFF) + 1, h = (d.height & 0x0FFF) + 1;
+            if (frame == logFrame) {
+                fprintf(stderr, "draw: source %d %d, %d x %d, to %d %d, attr %04X\n", d.srcX & 0x1FFF, d.srcY & 0x0FFF, w, h, d.dstX, d.dstY, d.attr);
+            }
             targets.emplace_back(d.dstX, d.dstY, w, h);
             if (w * h >= 16 * 16 && !(d.attr & 0xC00)) { // (flipped pieces are not laid out as a bitmap is)
                 pieces.push_back({d.srcX & 0x1FFF, d.srcY & 0x0FFF, w, h, d.dstX, d.dstY});
             }
         }
+        // (0: a picture drawn as tiles, each its own part of VRAM: a run of draws one after another of one kind, none
+        // over another, joined where they touch edge to edge, nearly every source a different one. Deathsmiles'
+        // portraits, in tiles of 32 x 32 and strips)
+        std::vector<std::vector<VramPart>> tiled;
+        auto closeRun = [&](std::vector<VramPart> &cells) {
+            if (cells.size() < 12) {
+                cells.clear();
+                return;
+            }
+            std::vector<int> joined(cells.size());
+            for (size_t k = 0; k < joined.size(); k++) {
+                joined[k] = static_cast<int>(k);
+            }
+            auto top = [&](int k) {
+                while (joined[k] != k) {
+                    k = joined[k] = joined[joined[k]];
+                }
+                return k;
+            };
+            for (size_t k = 0; k < cells.size(); k++) {
+                for (size_t m = k + 1; m < cells.size(); m++) {
+                    const VramPart &p = cells[k], &q = cells[m];
+                    const int ox = std::min(p.dx + p.w, q.dx + q.w) - std::max(p.dx, q.dx);
+                    const int oy = std::min(p.dy + p.h, q.dy + q.h) - std::max(p.dy, q.dy);
+                    if ((ox == 0 && oy > 0) || (oy == 0 && ox > 0)) {
+                        joined[top(static_cast<int>(k))] = top(static_cast<int>(m));
+                    }
+                }
+            }
+            std::map<int, std::vector<VramPart>> groups;
+            for (size_t k = 0; k < cells.size(); k++) {
+                groups[top(static_cast<int>(k))].push_back(cells[k]);
+            }
+            for (auto &[g, parts] : groups) {
+                std::map<std::tuple<int, int, int, int>, int> sources;
+                int x0 = 1 << 30, y0 = 1 << 30, x1 = -(1 << 30), y1 = -(1 << 30);
+                long long area = 0;
+                for (const VramPart &p : parts) {
+                    sources[{p.x, p.y, p.w, p.h}]++;
+                    x0 = std::min(x0, p.dx);
+                    y0 = std::min(y0, p.dy);
+                    x1 = std::max(x1, p.dx + p.w);
+                    y1 = std::max(y1, p.dy + p.h);
+                    area += static_cast<long long>(p.w) * p.h;
+                }
+                // (a few sources twice: blank tiles; a pattern of one tile is no picture)
+                if (parts.size() >= 12 && sources.size() * 10 >= parts.size() * 8 && area >= kLeast &&
+                    area * 2 >= static_cast<long long>(x1 - x0) * (y1 - y0)) {
+                    tiled.push_back(parts);
+                }
+            }
+            cells.clear();
+        };
+        std::vector<VramPart> run;
+        uint16_t runAttr = 0;
+        for (const Blitter::Draw &d : blitter.draws) {
+            const int w = (d.width & 0x1FFF) + 1, h = (d.height & 0x0FFF) + 1;
+            const bool tile = w >= 8 && h >= 8 && w <= 64 && h <= 64 && !(d.attr & 0xC00);
+            const VramPart cell{d.srcX & 0x1FFF, d.srcY & 0x0FFF, w, h, d.dstX, d.dstY};
+            const bool over = std::any_of(run.begin(), run.end(), [&](const VramPart &p) {
+                return p.dx < cell.dx + w && cell.dx < p.dx + p.w && p.dy < cell.dy + h && cell.dy < p.dy + p.h;
+            });
+            if (!tile || d.attr != runAttr || over) {
+                closeRun(run);
+            }
+            if (tile) {
+                run.push_back(cell);
+                runAttr = d.attr;
+            }
+        }
+        closeRun(run);
         blitter.ClearRecord();
         std::vector<int> group(pieces.size());
         for (size_t i = 0; i < group.size(); i++) {
@@ -242,6 +318,9 @@ public:
             pictures[proot(static_cast<int>(i))].push_back(bitmaps[i].part);
         }
         const int cx = static_cast<int>(blitter.clipX), cy = static_cast<int>(blitter.clipY);
+        for (size_t t = 0; t < tiled.size(); t++) {
+            pictures[-1 - static_cast<int>(t)] = tiled[t];
+        }
         for (auto &[r, parts] : pictures) {
             int x0 = 1 << 30, y0 = 1 << 30, x1 = -(1 << 30), y1 = -(1 << 30);
             long long area = 0;
