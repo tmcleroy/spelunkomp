@@ -9,11 +9,11 @@
 //   the sprites drawn over it (DX DY: where the part goes in the picture, as the board's screen has it, unturned).
 // - ArtFinder (the headless runner's --find-art FOLDER): each frame's draws (Blitter::record), the pieces whose
 //   source and destination keep the same offset joined into one bitmap, and bitmaps drawn edge to edge on the screen
-//   (not over one another) joined into one picture; each a quarter of the screen or larger, drawn on the screen,
-//   written to FOLDER as a PNG the first time its pixels are seen (a place seen with new pixels at most kMostPerPlace
-//   times), with index.txt: a line each, the file, the frames it was drawn in (first, last, how many) and the moment
-//   to put in game.cfg. What it finds is the game's large bitmaps, art and stage backgrounds alike: the pictures are
-//   looked at to choose.
+//   sharing a whole edge (pages of 256) joined into one picture; each a quarter of the screen or larger, drawn on the
+//   screen, written to FOLDER as a PNG the first time its pixels are seen (a place seen with new pixels at most
+//   kMostPerPlace times, a run at most kMostFiles), with index.txt: a line each, the file, the frames it was drawn in
+//   (first, last, how many) and the moment to put in game.cfg. What it finds is the game's large bitmaps, art and
+//   stage backgrounds alike: the pictures are looked at to choose.
 #pragma once
 
 #include "../machine/blitter.h"
@@ -120,6 +120,7 @@ class ArtFinder {
 public:
     static constexpr int kLeast = spelunk::Blitter::kScreenWidth * spelunk::Blitter::kScreenHeight / 4; // (pixels)
     static constexpr int kMostPerPlace = 6;
+    static constexpr size_t kMostFiles = 150; // (a run's: more are counted, not written)
 
     std::string folder;
     int rotate = 0;
@@ -229,7 +230,8 @@ public:
                 const VramPart &p = bitmaps[a].part, &q = bitmaps[b].part;
                 const int ox = std::min(p.dx + p.w, q.dx + q.w) - std::max(p.dx, q.dx);
                 const int oy = std::min(p.dy + p.h, q.dy + q.h) - std::max(p.dy, q.dy);
-                const bool sideBySide = (ox == 0 && oy * 2 >= std::min(p.h, q.h)) || (oy == 0 && ox * 2 >= std::min(p.w, q.w));
+                // (a whole edge shared: the pages of one picture, not two pictures that happen to touch)
+                const bool sideBySide = (ox == 0 && p.dy == q.dy && p.h == q.h) || (oy == 0 && p.dx == q.dx && p.w == q.w);
                 if (sideBySide) {
                     pic[proot(static_cast<int>(a))] = proot(static_cast<int>(b));
                 }
@@ -279,7 +281,8 @@ public:
                     static_cast<unsigned long long>(s.last), s.frames, static_cast<unsigned long long>(s.first), s.where.c_str());
         }
         fclose(f);
-        fprintf(stderr, "find-art: %zu pictures in %s\n", m_seen.size(), folder.c_str());
+        fprintf(stderr, "find-art: %zu pictures in %s%s\n", m_seen.size(), folder.c_str(),
+                m_over ? (" (" + std::to_string(m_over) + " more not written: the most a run writes)").c_str() : "");
     }
 
 private:
@@ -291,6 +294,7 @@ private:
     };
     std::vector<Seen> m_seen;
     std::map<std::string, int> m_perPlace;
+    size_t m_over = 0;
 
     void Note(const std::vector<uint16_t> &vram, uint64_t frame, const std::vector<VramPart> &parts) {
         using spelunk::Blitter;
@@ -320,6 +324,10 @@ private:
         const std::string where = WriteVramParts(parts);
         int &n = m_perPlace[where];
         if (n >= kMostPerPlace) {
+            return;
+        }
+        if (m_seen.size() >= kMostFiles) {
+            m_over++;
             return;
         }
         n++;
