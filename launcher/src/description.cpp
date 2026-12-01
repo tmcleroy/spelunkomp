@@ -42,6 +42,8 @@ launcher::Description describe_game(const char *config) {
             beside = ", with " + list + " beside it if it is a split set";
         }
     }
+    // (a set the player makes, as a hack's from its patcher: how, game.cfg's rom_how)
+    const std::string how = get("rom_how").empty() ? std::string() : " " + get("rom_how");
     launcher::Description d;
     d.original = "in the arcade";
     // (the launcher shows only what is set before a game starts: port/main.cpp's --list-features marks them; the board's
@@ -57,13 +59,13 @@ launcher::Description describe_game(const char *config) {
 #ifdef __ANDROID__
     // (Android: the set is copied into the app's folder; the screen's controls have a Menu button, and Back opens it)
     d.file_intro = keep("Choose your own copy of the game: the arcade ROM set " + set + ".zip or .7z (" + name + ")" + beside +
-                        ". Only this version works. It is copied into the app's folder.\n\nWhile playing, Back or the screen's "
+                        ". Only this version works." + how + " It is copied into the app's folder.\n\nWhile playing, Back or the screen's "
                         "Menu button, or Guide (or Start and Select together) on a gamepad, opens the in-game menu.");
     d.file_empty = keep("None chosen. Choose " + set + ".zip or " + set + ".7z.");
 #else
     d.file_intro = keep("Choose your own copy of the game: the arcade ROM set " + set + ".zip or .7z (" + name +
-                        ")" + beside +
-                        ". Only this version works. The files stay where they are: the launcher only reads them.");
+                        ")" + beside + ". Only this version works." + how +
+                        " The files stay where they are: the launcher only reads them.");
     d.file_empty = keep("None chosen. Drop " + set + ".zip or .7z here, or choose it.");
 #endif
     d.file_not_set_up = "The game isn't set up yet. Open the launcher (without --play) once to choose your ROM set.";
