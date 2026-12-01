@@ -2543,6 +2543,11 @@ int main(int argc, char **argv) {
     // again with the frame's number once stopped (pauseShown)
     int steps = 0, stepHeld = 0;
     bool pauseShown = true;
+    // (the menu closed: the game held the Game page's Countdown after the menu, its seconds, with a countdown over it,
+    // so the player is ready)
+    const size_t resumeCountdownAt = FeatureIndex("resume_countdown");
+    uint64_t resumeAt = 0;
+    bool menuWasOpen = false;
     auto stop = [&](bool on) {
         paused = on;
         steps = 0;
@@ -3635,6 +3640,7 @@ int main(int argc, char **argv) {
         }
         if (menu.IsOpen()) {
             controls.menuShown = true;
+            menuWasOpen = true;
             drawMenu();
             show(shown, frozenW, frozenH);
             SDL_Delay(16);
@@ -3642,6 +3648,33 @@ int main(int argc, char **argv) {
             arcade.Menu(); // (the menu's time is not the game's: the rates measured, and the frame delay, start again)
             pauseShown = !paused; // (stopped, the picture comes back from under the menu)
             continue;
+        }
+        if (menuWasOpen) {
+            menuWasOpen = false;
+            const int seconds = resumeCountdownAt < features.size() && !netOn && running ? features[resumeCountdownAt] : 0;
+            resumeAt = seconds > 0 ? SDL_GetTicksNS() + static_cast<uint64_t>(seconds) * 1000000000ull : 0;
+        }
+        if (resumeAt) {
+            const uint64_t now = SDL_GetTicksNS();
+            if (now < resumeAt) {
+                const uint64_t left = (resumeAt - now + 999999999ull) / 1000000000ull; // (the seconds still to wait)
+                int w = 0, h = 0;
+                canvasSize(w, h);
+                hud.Begin(w, h, menuTurnNow(), compactMenu());
+                hud.Text(0.5f, 0.45f, 0, "RESUMING IN " + std::to_string(left), 0xFFB469FFu); // (pink: red in the low byte)
+                hud.Changed();
+                hw.SetOverlay(hud);
+                if (shading) {
+                    shading->SetOverlay(hud.pixels.data(), hud.width, hud.height);
+                }
+                turnPicture(!useGpu && !shading);
+                presentPicture();
+                SDL_Delay(16);
+                next = std::chrono::steady_clock::now();
+                arcade.Menu(); // (held: as the menu's time)
+                continue;
+            }
+            resumeAt = 0;
         }
         if (stepTestAt && frameCount == stepTestAt && !paused) {
             fprintf(stderr, "step test: stopped at frame %llu, %llu frames on one at a time\n", static_cast<unsigned long long>(frameCount),

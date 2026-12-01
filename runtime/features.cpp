@@ -90,6 +90,11 @@ namespace {
              "With run-ahead at 2 frames or more, or Auto, Light is Full. Off: the processor rests as it will. The game plays exactly "
              "the same with any.",
              0, {"Full", "Light", "Off"}, {"full", "light", "rest"}, {"", "rest", "full"}},
+            // (port/main.cpp's resumeAt: the choice's number is the seconds)
+            {"resume_countdown", "Game", "Countdown after the menu",
+             "When the menu closes (a state loaded, or only closed), the game waits this long with a countdown over it before "
+             "it goes on, so you are ready. Off: it goes on at once.",
+             0, {"Off", "1 second", "2 seconds", "3 seconds", "4 seconds", "5 seconds"}},
             {"input_lag", "Display", "Input lag readout",
              "At the bottom of the picture: how many frames the game itself takes to show a press (found in play, by running "
              "the next frames from one moment with the stick pushed and without, unseen, every few seconds), what run-ahead "
