@@ -286,8 +286,8 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
         list.push_back({"side_art", kSideArtPage, "Side art",
                         "What fills the space beside the picture: the game's own pictures (its title screen, and in some games "
                         "the pictures between its stages), or a blur of the game itself. On: one each side. Split: one picture across both sides, its left half "
-                        "on the left and its right half on the right. Made from your ROM set the first time (a few seconds, "
-                        "unseen), kept in the game's folder (side-art/); your own left.png, right.png or split.png there is "
+                        "on the left and its right half on the right. Made from your ROM set by the launcher's Tools > Make side art "
+                        "(every game's at once; never by the game as it plays), kept in the game's folder (side-art/); your own left.png, right.png or split.png there is "
                         "shown instead. Blurred game: no pictures needed, in any game: each side shows the game's own picture as "
                         "it plays, enlarged to cover the side, blurred and dimmed, never over the picture (drawn by the "
                         "graphics card, nothing read back: no lag). With the gadgets on too, they are drawn over it.",
