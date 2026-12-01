@@ -342,6 +342,11 @@ struct Controls {
     uint32_t scripted[2] = {0, 0}, scriptedSystem = 0; // (checks: --press and --system)
     uint64_t reads = 0;
     bool attract = false; // (attract mode: the game is given no controls; the port's loop ends it at Start or a coin)
+    // (the menu was shown: what is still held when it closes, the press that chose Load state say, is not the game's
+    // until let go)
+    bool menuShown = false;
+    uint32_t heldOver[2] = {0, 0};
+    uint32_t NotHeldOver(int player, uint32_t bits) const { return menuShown ? 0 : bits & ~heldOver[player]; }
 
     // The controls given instead of the host's (a replay, a game run unseen): players 1 and 2, then the switches
     const uint32_t *forced = nullptr;
@@ -359,8 +364,8 @@ struct Controls {
         if (touch && touch->Shown()) {
             return false; // (the touch screen's controls are read once a frame, a tap lasting some frames: not asked twice)
         }
-        const uint32_t p1 = port::BoundBits(*table, *bindings, 0, keys, pads[0]);
-        const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
+        const uint32_t p1 = NotHeldOver(0, port::BoundBits(*table, *bindings, 0, keys, pads[0]));
+        const uint32_t p2 = NotHeldOver(1, port::BoundBits(*table, *bindings, 1, keys, pads[1]));
         out[0] = (p1 & kBoardBits) | scripted[0];
         out[1] = (p2 & kBoardBits) | scripted[1];
         out[2] = scriptedSystem;
@@ -396,7 +401,16 @@ struct Controls {
             touch->Feed(); // (the fingers as they are now, as the keys are: no frame later)
             p1 |= touch->Read(false);
         }
-        const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
+        uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
+        if (menuShown) {
+            menuShown = false;
+            heldOver[0] = p1;
+            heldOver[1] = p2;
+        }
+        heldOver[0] &= p1;
+        heldOver[1] &= p2;
+        p1 &= ~heldOver[0];
+        p2 &= ~heldOver[1];
         board->inputs[0] = (p1 & kBoardBits) | scripted[0];
         board->inputs[1] = (p2 & kBoardBits) | scripted[1];
         if (!features) {
@@ -3620,6 +3634,7 @@ int main(int argc, char **argv) {
             continue;
         }
         if (menu.IsOpen()) {
+            controls.menuShown = true;
             drawMenu();
             show(shown, frozenW, frozenH);
             SDL_Delay(16);
