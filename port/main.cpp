@@ -2588,7 +2588,9 @@ int main(int argc, char **argv) {
                                                       : ThisGame().stage(*board));
             int ow = 0, oh = 0;
             SDL_GetWindowSizeInPixels(window, &ow, &oh);
-            if (sideArt.Frame(place(), ow, oh)) {
+            // (below the gadgets' panels where they are on too, so that neither is over the other)
+            const bool panels = !gadgets.pixels.empty();
+            if (sideArt.Frame(place(), ow, oh, panels ? gadgets.bottom[0] : 0, panels ? gadgets.bottom[1] : 0)) {
                 gadgetsStale = true;
             }
         } else if (sideArt.Off()) {
