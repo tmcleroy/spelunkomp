@@ -22,6 +22,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Side art, the DonPachi games**: Dai-Ou-Jou, its Black Label and SDOJ show each stage's own clear illustration
   for Follow the stage (SDOJ's taken straight from video memory, clean of the tally); the pictures of the stage with
   only the ship (SDOJ, Dai-Ou-Jou, Black Label) are gone. Bee Storm's pilot cards no longer catch the select's timer.
+- **Side art, Ibara, Ibara Kuro, Pink Sweets and Muchi Muchi Pork!**: their portraits, title and cast pictures taken
+  straight from video memory; Pink Sweets' and Muchi Muchi Pork!'s boss cards as Boss pictures. None of the four has a
+  picture of its own for each stage, so none has Follow the stage. A side art picture made in a frame that Straight to
+  the boss does not show is no longer missed.
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
   were on are all on, as before.
