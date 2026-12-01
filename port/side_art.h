@@ -56,7 +56,7 @@ struct SideArtPlan {
     std::vector<SideArtMoment> moments;
     std::string features, press;
     std::string Key() const { // (what the pictures were made from: they are made again when it changes)
-        std::string key = "4|" + features + "|" + press;
+        std::string key = "5|" + features + "|" + press;
         for (const SideArtMoment &m : moments) {
             key += "|" + m.name + ":" + std::to_string(m.frame) + ":" + std::to_string(m.x) + "," + std::to_string(m.y) + "," +
                    std::to_string(m.w) + "," + std::to_string(m.h) + ":" + m.features + ":" + m.press;
