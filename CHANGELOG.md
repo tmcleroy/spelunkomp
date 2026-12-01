@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art, Espgaluda II's stage pictures**: each stage's clear illustration (Stage 1 to 5) and the opening's view,
+  clean from the board's video memory; Follow the stage now works there.
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
   were on are all on, as before.
