@@ -124,6 +124,7 @@ declarations: docs/TOOLKIT.md.
 | DoDonPachi II: Bee Storm (`ddp2`) | Difficulty, Fighter life, Hidden stage limit, Continue, Demo sound |
 | DoDonPachi Dai-Ou-Jou (`ddpdoj`) | Difficulty, Extend, Ship stock, Rapid fire (shot C), Continue, Demo sound |
 | DoDonPachi Dai-Ou-Jou Black Label (`ddpdojblk`) | Difficulty, Extend, Ship stock, Rapid fire (shot C), Continue, Demo sound |
+| DoDonPachi Dai-Ou-Jou Blue Label (`ddpdojblue`) | Difficulty, Extend, Ship stock, Rapid fire (shot C), Continue, Demo sound |
 | Dangun Feveron (`dfeveron`) | Game difficulty, Extend, Hero counts, C button, Continue, Advertise sound |
 | DonPachi (US 1.12) (`donpachi`) | Game difficulty, Extend, Hero counts, C button, Continue, Advertise sound |
 | DonPachi (`donpachij`) | Game difficulty, Extend, Hero counts, C button, Continue, Advertise sound |

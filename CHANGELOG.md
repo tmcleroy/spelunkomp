@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **DoDonPachi Dai-Ou-Jou Blue Label** (`ddpdojblue`), retromeister's hack of Black Label: straight into the second
+  loop, an extend per stage for a long chain, the BRK counter, full power, Exy chosen, stage 5's continues. Made from
+  your Black Label set with the hack's patcher; in the Library it is in Black Label's tile (its Version list).
 - **Series pills and one tile per game in the Library**: Filter & Sort has a pill for each series (DoDonPachi,
   Mushihimesama, Espgaluda, Deathsmiles, Ibara) and Other. A game's other versions are folded into its tile and chosen
   in its Version list: Dai-Fukkatsu Ver 1.0 under Ver 1.5, DonPachi US under DonPachi, Futari Ver 1.0 under Ver 1.5,
