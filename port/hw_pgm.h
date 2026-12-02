@@ -126,16 +126,33 @@ struct Hw {
     // names), each where the chip puts it, back to front, over the backdrop's colour. A sprites layer may name the
     // least size of the sprites kept, "sprites:128": only those at least that many pixels across and down as the chip
     // has them (the illustrations the PGM games draw as one big sprite, clean of the HUD's small ones over them and of
-    // the ship and bullets). False: a name it does not know
+    // the ship and bullets); and palettes left out, "sprites!12,7" (a select screen's banner, timer and name plate,
+    // big sprites of their own palettes over the art). False: a name it does not know
     bool LayerArt(const std::string &names, std::vector<uint32_t> &out) {
         bool want[4] = {}; // (sprites-behind, background, sprites, text: the chip's order, back first)
         int least[4] = {};  // (the sprites': the least size kept)
+        uint32_t dropped = 0; // (the sprites' palettes left out)
         static const char *const kNames[4] = {"sprites-behind", "background", "sprites", "text"};
         size_t from = 0;
         while (from <= names.size()) {
             const size_t to = std::min(names.find('+', from), names.size());
             std::string name = names.substr(from, to - from);
             int size = 0;
+            const bool filtered = name.find_first_of(":!") != std::string::npos;
+            if (const size_t bang = name.find('!'); bang != std::string::npos) {
+                // ("!12,7": the sprites in those palettes left out, the menus' and readouts' drawn over the art)
+                for (const char *c = name.c_str() + bang + 1; *c;) {
+                    const long palette = strtol(c, const_cast<char **>(&c), 10);
+                    if (palette >= 0 && palette < 32) {
+                        dropped |= 1u << palette;
+                    }
+                    c += *c == ',';
+                    if (*c && !(*c >= '0' && *c <= '9')) {
+                        break;
+                    }
+                }
+                name.resize(bang);
+            }
             if (const size_t colon = name.find(':'); colon != std::string::npos) {
                 size = atoi(name.c_str() + colon + 1);
                 name.resize(colon);
@@ -144,8 +161,8 @@ struct Hw {
             for (int n = 0; n < 4; n++) {
                 which = name == kNames[n] ? n : which;
             }
-            if (which < 0 || (size && which != 0 && which != 2)) {
-                fprintf(stderr, "side art: no layer \"%s\" (background, sprites-behind[:SIZE], sprites[:SIZE], text)\n", name.c_str());
+            if (which < 0 || (filtered && which != 0 && which != 2)) {
+                fprintf(stderr, "side art: no layer \"%s\" (background, sprites-behind[:SIZE][!PALETTES], sprites[:SIZE][!PALETTES], text)\n", name.c_str());
                 return false;
             }
             want[which] = true;
@@ -169,7 +186,8 @@ struct Hw {
         for (size_t n = 0; n < video.shown.size(); n++) {
             const Igs023::Sprite &s = video.shown[n];
             const int layer = s.pri ? 0 : 1;
-            if (!want[layer * 2] || static_cast<int>(s.width * 16) < least[layer * 2] || static_cast<int>(s.height) < least[layer * 2]) {
+            if (!want[layer * 2] || static_cast<int>(s.width * 16) < least[layer * 2] || static_cast<int>(s.height) < least[layer * 2] ||
+                (s.color < 32 && (dropped >> s.color & 1))) {
                 continue;
             }
             int x = 0, y = 0, w = 0, h = 0;
