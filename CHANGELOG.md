@@ -10,6 +10,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   them. **Follow the stage** shows a stage with several pictures ("Stage N", "Stage N b", "Stage N c"): the first on
   the left, the second on the right, and with more than two the right side moves on every 8 seconds.
 
+- **Akai Katana side art**: the stage-clear illustrations (two or three for each of the five stages, so Follow the
+  stage shows them), made from your ROM set. DoDonPachi Dai-Fukkatsu has no stage illustrations (its stages end on a
+  score tally), so it keeps its title and launch pictures.
 - **Pink Sweets: Suicide Club** (`pinkswtssc`), Four Horsemen's 2017 hack of Pink Sweets: three buttons, and the rank
   and the Zan counter on screen. MAME's set (a clone of pinkswts); in the Library it is in Pink Sweets' tile (its
   Version list). Pink Sweets' training all holds.
