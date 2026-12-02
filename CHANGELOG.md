@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **The menu's Test menu opens the test menu in every game.** It (and a tap of F2) held the board's test switch for
+  one second, and DoDonPachi, DonPachi and most CV1000 games look for it held longer, as the boards do, so it only
+  opened when chosen again and again. One press is now held five seconds, and a note says the menu is on its way.
+
 ## 0.7.0-beta.1
 
 Side art beside the picture in every game, each stage's own illustration made from your ROM set, or the game
