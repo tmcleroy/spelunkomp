@@ -4,6 +4,8 @@
 #include "game.h"
 
 #include <cctype>
+#include <cstdio>
+#include <set>
 
 #include "../recomp-common/menu_turn.h"
 #include "board_settings.h"
@@ -310,6 +312,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                                      0, {"As the game has them"}};
             std::vector<std::string> names;
             int stages = 0;
+            std::set<int> stageNumbers;
             for (int i = 1; i <= 32; i++) {
                 const std::string moment = GameConfigValue(("side_art_" + std::to_string(i)).c_str());
                 if (!moment.empty()) {
@@ -317,7 +320,11 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
                     while (!name.empty() && name.back() == ' ') {
                         name.pop_back();
                     }
-                    stages += name.rfind("Stage ", 0) == 0 ? 1 : 0;
+                    // ("Stage 2 b" and "Stage 2 c" are more pictures of stage 2, not more stages)
+                    int number = 0;
+                    if (name.rfind("Stage ", 0) == 0 && sscanf(name.c_str() + 6, "%d", &number) == 1 && stageNumbers.insert(number).second) {
+                        stages++;
+                    }
                     names.push_back(name);
                 }
             }
