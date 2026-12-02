@@ -181,6 +181,7 @@ Please don't attach ROM sets, save states or anything else from the game.
 | Start, coin | Enter, 5 | Start, Select |
 | In-game menu | Esc or F1 | Guide, or Start and Select together |
 | Save, load a state | F5, F9 | (the menu) |
+| Record a replay or end it, play one | F8, Shift+F8 | (the menu) |
 | Pause, a frame on | P, O | (stopped) right trigger |
 | Set the practice point, back to it, replay | `\`, Backspace, `]` | right shoulder, left shoulder, right stick click |
 | Rewind (hold), fast forward (hold) | R, Tab | left trigger, right trigger |

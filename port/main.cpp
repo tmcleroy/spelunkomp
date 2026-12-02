@@ -1687,6 +1687,56 @@ int main(int argc, char **argv) {
     auto statePath = [&](int slot) { return (savesFolder.empty() ? std::string(".") : savesFolder) + "/state" + std::to_string(slot) + ".bin"; };
     const std::string stateHeader = Hw::kStateHeader + gameId;
     auto replayPath = [&](int slot) { return (savesFolder.empty() ? std::string(".") : savesFolder) + "/replay" + std::to_string(slot) + ".bin"; };
+    // (Record replay or its end (1), or Play replay (2), with the Replay slot's file: the menu's rows, F8 and Shift+F8)
+    auto replayAsk = [&](int wanted) {
+        replayWanted = wanted;
+        const size_t slotAt = FeatureIndex("replay_slot"); // (the Replays page's own: 0 is the first)
+        replayWantedPath = replayPath(1 + (slotAt < features.size() ? features[slotAt] : 0));
+    };
+    // A replay file: this header, when it was written, its frames and its body's size, then the body (the kept
+    // features, the board's state, the frames, the end's hash) compressed; the first part alone says what is in a slot
+    const std::string replayHeader = "spelunkomp replay 2 " + stateHeader; // (a board state's layout of another build: not this one's)
+    struct ReplayInfo {
+        bool ours = false; // (this game's and build's)
+        int64_t when = 0;  // (time_t)
+        uint64_t frames = 0, bodySize = 0;
+    };
+    auto replayInfoOf = [&](Archive &ar) {
+        ReplayInfo info;
+        uint64_t length = 0;
+        ar.Pod(length);
+        std::string header(length < 256 ? length : 0, ' ');
+        ar.Bytes(header.data(), header.size());
+        ar.Pod(info.when);
+        ar.Pod(info.frames);
+        ar.Pod(info.bodySize);
+        info.ours = ar.Ok() && header == replayHeader;
+        return info;
+    };
+    // (the Replay slot's choices: what each slot holds, read again each time the menu opens)
+    auto replaySlotLabel = [&](int slot) {
+        std::vector<uint8_t> head(1024);
+        FILE *f = fopen(replayPath(slot).c_str(), "rb");
+        if (!f) {
+            return std::to_string(slot) + "  (empty)";
+        }
+        head.resize(fread(head.data(), 1, head.size(), f));
+        fclose(f);
+        Archive ar(head, false);
+        const ReplayInfo info = replayInfoOf(ar);
+        if (!info.ours) {
+            return std::to_string(slot) + "  (another version)";
+        }
+        const int seconds = static_cast<int>(info.frames * std::chrono::duration<double>(Hw::kFrameTime).count());
+        char words[64];
+        const std::time_t when = static_cast<std::time_t>(info.when);
+        char stamp[24] = "";
+        if (const std::tm *local = std::localtime(&when)) {
+            std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M", local);
+        }
+        snprintf(words, sizeof words, "%d  %d:%02d  %s", slot, seconds / 60, seconds % 60, stamp);
+        return std::string(words);
+    };
     auto saveState = [&](int slot) {
         std::vector<uint8_t> data;
         Archive ar(data, true);
@@ -1804,10 +1854,10 @@ int main(int argc, char **argv) {
     // (the Replays page's: ReplayRun)
     const recomp::MenuCommand replayRecordRow{kReplaysPage, "Record replay",
                                               "Records your play from now into the Replay slot below, until this row again (or "
-                                              "a state loaded, a reset, quitting). Rewind takes it back with the game."};
+                                              "a state loaded, a reset, quitting). Rewind takes it back with the game. F8 too."};
     const recomp::MenuCommand replayPlayRow{kReplaysPage, "Play replay",
                                             "Plays the replay in the Replay slot below, with the Game page and cheats it was "
-                                            "recorded with. Rewind, slow motion and frame advance work in it."};
+                                            "recorded with. Rewind, slow motion and frame advance work in it. Shift+F8 too."};
     // (the Scene export page's: port/scene.h)
     const recomp::MenuCommand sceneRow{kScenePage, "Save scene",
                                        "Saves the picture as it is now, and each of the board's layers by itself (its tile layers and its "
@@ -1907,6 +1957,16 @@ int main(int argc, char **argv) {
         ownChoices = recomp::shaders::MakeChoices(recomp::shaders::Find(folders.game, folders.shared), ownShader);
         menuConfig.features[ownAt].choices = ownChoices.labels;
         menuConfig.features[ownAt].description = recomp::shaders::MenuDescription(folders.shared, folders.game);
+    };
+    // (the Replay slot's row: what each slot holds now)
+    auto replaySlotRow = [&]() {
+        for (size_t at = 0; at < menuConfig.features.size(); at++) {
+            if (menuFeature(at) == FeatureIndex("replay_slot")) {
+                for (size_t c = 0; c < menuConfig.features[at].choices.size(); c++) {
+                    menuConfig.features[at].choices[c] = replaySlotLabel(static_cast<int>(c) + 1);
+                }
+            }
+        }
     };
     {
         recomp::MenuConfig &mc = menuConfig;
@@ -2109,7 +2169,7 @@ int main(int argc, char **argv) {
     // Why a key or button can't be a hotkey: it plays the game, or is one of this program's own ("": it can)
     auto hotkeyTaken = [&](recomp::Hotkey hk) -> std::string {
         static const SDL_Scancode own[] = {SDL_SCANCODE_P, SDL_SCANCODE_O, SDL_SCANCODE_T, SDL_SCANCODE_F2, SDL_SCANCODE_F3, SDL_SCANCODE_F5,
-                                           SDL_SCANCODE_F6, SDL_SCANCODE_F7, SDL_SCANCODE_F9, SDL_SCANCODE_F11, SDL_SCANCODE_F12,
+                                           SDL_SCANCODE_F6, SDL_SCANCODE_F7, SDL_SCANCODE_F8, SDL_SCANCODE_F9, SDL_SCANCODE_F11, SDL_SCANCODE_F12,
                                            SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS};
         if (hk.key != SDL_SCANCODE_UNKNOWN && (keyBound(hk.key) || std::find(std::begin(own), std::end(own), hk.key) != std::end(own))) {
             return "That key plays the game.";
@@ -2342,6 +2402,7 @@ int main(int argc, char **argv) {
         TurnTo(picture.data(), turnNow(), frozenW, frozenH, frozen);
         standMenu();
         ownMenuRow(); // (the presets there now)
+        replaySlotRow();
         menu.Configure(menuConfig);
         menuConfigured = true;
         menu.Open();
@@ -2739,9 +2800,7 @@ int main(int argc, char **argv) {
             } else if (chosen.id == attractCommand) {
                 attractWanted = true;
             } else if (chosen.id == replayCommand || chosen.id == replayCommand + 1) {
-                replayWanted = chosen.id == replayCommand ? 1 : 2;
-                const size_t slotAt = FeatureIndex("replay_slot"); // (the Replays page's own: 0 is the first)
-                replayWantedPath = replayPath(1 + (slotAt < features.size() ? features[slotAt] : 0));
+                replayAsk(chosen.id == replayCommand ? 1 : 2);
             } else if (chosen.id >= firstGameCommand) {
                 gameCommandWanted = chosen.id - firstGameCommand;
             } else {
@@ -2823,7 +2882,6 @@ int main(int argc, char **argv) {
     };
 
     // ---- Replay files (ReplayRun): in the saves folder, a slot each as the save states have (the menu's Slot) ----
-    const std::string replayHeader = "spelunkomp replay 1 " + stateHeader; // (a board state's layout of another build: not this one's)
     // (a feature a replay keeps: one that changes the game, not one the player has their own, as online play has them)
     // (the tools that leave the game as it is, though not each player's own online, are not)
     auto replayKeeps = [&](size_t i) {
@@ -2847,12 +2905,8 @@ int main(int argc, char **argv) {
         replayRun.recording = true;
     };
     auto replayWrite = [&]() {
-        std::vector<uint8_t> data;
-        Archive ar(data, true);
-        std::string header = replayHeader;
-        uint64_t length = header.size();
-        ar.Pod(length);
-        ar.Bytes(header.data(), header.size());
+        std::vector<uint8_t> body;
+        Archive bodyAr(body, true);
         std::string kept; // (name=value lines: read back by name, so a feature added since leaves the rest in place)
         for (size_t i = 0; i < replayRun.features.size(); i++) {
             if (replayKeeps(i)) {
@@ -2860,10 +2914,28 @@ int main(int argc, char **argv) {
             }
         }
         std::vector<char> text(kept.begin(), kept.end());
-        ar.Vec(text);
-        ar.Vec(replayRun.state);
-        ar.Vec(replayRun.frames);
-        ar.Pod(replayRun.endHash);
+        bodyAr.Vec(text);
+        bodyAr.Vec(replayRun.state);
+        bodyAr.Vec(replayRun.frames);
+        bodyAr.Pod(replayRun.endHash);
+        uLongf packedSize = compressBound(static_cast<uLong>(body.size()));
+        std::vector<uint8_t> packed(packedSize);
+        if (compress2(packed.data(), &packedSize, body.data(), static_cast<uLong>(body.size()), Z_BEST_SPEED) != Z_OK) {
+            return false;
+        }
+        packed.resize(packedSize);
+        std::vector<uint8_t> data;
+        Archive ar(data, true);
+        std::string header = replayHeader;
+        uint64_t length = header.size();
+        ar.Pod(length);
+        ar.Bytes(header.data(), header.size());
+        int64_t when = static_cast<int64_t>(std::time(nullptr));
+        uint64_t frames = replayRun.frames.size(), bodySize = body.size();
+        ar.Pod(when);
+        ar.Pod(frames);
+        ar.Pod(bodySize);
+        ar.Vec(packed);
         const std::string temp = replayRun.path + ".new";
         {
             std::error_code error; // (the saves folder, or a check's, made if there is none yet)
@@ -2888,17 +2960,26 @@ int main(int argc, char **argv) {
             return false;
         }
         Archive ar(data, false);
-        uint64_t length = 0;
-        ar.Pod(length);
-        std::string header(length < 256 ? length : 0, ' ');
-        ar.Bytes(header.data(), header.size());
+        const ReplayInfo info = replayInfoOf(ar);
+        std::vector<uint8_t> packed;
+        ar.Vec(packed);
+        // (a body of a size no replay has, from a file damaged, say: not made room for)
+        if (!ar.Ok() || !info.ours || info.bodySize > (uint64_t(1) << 31)) {
+            return false;
+        }
+        std::vector<uint8_t> body(static_cast<size_t>(info.bodySize));
+        uLongf bodySize = static_cast<uLongf>(body.size());
+        if (uncompress(body.data(), &bodySize, packed.data(), static_cast<uLong>(packed.size())) != Z_OK || bodySize != body.size()) {
+            return false;
+        }
+        Archive bodyAr(body, false);
         ReplayRun run;
         std::vector<char> text;
-        ar.Vec(text);
-        ar.Vec(run.state);
-        ar.Vec(run.frames);
-        ar.Pod(run.endHash);
-        if (!ar.Ok() || header != replayHeader) {
+        bodyAr.Vec(text);
+        bodyAr.Vec(run.state);
+        bodyAr.Vec(run.frames);
+        bodyAr.Pod(run.endHash);
+        if (!bodyAr.Ok()) {
             return false;
         }
         std::vector<uint8_t> before; // (kept as it is first, so a state that does not read leaves the game as it was)
@@ -3658,6 +3739,8 @@ int main(int argc, char **argv) {
                 say(saveState(menu.Slot()) ? "STATE SAVED  SLOT " + std::to_string(menu.Slot()) : "STATE NOT SAVED");
             } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F9) {
                 say(loadState(menu.Slot()) ? "STATE LOADED  SLOT " + std::to_string(menu.Slot()) : "NO STATE IN SLOT " + std::to_string(menu.Slot()));
+            } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F8) {
+                replayAsk(e.key.mod & SDL_KMOD_SHIFT ? 2 : 1); // (F8: Record replay or its end; Shift+F8: Play replay)
             } else if (e.type == SDL_EVENT_KEY_DOWN && (e.key.scancode == SDL_SCANCODE_F6 || e.key.scancode == SDL_SCANCODE_F7)) {
                 menu.SetSlot(menu.Slot() + (e.key.scancode == SDL_SCANCODE_F7 ? 1 : -1));
                 say("SLOT " + std::to_string(menu.Slot()));
@@ -4212,6 +4295,12 @@ int main(int argc, char **argv) {
             char words[48];
             snprintf(words, sizeof words, "REPLAY  %d:%02d / %d:%02d", at / 60, at % 60, all / 60, all % 60);
             note = words;
+            noteFrames = 2;
+        }
+        if (replayRun.recording && noteFrames <= 2) {
+            // (while it records, how long so far: after the note that it began, until it ends)
+            const int at = static_cast<int>(replayRun.frames.size() * std::chrono::duration<double>(Hw::kFrameTime).count());
+            note = "REC  " + std::to_string(at / 60) + ":" + (at % 60 < 10 ? "0" : "") + std::to_string(at % 60);
             noteFrames = 2;
         }
         controls.forced = unseen         ? unseenControls.held
