@@ -208,7 +208,13 @@ namespace {
             // (the Replays page's: port/main.cpp's ReplayRun; which file Record replay and Play replay use, their own
             // slots, not the save states')
             {"replay_slot", "Replays", "Replay slot", "Which replay Record replay records into and Play replay plays.", 0,
-             {"1", "2", "3", "4", "5", "6", "7", "8", "9"}},
+             [] {
+                 std::vector<std::string> slots; // (1 to 99, as the save states' Slot)
+                 for (int i = 1; i <= 99; i++) {
+                     slots.push_back(std::to_string(i));
+                 }
+                 return slots;
+             }()},
         };
         return features;
     }
