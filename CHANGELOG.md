@@ -8,6 +8,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **The menu's Test menu opens the test menu in every game.** It (and a tap of F2) held the board's test switch for
   one second, and DoDonPachi, DonPachi and most CV1000 games look for it held longer, as the boards do, so it only
   opened when chosen again and again. One press is now held five seconds, and a note says the menu is on its way.
+- **Library, Filter & Sort**: the boards (Hardware) have a row of their own with Series and Sort, under the search, and
+  **Reset filters** turns every filter off and empties the search.
+- **Deathsmiles and its MegaBlack Label, side art**: the "Stage N" pictures are gone (they were the stages' backgrounds
+  in play, not illustrations), and Follow the stage with them. The title and the characters stay.
 
 ## 0.7.0-beta.1
 
