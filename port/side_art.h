@@ -8,22 +8,41 @@
 //
 //   side_art_1 = Title | 2650 | 0 0 240 244      (its name, the frame, then the part kept: x y width height, in the
 //                                                 picture as the player sees it, stood up; none: all of it)
+//   side_art_4 = Stage 3 | 4830 | vram 4096 0 320 240   (or parts of VRAM as they are at that frame, x y width
+//                                                 height, more joined by + with where each goes: "vram 3840 256 256 256
+//                                                 0 0 + 4096 256 192 256 256 0": a bitmap the game draws, clean of what
+//                                                 is drawn over it, stood up as the screen is. CV1000 only; the
+//                                                 headless runner's --find-art finds them: port/art_finder.h)
+//   side_art_6 = Stage 1 | 9000 | layers background 0 84 224 340
+//                                                (or only some of the board's layers, as the scene export takes them
+//                                                apart, joined by +, back to front as the board has them, over its
+//                                                backdrop colour; then, as before, the part kept of the picture stood
+//                                                up: an illustration clean of the HUD and sprites over it. PGM:
+//                                                background, sprites-behind, sprites, text, a sprites layer with
+//                                                ":N" only its sprites at least N pixels both ways and "!P,Q" those
+//                                                of palettes P and Q left out; port/hw_pgm.h's LayerArt)
 //   side_art_3 = Stage 2 | 4830 | 0 34 240 268 | start_stage=2
 //                                                (then, if it needs them, the features of a run of its own, as
 //                                                 side_art_features names them, and that run's controls, as
 //                                                 side_art_press: none, side_art_press's. The moments that need the
 //                                                 same are made in one run, and each set of them in a run of its own)
+//   side_art_5 = Stage 2 b | 4900 | ...           (a second picture of stage 2, "Stage 2 c" a third: Follow the stage
+//                                                 shows the first on the left and the second on the right; more
+//                                                 than two, the right one moves on every 8 seconds)
 //   side_art_2 = ...                              (up to 32: the first on the left, the second on the right)
 //   side_art_features = start_stage=2             (the features the run has, as --features names them; free play always)
 //   side_art_press = 3000:4:0x10 4100:2:0x10:2    (the controls held, as --press: FRAME:COUNT:BITS[:PLAYER]; a
-//                                                 FRAME:COUNT:BITS written s... is the switches', as --system)
+//                                                 FRAME:COUNT:BITS written s... is the switches', as --system;
+//                                                 FRAME:COUNT:BITS:PLAYER:EVERY:UNTIL pressed again every EVERY
+//                                                 frames up to frame UNTIL)
 //
 // The pictures go to the game's folder (side-art/: <name>.png, and side-art.txt, which says which game.cfg's moments
 // they were made for and each one's pixel shape). A player's own left.png or right.png there is shown in that side's
 // place instead of what was made, and split.png for Split. Shown one each side, or one split across both sides (its
 // left half on the left), each fitted whole over a blurred copy of itself or made to fill its side. Drawn on the
-// window's layer as the gadgets are (port/gadgets.h), with them over it where both are on (With), while the touch
-// controls show nothing; never over the picture, never read by or written to the board.
+// window's layer as the gadgets are (port/gadgets.h), with them over it where both are on (With; each picture fits
+// below their panels, Frame), while the touch controls show nothing; never over the picture, never read by or
+// written to the board.
 #pragma once
 
 #include <SDL3/SDL.h>
@@ -50,16 +69,19 @@ struct SideArtMoment {
     std::string Run() const { return features + "\n" + press; } // (moments with the same are made in one run)
     uint64_t frame = 0;
     int x = 0, y = 0, w = 0, h = 0; // (w 0: the whole picture)
+    std::string vram;               // (else: parts of VRAM, as port/art_finder.h's ReadVramParts reads them)
+    std::string layers;             // (or: only these of the board's layers, "background+text", Hw::LayerArt's)
 };
 
 struct SideArtPlan {
     std::vector<SideArtMoment> moments;
     std::string features, press;
     std::string Key() const { // (what the pictures were made from: they are made again when it changes)
-        std::string key = "4|" + features + "|" + press;
+        std::string key = "5|" + features + "|" + press;
         for (const SideArtMoment &m : moments) {
             key += "|" + m.name + ":" + std::to_string(m.frame) + ":" + std::to_string(m.x) + "," + std::to_string(m.y) + "," +
-                   std::to_string(m.w) + "," + std::to_string(m.h) + ":" + m.features + ":" + m.press;
+                   std::to_string(m.w) + "," + std::to_string(m.h) + (m.vram.empty() ? "" : "v" + m.vram) +
+                   (m.layers.empty() ? "" : "l" + m.layers) + ":" + m.features + ":" + m.press;
         }
         return key;
     }
@@ -96,7 +118,17 @@ inline SideArtPlan ReadSideArtPlan(const std::map<std::string, std::string> &con
         m.name = fields[0];
         m.frame = strtoull(fields[1].c_str(), nullptr, 0);
         if (fields.size() > 2) {
-            sscanf(fields[2].c_str(), "%d %d %d %d", &m.x, &m.y, &m.w, &m.h);
+            if (fields[2].rfind("vram", 0) == 0) {
+                m.vram = fields[2].substr(4);
+            } else if (fields[2].rfind("layers", 0) == 0) {
+                // ("layers NAMES [X Y W H]": the names, then the part kept as for a whole picture)
+                char names[256] = {};
+                if (sscanf(fields[2].c_str() + 6, "%255s %d %d %d %d", names, &m.x, &m.y, &m.w, &m.h) >= 1) {
+                    m.layers = names;
+                }
+            } else {
+                sscanf(fields[2].c_str(), "%d %d %d %d", &m.x, &m.y, &m.w, &m.h);
+            }
         }
         if (fields.size() > 3) {
             m.features = fields[3];
@@ -200,22 +232,43 @@ public:
     // left, the second on the right; split: the first); with `follow` the stage's own picture (a moment named "Stage
     // N") for both sides while that stage is played (`stage`: the game's, 0 the first, -1 none played), the game's
     // order otherwise
-    void Choose(bool split, bool fill, int picture, bool follow, int stage) {
+    // (A stage with several pictures, "Stage N", "Stage N b", "Stage N c": the first on the left, the second on the
+    // right; with more than two, the right one moves on to the next every 8 seconds (`seconds`: any steady clock). A
+    // stage with one picture: that one on both sides.)
+    void Choose(bool split, bool fill, int picture, bool follow, int stage, double seconds = 0) {
         int picked = picture; // (a made picture's place, or -1: the game's order)
+        int pickedRight = -1; // (-1: the same as `picked`)
         if (follow) {
             picked = -1;
             if (stage >= 0) {
+                std::vector<int> of; // (this stage's pictures, in game.cfg's order)
                 for (size_t i = 0; i < m_stageOf.size(); i++) {
                     if (m_stageOf[i] == stage + 1 && i < m_made.size() && !m_made[i].pixels.empty()) {
-                        picked = static_cast<int>(i);
+                        of.push_back(static_cast<int>(i));
+                    }
+                }
+                if (stage != m_followStage) {
+                    m_followStage = stage;
+                    m_followSince = seconds; // (the right side starts at the second picture)
+                }
+                if (!of.empty()) {
+                    picked = of[0];
+                    if (of.size() == 2) {
+                        pickedRight = of[1];
+                    } else if (of.size() > 2) {
+                        const size_t turn = static_cast<size_t>(std::max(0.0, seconds - m_followSince) / 8.0);
+                        pickedRight = of[1 + turn % (of.size() - 1)];
                     }
                 }
             }
+        } else {
+            m_followStage = -1;
         }
-        if (split != m_split || fill != m_fill || picked != m_picked) {
+        if (split != m_split || fill != m_fill || picked != m_picked || pickedRight != m_pickedRight) {
             m_split = split;
             m_fill = fill;
             m_picked = picked;
+            m_pickedRight = pickedRight;
             m_shapeW = m_shapeH = -1;
         }
     }
@@ -239,7 +292,8 @@ public:
                     Read(SideArtPath(folder) / file, aspect, a);
                     m_made.push_back(std::move(a));
                     int stage = 0;
-                    m_stageOf.push_back(sscanf(file.c_str(), "stage-%d.png", &stage) == 1 ? stage : 0);
+                    // ("stage-2.png", "stage-2-b.png": the stage's number, whatever follows it)
+                    m_stageOf.push_back(sscanf(file.c_str(), "stage-%d", &stage) == 1 ? stage : 0);
                 }
             }
         }
@@ -265,20 +319,31 @@ public:
     }
 
     // The layer for a window of ow x oh pixels with the picture at `picture`: true if it is new (to be handed on);
-    // nothing to show (no room, no pictures): pixels empty
-    bool Frame(const SDL_FRect &picture, int ow, int oh) {
+    // nothing to show (no room, no pictures): pixels empty. `topLeft`, `topRight`: how far down the window (in its
+    // pixels) the gadgets' panels reach on that side (port/gadgets.h; 0 none): each picture fits in the room below
+    // them, its blurred copy still filling the side under the panels
+    bool Frame(const SDL_FRect &picture, int ow, int oh, int topLeft = 0, int topRight = 0) {
         const int px0 = static_cast<int>(std::floor(picture.x)), px1 = static_cast<int>(std::ceil(picture.x + picture.w));
-        if (ow == m_shapeW && oh == m_shapeH && px0 == m_px0 && px1 == m_px1) {
+        if (ow == m_shapeW && oh == m_shapeH && px0 == m_px0 && px1 == m_px1 && topLeft == m_topLeft && topRight == m_topRight) {
             return false;
         }
         m_shapeW = ow;
         m_shapeH = oh;
         m_px0 = px0;
         m_px1 = px1;
+        m_topLeft = topLeft;
+        m_topRight = topRight;
         // (made at most about 1080 lines high, smoothed up to the window)
         const int s = std::max(1, (oh + 1079) / 1080);
         width = (ow + s - 1) / s;
         height = (oh + s - 1) / s;
+        // (the room the gadgets leave, in the layer's pixels: a side with less than a third of its height left is
+        // drawn whole as before, the panels over it)
+        auto below = [&](int top) {
+            const int t = (top + s - 1) / s;
+            return t > 0 && height - t >= height / 3 ? t : 0;
+        };
+        const int tl = below(topLeft), tr = below(topRight);
         const int left = px0 / s, right = (px1 + s - 1) / s;
         const int least = std::max(8, height / 12); // (a side narrower than this: none there)
         const Art *picked = m_picked >= 0 && static_cast<size_t>(m_picked) < m_made.size() && !m_made[m_picked].pixels.empty()
@@ -289,7 +354,8 @@ public:
             l = r = !m_whole.pixels.empty() ? &m_whole : picked ? picked : Made(0);
         } else {
             l = !m_left.pixels.empty() ? &m_left : picked ? picked : Made(0);
-            r = !m_right.pixels.empty() ? &m_right : picked ? picked : Made(1) ? Made(1) : l;
+            const Art *pr = m_pickedRight >= 0 ? Made(static_cast<size_t>(m_pickedRight)) : nullptr;
+            r = !m_right.pixels.empty() ? &m_right : pr ? pr : picked ? picked : Made(1) ? Made(1) : l;
         }
         const bool drawLeft = l && left >= least, drawRight = r && width - right >= least;
         if (!drawLeft && !drawRight) {
@@ -301,19 +367,21 @@ public:
         if (m_split) {
             // (one picture across both sides, its halves against the game's picture: as large as both sides allow,
             // the narrower side's room deciding, so that the halves are the same size)
+            // (and below the lower of the two sides' gadgets)
             const int room = std::min(drawLeft ? left : width - right, drawRight ? width - right : left);
+            const int top = std::max(tl, tr);
             if (drawLeft) {
-                Panel(*l, 0, left, 0.0, 0.5, +1, room);
+                Panel(*l, 0, left, 0.0, 0.5, +1, room, top);
             }
             if (drawRight) {
-                Panel(*r, right, width, 0.5, 1.0, -1, room);
+                Panel(*r, right, width, 0.5, 1.0, -1, room, top);
             }
         } else {
             if (drawLeft) {
-                Panel(*l, 0, left, 0.0, 1.0, 0, left);
+                Panel(*l, 0, left, 0.0, 1.0, 0, left, tl);
             }
             if (drawRight) {
-                Panel(*r, right, width, 0.0, 1.0, 0, width - right);
+                Panel(*r, right, width, 0.0, 1.0, 0, width - right, tr);
             }
         }
         return true;
@@ -375,8 +443,9 @@ private:
     std::vector<int> m_stageOf; // (each made picture's stage, from its name "Stage N"; 0: none)
     Art m_left, m_right, m_whole; // (the player's own)
     bool m_split = false, m_fill = false;
-    int m_picked = -1;
-    int m_shapeW = -1, m_shapeH = -1, m_px0 = 0, m_px1 = 0;
+    int m_picked = -1, m_pickedRight = -1, m_followStage = -1;
+    double m_followSince = 0;
+    int m_shapeW = -1, m_shapeH = -1, m_px0 = 0, m_px1 = 0, m_topLeft = 0, m_topRight = 0;
 
     static bool Read(const std::filesystem::path &path, double aspect, Art &art) {
         std::error_code e;
@@ -426,13 +495,14 @@ private:
     // whole, as large as fits (with a margin, none for split), centred, or against the game's picture (`toward`: +1 the
     // side's right edge, -1 its left). Fill: the part as large as fills the side, cut at the far edges. Its pixels
     // kept square-edged when it is made 2x or more and that is near the size wanted. `room`: the width the scale is
-    // worked out for (split: the narrower side's, so that both halves are the same size)
-    void Panel(const Art &a, int x0, int x1, double u0, double u1, int toward, int room) {
-        const int pw = x1 - x0, ph = height;
+    // worked out for (split: the narrower side's, so that both halves are the same size). `top`: the rows at the top
+    // the part keeps clear of (the gadgets' panels there); the blurred fill still covers them
+    void Panel(const Art &a, int x0, int x1, double u0, double u1, int toward, int room, int top = 0) {
+        const int pw = x1 - x0, ph = height, roomH = height - top;
         const double partW = a.w * a.aspect * (u1 - u0), partH = a.h; // (the part's shape as the screen shows it)
         // (the scale: fill the side, or fit in it)
         const int margin = m_fill || toward != 0 ? 0 : std::max(2, room / 16);
-        const double want = m_fill ? std::max(room / partW, ph / partH) : std::min((room - 2.0 * margin) / partW, (ph - 2.0 * margin) / partH);
+        const double want = m_fill ? std::max(room / partW, roomH / partH) : std::min((room - 2.0 * margin) / partW, (roomH - 2.0 * margin) / partH);
         if (want <= 0) {
             return;
         }
@@ -440,8 +510,8 @@ private:
         const bool sharp = whole >= 2 && (m_fill ? want / (whole + 1) >= 0.8 : whole / want >= 0.8);
         const double scale = !sharp ? want : m_fill ? whole + 1 : whole;
         const int dw = static_cast<int>(std::lround(partW * scale)), dh = static_cast<int>(std::lround(partH * scale));
-        const int dx = toward > 0 ? x1 - dw : toward < 0 ? x0 : x0 + (pw - dw) / 2, dy = (ph - dh) / 2;
-        if (dw < pw || dh < ph) {
+        const int dx = toward > 0 ? x1 - dw : toward < 0 ? x0 : x0 + (pw - dw) / 2, dy = top + (roomH - dh) / 2;
+        if (dw < pw || dh < ph || top > 0) {
             // (the fill behind where the part does not cover the side: the part cut to the side's shape, 1/12 of its
             // size, smoothed up and darkened to 30%)
             Art small;
@@ -471,7 +541,7 @@ private:
             }
         }
         // (the part, only where it is in the side)
-        for (int y = std::max(0, dy); y < std::min(ph, dy + dh); y++) {
+        for (int y = std::max(top, dy); y < std::min(ph, dy + dh); y++) {
             for (int x = std::max(x0, dx); x < std::min(x1, dx + dw); x++) {
                 const double u = u0 + (x - dx + 0.5) / dw * (u1 - u0), v = (y - dy + 0.5) / dh;
                 uint32_t c;

@@ -694,9 +694,9 @@ void GpuBase::BuildBackdrop(SDL_GPUCommandBuffer *cmd, SDL_GPUGraphicsPipeline *
     Draw(cmd, m_bd[0], false, pipeline, texture, params, &small, false);
     BackdropPass(cmd, nullptr, m_bd[1], m_bd[0], 0, 0, 1, all); // (each a plain halving: the mean of four texels)
     BackdropPass(cmd, nullptr, m_bd[2], m_bd[1], 0, 0, 1, all);
-    // (two rounds of across and down, the taps two texels apart (Light: one): at a sixteenth (Heavy) the picture is
-    // about 90 texels across, and the blur about a twentieth of its width; Medium half that, Light a quarter)
-    const float tap = port::BackdropTap(m_backdropStrength), sx = tap / static_cast<float>(w[2]), sy = tap / static_cast<float>(h[2]);
+    // (two rounds of across and down, the taps a texel apart: at a sixteenth (Heavy) the picture is about 90 texels
+    // across, and the blur about a twentieth of its width; Medium half that, Light a quarter)
+    const float sx = 1.0f / static_cast<float>(w[2]), sy = 1.0f / static_cast<float>(h[2]);
     BackdropPass(cmd, nullptr, m_bd[3], m_bd[2], sx, 0, 1, all);
     BackdropPass(cmd, nullptr, m_bd[2], m_bd[3], 0, sy, 1, all);
     BackdropPass(cmd, nullptr, m_bd[3], m_bd[2], sx, 0, 1, all);
