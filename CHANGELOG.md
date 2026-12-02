@@ -5,6 +5,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.7.0-beta.1
+
+Side art beside the picture in every game, each stage's own illustration made from your ROM set, or the game
+itself blurred; two hacks in the Library (Pink Sweets: Suicide Club, Dai-Ou-Jou Blue Label) with one tile per
+game and series pills; a tabbed in-game menu; CRTs with one setting; Auto run-ahead, rapid shot, the SPEED and FPS
+gadgets, and ROM sets kept as .7z.
+
 - **Side art for the PGM games, from the board's layers**: a picture can be drawn from only some of the board's layers
   and sprites, so DoDonPachi Dai-Ou-Jou, its Black Label and Blue Label show each stage's own clear
   illustration (the one the game holds until the tally), and the ship and element doll select
