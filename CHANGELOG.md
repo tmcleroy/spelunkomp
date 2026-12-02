@@ -9,6 +9,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   **Reset filters** turns every filter off and empties the search.
 - **Deathsmiles and its MegaBlack Label, side art**: the "Stage N" pictures are gone (they were the stages' backgrounds
   in play, not illustrations), and Follow the stage with them. The title and the characters stay.
+- Side art: Pink Sweets: Suicide Club has its two players, a rose sister and six boss cards, not only the title.
+- Side art: Pink Sweets Boss 3's card is whole (its top was a strip of Boss 4's).
+- Side art: Muchi Muchi Pork's Boss 5 "Target enemy" card.
 
 ## 0.7.0-beta.1
 
