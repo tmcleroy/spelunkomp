@@ -1611,6 +1611,7 @@ int main(int argc, char **argv) {
     // exactly. Each frame's controls are kept by the board's frame (from `start`), so rewind and the practice point
     // take the replay back with the game: recording keeps only what led to where the game is, and playing goes on
     // from wherever the game was taken back to
+    constexpr uint32_t kReplayParts = 300, kReplayBlock = 60; // (ReplayRun's check: parts of RAM, frames a block)
     struct ReplayRun {
         bool recording = false, playing = false;
         bool lost = false;           // (the board given another state or made anew: the run ends)
@@ -1619,10 +1620,18 @@ int main(int argc, char **argv) {
         std::vector<int> features;   // (the features then)
         std::vector<FrameControls> frames;
         uint64_t endHash = 0;        // (the board's state hash after the last frame: 0, not known)
-        std::vector<int> own;        // (playing: the player's own values of the features the replay set)
+        std::vector<int> own;        // (played, or taken over: the player's own values of the features the replay set)
         std::string path;
+        // (the check as it goes: each frame a part of the board's RAM hashed, kReplayParts frames going over all of it;
+        // each kReplayBlock frames' hashes made one, kept in the file and compared as it plays)
+        std::vector<uint64_t> parts;  // (by frame from the start, as `frames`)
+        std::vector<uint64_t> blocks; // (playing: the recording's)
+        bool differs = false;         // (playing: a block not as recorded, said once)
+        uint64_t skipTo = 0;          // (playing: run on unseen to this board frame, a jump forward)
+        uint32_t hostBefore = ~0u;    // (playing: the host's controls the frame before: a press is a jump or taking over)
+        uint32_t hintFrames = 0;      // (playing: how long the keys' hint has been shown)
     } replayRun;
-    int replayWanted = 0;            // (1: recording begun or ended, 2: played; at the next frame the game runs)
+    int replayWanted = 0;            // (1: recording begun or ended, 2: played, 3: recorded from power-on; at the next frame the game runs)
     std::string replayWantedPath;
     uint32_t unseenFrames = 0;
     uint8_t late[60] = {};
@@ -1694,8 +1703,8 @@ int main(int argc, char **argv) {
         replayWantedPath = replayPath(1 + (slotAt < features.size() ? features[slotAt] : 0));
     };
     // A replay file: this header, when it was written, its frames and its body's size, then the body (the kept
-    // features, the board's state, the frames, the end's hash) compressed; the first part alone says what is in a slot
-    const std::string replayHeader = "spelunkomp replay 2 " + stateHeader; // (a board state's layout of another build: not this one's)
+    // features, the board's state, the frames, the end's hash, the check's blocks: kReplayBlock) compressed; the first part alone says what is in a slot
+    const std::string replayHeader = "spelunkomp replay 3 " + stateHeader; // (a board state's layout of another build: not this one's)
     struct ReplayInfo {
         bool ours = false; // (this game's and build's)
         int64_t when = 0;  // (time_t)
@@ -1857,7 +1866,16 @@ int main(int argc, char **argv) {
                                               "a state loaded, a reset, quitting). Rewind takes it back with the game. F8 too."};
     const recomp::MenuCommand replayPlayRow{kReplaysPage, "Play replay",
                                             "Plays the replay in the Replay slot below, with the Game page and cheats it was "
-                                            "recorded with. Rewind, slow motion and frame advance work in it. Shift+F8 too."};
+                                            "recorded with. Left, right: 10 s back, on. Start: yours from there (F8: recorded on)."};
+    const recomp::MenuCommand replayPowerOnRow{kReplaysPage, "Record from power-on",
+                                               "Starts the game again and records it from its first frame into the Replay slot "
+                                               "below: a small file, for a whole run. Record replay ends it."};
+    const recomp::MenuCommand replayKeepRow{kReplaysPage, "Keep replay",
+                                            "Copies the Replay slot's replay into the replays folder, named for the game and "
+                                            "when it was recorded, so the slot can be used again."};
+    const recomp::MenuCommand replayFolderRow{kReplaysPage, "Show replays folder",
+                                              "Opens the folder kept replays are in. Copy one to replayN.bin in the saves folder to "
+                                              "play it from slot N."};
     // (the Scene export page's: port/scene.h)
     const recomp::MenuCommand sceneRow{kScenePage, "Save scene",
                                        "Saves the picture as it is now, and each of the board's layers by itself (its tile layers and its "
@@ -1908,6 +1926,11 @@ int main(int argc, char **argv) {
         replayCommand = static_cast<int>(menuConfig.commands.size());
         menuConfig.commands.push_back(replayRecordRow);
         menuConfig.commands.push_back(replayPlayRow);
+        menuConfig.commands.push_back(replayPowerOnRow);
+        menuConfig.commands.push_back(replayKeepRow);
+#ifndef __ANDROID__
+        menuConfig.commands.push_back(replayFolderRow); // (a phone has no file manager to show it in)
+#endif
         sceneCommand = static_cast<int>(menuConfig.commands.size());
         menuConfig.commands.push_back(sceneRow);
         menuConfig.commands.push_back(clipRow);
@@ -2584,6 +2607,35 @@ int main(int argc, char **argv) {
         }
     };
     auto showScenesFolder = [&]() { showFolder(scenesFolder()); };
+    // (the Replays page's Keep replay: the Replay slot's file copied to the replays folder, named for the game and when
+    // it was recorded)
+    auto replaysFolder = [&]() { return (savesFolder.empty() ? std::string(".") : savesFolder) + "/exports/replays/"; };
+    auto keepReplay = [&]() {
+        const size_t slotAt = FeatureIndex("replay_slot");
+        const std::string from = replayPath(1 + (slotAt < features.size() ? features[slotAt] : 0));
+        std::vector<uint8_t> head(1024);
+        FILE *f = fopen(from.c_str(), "rb");
+        if (!f) {
+            say("NO REPLAY IN THAT SLOT");
+            return;
+        }
+        head.resize(fread(head.data(), 1, head.size(), f));
+        fclose(f);
+        Archive ar(head, false);
+        const ReplayInfo info = replayInfoOf(ar);
+        char stamp[32] = "";
+        const std::time_t when = static_cast<std::time_t>(info.when);
+        if (const std::tm *local = std::localtime(&when)) {
+            std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M.%S", local);
+        }
+        const std::string folder = replaysFolder(), name = gameId + " " + stamp + ".bin";
+        std::error_code error;
+        const auto u8 = [](const std::string &s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); };
+        std::filesystem::create_directories(u8(folder), error);
+        std::filesystem::copy_file(u8(from), u8(folder + name), std::filesystem::copy_options::overwrite_existing, error);
+        fprintf(stderr, "replay: %s kept as %s%s%s\n", from.c_str(), folder.c_str(), name.c_str(), error ? " (NOT copied)" : "");
+        say(error ? "REPLAY NOT KEPT" : "REPLAY KEPT  " + name);
+    };
     // Side art's pictures made (port/side_art.h): by this program run again, unseen, a minute or so; Side art takes
     // them, or Export pictures (exportWanted), when it ends. This program: as it was started, where that names its
     // folder, as the launcher's does; else beside the base path (not the base path in a macOS app: its Resources)
@@ -2801,6 +2853,12 @@ int main(int argc, char **argv) {
                 attractWanted = true;
             } else if (chosen.id == replayCommand || chosen.id == replayCommand + 1) {
                 replayAsk(chosen.id == replayCommand ? 1 : 2);
+            } else if (chosen.id == replayCommand + 2) {
+                replayAsk(3); // (power-on: the board made anew, then recorded from there)
+            } else if (chosen.id == replayCommand + 3) {
+                keepReplay();
+            } else if (chosen.id == replayCommand + 4) {
+                showFolder(replaysFolder());
             } else if (chosen.id >= firstGameCommand) {
                 gameCommandWanted = chosen.id - firstGameCommand;
             } else {
@@ -2918,6 +2976,17 @@ int main(int argc, char **argv) {
         bodyAr.Vec(replayRun.state);
         bodyAr.Vec(replayRun.frames);
         bodyAr.Pod(replayRun.endHash);
+        std::vector<uint64_t> blocks; // (each kReplayBlock frames' part hashes made one)
+        for (size_t b = 0; (b + 1) * kReplayBlock <= replayRun.parts.size(); b++) {
+            uint64_t h = 0xCBF29CE484222325ull;
+            bool known = true;
+            for (size_t i = b * kReplayBlock; i < (b + 1) * kReplayBlock; i++) {
+                known = known && replayRun.parts[i];
+                h = (h ^ replayRun.parts[i]) * 0x100000001B3ull;
+            }
+            blocks.push_back(known ? h : 0); // (0: a frame not hashed, not compared)
+        }
+        bodyAr.Vec(blocks);
         uLongf packedSize = compressBound(static_cast<uLong>(body.size()));
         std::vector<uint8_t> packed(packedSize);
         if (compress2(packed.data(), &packedSize, body.data(), static_cast<uLong>(body.size()), Z_BEST_SPEED) != Z_OK) {
@@ -2979,6 +3048,7 @@ int main(int argc, char **argv) {
         bodyAr.Vec(run.state);
         bodyAr.Vec(run.frames);
         bodyAr.Pod(run.endHash);
+        bodyAr.Vec(run.blocks);
         if (!bodyAr.Ok()) {
             return false;
         }
@@ -3012,6 +3082,10 @@ int main(int argc, char **argv) {
             }
             at = end + 1;
         }
+        const size_t inputDisplay = FeatureIndex(ToolkitFeature::InputDisplay);
+        if (inputDisplay < features.size()) {
+            features[inputDisplay] = 1; // (what was pressed, shown while it plays; the player's own again after)
+        }
         run.path = path;
         run.playing = true;
         replayRun = std::move(run);
@@ -3028,12 +3102,12 @@ int main(int argc, char **argv) {
                     wrote ? "written to" : "NOT written to", replayRun.path.c_str());
             say(wrote ? "REPLAY SAVED" : "REPLAY NOT SAVED");
         }
-        if (replayRun.playing) {
-            replayRun.playing = false;
-            for (size_t i = 0; i < features.size() && i < replayRun.own.size(); i++) {
-                features[i] = replayKeeps(i) ? replayRun.own[i] : features[i];
-            }
+        replayRun.playing = false;
+        const size_t inputDisplay = FeatureIndex(ToolkitFeature::InputDisplay);
+        for (size_t i = 0; i < features.size() && i < replayRun.own.size(); i++) {
+            features[i] = replayKeeps(i) || i == inputDisplay ? replayRun.own[i] : features[i];
         }
+        replayRun.own.clear();
         replayRun.lost = false;
     };
     // (an online match: the boot run here and now on both sides, from the power-on both have, before the match's first
@@ -3855,6 +3929,10 @@ int main(int argc, char **argv) {
             resetWanted = true;
         }
         gameCommandWanted = -1;
+        if (replayWanted == 3 && netOn) {
+            replayWanted = 0; // (Record from power-on: not online)
+        }
+        resetWanted = resetWanted || replayWanted == 3;
         if (resetWanted) {
             resetWanted = false;
             endAttract();
@@ -4150,7 +4228,7 @@ int main(int argc, char **argv) {
         }
         const uint32_t toolsPressed = tools & ~toolsBefore;
         toolsBefore = tools;
-        if (!rewindOn && timeline.Begun()) {
+        if (!rewindOn && !replayRun.playing && timeline.Begun()) {
             timeline.Clear();
         }
         if (!pointOn && point.IsSet()) {
@@ -4271,13 +4349,82 @@ int main(int argc, char **argv) {
             const int wanted = replayWanted;
             replayWanted = 0;
             const bool wasRecording = replayRun.recording;
-            replayStop(true);
-            if (wanted == 2) {
-                say(replayPlay(replayWantedPath) ? "REPLAY" : "NO REPLAY IN THAT SLOT (OR ONE FROM ANOTHER VERSION)");
-            } else if (!wasRecording) {
-                replayBegin(replayWantedPath);
-                say("RECORDING A REPLAY");
+            if (wanted == 1 && replayRun.playing) {
+                // (recording while one plays: taken over, and recorded on from here, the replay's frames before kept, into
+                // the Replay slot's file; its features as they are, the player's own again at its end)
+                const uint64_t done = board->frame - replayRun.start;
+                replayRun.frames.resize(std::min<uint64_t>(done, replayRun.frames.size()));
+                replayRun.parts.resize(std::min<uint64_t>(done, replayRun.parts.size()));
+                replayRun.features = features;
+                replayRun.playing = false;
+                replayRun.recording = true;
+                replayRun.endHash = 0;
+                replayRun.skipTo = 0;
+                replayRun.path = replayWantedPath;
+                fprintf(stderr, "replay: taken over at frame %llu, recorded on\n", static_cast<unsigned long long>(board->frame));
+                say("YOURS FROM HERE  RECORDING");
+            } else {
+                replayStop(true);
+                if (wanted == 2) {
+                    say(replayPlay(replayWantedPath) ? "REPLAY" : "NO REPLAY IN THAT SLOT (OR ONE FROM ANOTHER VERSION)");
+                } else if (wanted == 3) {
+                    replayBegin(replayWantedPath); // (the board just made anew: the replay begins at power-on)
+                    say("RECORDING FROM POWER-ON");
+                } else if (!wasRecording) {
+                    replayBegin(replayWantedPath);
+                    say("RECORDING A REPLAY");
+                }
             }
+        }
+        if (replayRun.playing) {
+            // (while one plays the game's controls are not the game's: left and right jump 10 seconds, Start takes over)
+            SDL_PumpEvents();
+            const bool *keys = SDL_GetKeyboardState(nullptr);
+            const uint32_t host = port::BoundBits(table, bindings, 0, keys, controls.pads[0]) | port::BoundBits(table, bindings, 1, keys, controls.pads[1]) |
+                                  controls.scripted[0] | controls.scripted[1]; // (a check's --press too, as the tools' buttons)
+            const uint32_t pressed = host & ~replayRun.hostBefore;
+            replayRun.hostBefore = host;
+            const uint64_t jump = static_cast<uint64_t>(10 / std::chrono::duration<double>(Hw::kFrameTime).count());
+            const uint64_t end = replayRun.start + replayRun.frames.size();
+            if (pressed & port::kStartBit) {
+                // (the replay's features kept while the game goes on, the player's own again at a state loaded or a reset;
+                // the input display as the player had it)
+                replayRun.playing = false;
+                fprintf(stderr, "replay: taken over at frame %llu\n", static_cast<unsigned long long>(board->frame));
+                const size_t inputDisplay = FeatureIndex(ToolkitFeature::InputDisplay);
+                if (inputDisplay < features.size() && inputDisplay < replayRun.own.size()) {
+                    features[inputDisplay] = replayRun.own[inputDisplay];
+                }
+                say("YOURS FROM HERE");
+            } else if (pressed & 0x08) {
+                replayRun.skipTo = std::min(std::max(replayRun.skipTo, board->frame) + jump, end); // (pressed again: 10 s more)
+                fprintf(stderr, "replay: on from frame %llu to %llu\n", static_cast<unsigned long long>(board->frame),
+                        static_cast<unsigned long long>(replayRun.skipTo));
+                say("+10 S");
+            } else if (pressed & 0x04) {
+                // (back through rewind's moments, kept while one plays; past them, from the replay's start, run on unseen)
+                const uint64_t to = board->frame > replayRun.start + jump ? board->frame - jump : replayRun.start;
+                while (board->frame > to && hw.TimelineStepBack()) {
+                }
+                if (board->frame > to) {
+                    std::vector<uint8_t> state = replayRun.state;
+                    Archive ar(state, false);
+                    board->Serialize(ar);
+                    hw.AfterLoad();
+                    hw.ToolsLost();
+                    aheadForget();
+                }
+                fprintf(stderr, "replay: back to frame %llu (%s), on to %llu\n", static_cast<unsigned long long>(board->frame),
+                        board->frame == replayRun.start ? "its start" : "rewind's moments", static_cast<unsigned long long>(to));
+                replayRun.skipTo = board->frame < to ? to : 0;
+                if (audio) {
+                    SDL_ClearAudioStream(audio);
+                }
+                say("-10 S");
+            }
+        }
+        if (replayRun.skipTo && (!replayRun.playing || board->frame >= replayRun.skipTo)) {
+            replayRun.skipTo = 0;
         }
         const bool replayFrame = replayRun.playing && board->frame >= replayRun.start && board->frame - replayRun.start < replayRun.frames.size();
         if (replayRun.playing && !replayFrame) {
@@ -4292,8 +4439,13 @@ int main(int argc, char **argv) {
         if (replayFrame && noteFrames <= 2) {
             const double seconds = std::chrono::duration<double>(Hw::kFrameTime).count();
             const int at = static_cast<int>((board->frame - replayRun.start) * seconds), all = static_cast<int>(replayRun.frames.size() * seconds);
-            char words[48];
-            snprintf(words, sizeof words, "REPLAY  %d:%02d / %d:%02d", at / 60, at % 60, all / 60, all % 60);
+            char words[64];
+            if (replayRun.hintFrames < 240) {
+                replayRun.hintFrames++; // (its first seconds: the keys it has)
+                snprintf(words, sizeof words, "REPLAY  LEFT, RIGHT: 10 S   START: TAKE OVER");
+            } else {
+                snprintf(words, sizeof words, "REPLAY  %d:%02d / %d:%02d", at / 60, at % 60, all / 60, all % 60);
+            }
             note = words;
             noteFrames = 2;
         }
@@ -4337,7 +4489,7 @@ int main(int argc, char **argv) {
         const uint64_t boardFrom = SDL_GetTicksNS();
         hw.BeforeFrame();
         board->RunFrame();
-        lateFrame = hw.AfterFrame(rewindOn);
+        lateFrame = hw.AfterFrame(rewindOn || replayRun.playing);
         boardTime.ns += SDL_GetTicksNS() - boardFrom;
         boardTime.count++;
         }
@@ -4376,6 +4528,28 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        if ((replayRun.recording || replayRun.playing) && !netOn && !frameTaken && board->frame > replayRun.start &&
+            board->frame - replayRun.start <= replayRun.frames.size()) {
+            // (the check: a part of RAM hashed for this frame, 0 for any not hashed; playing, each block compared)
+            const uint64_t k = board->frame - replayRun.start - 1;
+            replayRun.parts.resize(k, 0);
+            replayRun.parts.push_back(board->StateHashPart(static_cast<uint32_t>(k % kReplayParts), kReplayParts));
+            const uint64_t b = k / kReplayBlock;
+            if (replayRun.playing && !replayRun.differs && (k + 1) % kReplayBlock == 0 && b < replayRun.blocks.size() && replayRun.blocks[b]) {
+                uint64_t h = 0xCBF29CE484222325ull;
+                bool known = true;
+                for (uint64_t i = b * kReplayBlock; i <= k; i++) {
+                    known = known && replayRun.parts[i];
+                    h = (h ^ replayRun.parts[i]) * 0x100000001B3ull;
+                }
+                if (known && h != replayRun.blocks[b]) {
+                    replayRun.differs = true;
+                    const int at = static_cast<int>(b * kReplayBlock * std::chrono::duration<double>(Hw::kFrameTime).count());
+                    fprintf(stderr, "replay: not as recorded from frame %llu\n", static_cast<unsigned long long>(replayRun.start + b * kReplayBlock));
+                    say("NOT AS RECORDED FROM " + std::to_string(at / 60) + ":" + (at % 60 < 10 ? "0" : "") + std::to_string(at % 60));
+                }
+            }
+        }
         hw.CheckFrame(frameCount);
         if (!netOn && !frameTaken && !controls.readThisFrame) {
             controls.Read(); // (a frame in which the game read nothing: the switches still follow the host)
@@ -4407,9 +4581,9 @@ int main(int argc, char **argv) {
 
         // Run-ahead: the game run on unseen for the picture a few frames from now (the controls as they are), then put
         // back as it was
-        if (unseen && unseenFrames % 20 != 1) {
+        if ((unseen && unseenFrames % 20 != 1) || (replayRun.skipTo && board->frame % 20 != 0)) {
             hw.Sound().clear();
-            continue; // (not shown)
+            continue; // (not shown; a replay's jump forward likewise)
         }
         if (booting && !pictures && !shots.count(frameCount) && !sideArtAt.count(frameCount) && !windowShots.count(frameCount) && !ramDumps.count(frameCount) &&
             std::none_of(menuTests.begin(), menuTests.end(), [&](const MenuTest &t) { return t.frame == frameCount; })) {
@@ -4432,7 +4606,7 @@ int main(int argc, char **argv) {
             continue; // (straight to the title: the boot not shown; a check's picture of a frame of it still is)
         }
         // (nor stopped, a frame on at a time, slowed or faster: there the frame shown is the game's own, as cps2recomp's)
-        const bool aheadMay = !(checkVideo || rewinding || unseen || booting || paused || speed != recomp::layout::kFull);
+        const bool aheadMay = !(checkVideo || rewinding || unseen || booting || paused || replayRun.skipTo || speed != recomp::layout::kFull);
         const int ahead = aheadMay ? aheadSet() : 0;
         const bool wantPixels = (!useGpu && !shading) || pictures || shots.count(frameCount) || sideArtAt.count(frameCount);
         uint32_t aheadHeld[3] = {};
@@ -4664,7 +4838,7 @@ int main(int argc, char **argv) {
         boardNsSeen = boardTime.ns;
         boardCountSeen = boardTime.count;
         // (a moment of the timeline is kept once the frame is on show, so keeping it never holds the picture up)
-        if (rewindOn && !rewinding && (!timeline.Begun() || timeline.Frames() >= kMomentFrames)) {
+        if ((rewindOn || replayRun.playing) && !rewinding && (!timeline.Begun() || timeline.Frames() >= kMomentFrames)) {
             timed("keep", [&] { hw.TimelineKeep(); });
         }
 

@@ -241,6 +241,24 @@ uint64_t Cv1000::StateHash() const {
     return h;
 }
 
+uint64_t Cv1000::StateHashPart(uint32_t part, uint32_t parts) const {
+    uint64_t h = 0xCBF29CE484222325ull;
+    const size_t words = (boardD ? 0x1000000 : 0x800000) / 8;
+    for (size_t i = words * part / parts * 8; i < words * (part + 1) / parts * 8; i += 8) {
+        uint64_t v;
+        std::memcpy(&v, &ram[i], 8);
+        h = (h ^ v) * 0x100000001B3ull;
+    }
+    if (part == 0) {
+        for (uint32 r : cpu.R) {
+            h = (h ^ r) * 0x100000001B3ull;
+        }
+        h = (h ^ cpu.PC) * 0x100000001B3ull;
+        h = (h ^ cpu.cycles) * 0x100000001B3ull;
+    }
+    return h;
+}
+
 // Everything of the board but main RAM, VRAM's pixels and the sound chip
 void Cv1000::SerializeSmall(Archive &ar) {
     cpu.Serialize(ar);

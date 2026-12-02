@@ -144,6 +144,8 @@ public:
 
     // A hash of what the game can see (work RAM, the CPU's registers, the video chip, the Z80's RAM), for comparing runs
     uint64_t StateHash() const;
+    // Part `part` of `parts` of main RAM (part 0 with the CPU's registers): a replay's check, a little each frame
+    uint64_t StateHashPart(uint32_t part, uint32_t parts) const;
     void Serialize(Archive &ar);
     void Redraw();
     // (exact: the sound chips run on meanwhile; `which`: one of two moments kept at once: online play's rollback)

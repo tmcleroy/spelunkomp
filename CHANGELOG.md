@@ -9,7 +9,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
   with the Game page and cheats it was recorded with. Rewind and the practice point take a recording back with the
   game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded. F8 records
   or ends a recording, Shift+F8 plays; `REC` shows while one records, and each slot says how long its replay is and
-  when it was recorded. The files are compressed. `tools/check_replay.sh` checks a replay plays back as recorded.
+  when it was recorded. The files are compressed. While one plays, left and right jump 10 seconds back and on, Start
+  takes over (F8: takes over and records on, the replay's part before kept), and the input display shows what was
+  pressed. **Record from power-on** starts the game again and records the whole run in a small file (about 0.3 MB on a
+  CV1000 game, not 16). **Keep replay** copies a slot's replay into the replays folder, named for the game and when it
+  was recorded. A replay is checked as it plays, a part of the game's RAM each frame: one that goes differently says
+  from when. `tools/check_replay.sh` checks a replay plays back as recorded.
 
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
