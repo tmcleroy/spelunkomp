@@ -181,6 +181,10 @@ struct Hw {
         }
         return port::VramArt(board->blitter.vram, ReadVramParts(parts), degrees, out, outW, outH);
     }
+    // (side art's `layers` moments: the PGM's alone so far, port/hw_pgm.h)
+    bool LayerArt(const std::string &, std::vector<uint32_t> &) {
+        return false;
+    }
 
     // ---- The training tools (runtime/timeline.h): the practice point and rewind ----
     void MakeTools() {

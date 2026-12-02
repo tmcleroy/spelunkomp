@@ -5,6 +5,20 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art for the PGM games, from the board's layers**: a picture can be drawn from only some of the board's layers
+  and sprites, so DoDonPachi Dai-Ou-Jou, its Black Label and Blue Label show each stage's own clear
+  illustration (the one the game holds until the tally), and the ship and element doll select
+  art clean of its arrows and timer; Ketsui each stage's picture from its tally and the pilots' band; Espgaluda its
+  character select and story cards clean of the banner, the timer, the words and the boss's smoke; every title clean of
+  the scores and credits. No picture is a moment of play any more.
+- **Side art for the Mushihime games, from VRAM**: Mushihime-sama, Mushihime-sama 1.5, Futari 1.0 and Futari Black Label
+  (Japan) keep each stage's illustration, and Reco and Palm's select art, clean of the HUD and frames, as the board draws
+  them. **Follow the stage** shows a stage with several pictures ("Stage N", "Stage N b", "Stage N c"): the first on
+  the left, the second on the right, and with more than two the right side moves on every 8 seconds.
+
+- **Akai Katana side art**: the stage-clear illustrations (two or three for each of the five stages, so Follow the
+  stage shows them), made from your ROM set. DoDonPachi Dai-Fukkatsu has no stage illustrations (its stages end on a
+  score tally), so it keeps its title and launch pictures.
 - **Pink Sweets: Suicide Club** (`pinkswtssc`), Four Horsemen's 2017 hack of Pink Sweets: three buttons, and the rank
   and the Zan counter on screen. MAME's set (a clone of pinkswts); in the Library it is in Pink Sweets' tile (its
   Version list). Pink Sweets' training all holds.
@@ -22,6 +36,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Side art, the DonPachi games**: Dai-Ou-Jou, its Black Label and SDOJ show each stage's own clear illustration
   for Follow the stage (SDOJ's taken straight from video memory, clean of the tally); the pictures of the stage with
   only the ship (SDOJ, Dai-Ou-Jou, Black Label) are gone. Bee Storm's pilot cards no longer catch the select's timer.
+- **Side art, Ibara, Ibara Kuro, Pink Sweets and Muchi Muchi Pork!**: their portraits, title and cast pictures taken
+  straight from video memory; Pink Sweets' and Muchi Muchi Pork!'s boss cards as Boss pictures. None of the four has a
+  picture of its own for each stage, so none has Follow the stage. A side art picture made in a frame that Straight to
+  the boss does not show is no longer missed.
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
   were on are all on, as before.

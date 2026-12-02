@@ -13,11 +13,22 @@
 //                                                 0 0 + 4096 256 192 256 256 0": a bitmap the game draws, clean of what
 //                                                 is drawn over it, stood up as the screen is. CV1000 only; the
 //                                                 headless runner's --find-art finds them: port/art_finder.h)
+//   side_art_6 = Stage 1 | 9000 | layers background 0 84 224 340
+//                                                (or only some of the board's layers, as the scene export takes them
+//                                                apart, joined by +, back to front as the board has them, over its
+//                                                backdrop colour; then, as before, the part kept of the picture stood
+//                                                up: an illustration clean of the HUD and sprites over it. PGM:
+//                                                background, sprites-behind, sprites, text, a sprites layer with
+//                                                ":N" only its sprites at least N pixels both ways and "!P,Q" those
+//                                                of palettes P and Q left out; port/hw_pgm.h's LayerArt)
 //   side_art_3 = Stage 2 | 4830 | 0 34 240 268 | start_stage=2
 //                                                (then, if it needs them, the features of a run of its own, as
 //                                                 side_art_features names them, and that run's controls, as
 //                                                 side_art_press: none, side_art_press's. The moments that need the
 //                                                 same are made in one run, and each set of them in a run of its own)
+//   side_art_5 = Stage 2 b | 4900 | ...           (a second picture of stage 2, "Stage 2 c" a third: Follow the stage
+//                                                 shows the first on the left and the second on the right; more
+//                                                 than two, the right one moves on every 8 seconds)
 //   side_art_2 = ...                              (up to 32: the first on the left, the second on the right)
 //   side_art_features = start_stage=2             (the features the run has, as --features names them; free play always)
 //   side_art_press = 3000:4:0x10 4100:2:0x10:2    (the controls held, as --press: FRAME:COUNT:BITS[:PLAYER]; a
@@ -59,6 +70,7 @@ struct SideArtMoment {
     uint64_t frame = 0;
     int x = 0, y = 0, w = 0, h = 0; // (w 0: the whole picture)
     std::string vram;               // (else: parts of VRAM, as port/art_finder.h's ReadVramParts reads them)
+    std::string layers;             // (or: only these of the board's layers, "background+text", Hw::LayerArt's)
 };
 
 struct SideArtPlan {
@@ -68,7 +80,8 @@ struct SideArtPlan {
         std::string key = "5|" + features + "|" + press;
         for (const SideArtMoment &m : moments) {
             key += "|" + m.name + ":" + std::to_string(m.frame) + ":" + std::to_string(m.x) + "," + std::to_string(m.y) + "," +
-                   std::to_string(m.w) + "," + std::to_string(m.h) + (m.vram.empty() ? "" : "v" + m.vram) + ":" + m.features + ":" + m.press;
+                   std::to_string(m.w) + "," + std::to_string(m.h) + (m.vram.empty() ? "" : "v" + m.vram) +
+                   (m.layers.empty() ? "" : "l" + m.layers) + ":" + m.features + ":" + m.press;
         }
         return key;
     }
@@ -107,6 +120,12 @@ inline SideArtPlan ReadSideArtPlan(const std::map<std::string, std::string> &con
         if (fields.size() > 2) {
             if (fields[2].rfind("vram", 0) == 0) {
                 m.vram = fields[2].substr(4);
+            } else if (fields[2].rfind("layers", 0) == 0) {
+                // ("layers NAMES [X Y W H]": the names, then the part kept as for a whole picture)
+                char names[256] = {};
+                if (sscanf(fields[2].c_str() + 6, "%255s %d %d %d %d", names, &m.x, &m.y, &m.w, &m.h) >= 1) {
+                    m.layers = names;
+                }
             } else {
                 sscanf(fields[2].c_str(), "%d %d %d %d", &m.x, &m.y, &m.w, &m.h);
             }
@@ -213,22 +232,43 @@ public:
     // left, the second on the right; split: the first); with `follow` the stage's own picture (a moment named "Stage
     // N") for both sides while that stage is played (`stage`: the game's, 0 the first, -1 none played), the game's
     // order otherwise
-    void Choose(bool split, bool fill, int picture, bool follow, int stage) {
+    // (A stage with several pictures, "Stage N", "Stage N b", "Stage N c": the first on the left, the second on the
+    // right; with more than two, the right one moves on to the next every 8 seconds (`seconds`: any steady clock). A
+    // stage with one picture: that one on both sides.)
+    void Choose(bool split, bool fill, int picture, bool follow, int stage, double seconds = 0) {
         int picked = picture; // (a made picture's place, or -1: the game's order)
+        int pickedRight = -1; // (-1: the same as `picked`)
         if (follow) {
             picked = -1;
             if (stage >= 0) {
+                std::vector<int> of; // (this stage's pictures, in game.cfg's order)
                 for (size_t i = 0; i < m_stageOf.size(); i++) {
                     if (m_stageOf[i] == stage + 1 && i < m_made.size() && !m_made[i].pixels.empty()) {
-                        picked = static_cast<int>(i);
+                        of.push_back(static_cast<int>(i));
+                    }
+                }
+                if (stage != m_followStage) {
+                    m_followStage = stage;
+                    m_followSince = seconds; // (the right side starts at the second picture)
+                }
+                if (!of.empty()) {
+                    picked = of[0];
+                    if (of.size() == 2) {
+                        pickedRight = of[1];
+                    } else if (of.size() > 2) {
+                        const size_t turn = static_cast<size_t>(std::max(0.0, seconds - m_followSince) / 8.0);
+                        pickedRight = of[1 + turn % (of.size() - 1)];
                     }
                 }
             }
+        } else {
+            m_followStage = -1;
         }
-        if (split != m_split || fill != m_fill || picked != m_picked) {
+        if (split != m_split || fill != m_fill || picked != m_picked || pickedRight != m_pickedRight) {
             m_split = split;
             m_fill = fill;
             m_picked = picked;
+            m_pickedRight = pickedRight;
             m_shapeW = m_shapeH = -1;
         }
     }
@@ -252,7 +292,8 @@ public:
                     Read(SideArtPath(folder) / file, aspect, a);
                     m_made.push_back(std::move(a));
                     int stage = 0;
-                    m_stageOf.push_back(sscanf(file.c_str(), "stage-%d.png", &stage) == 1 ? stage : 0);
+                    // ("stage-2.png", "stage-2-b.png": the stage's number, whatever follows it)
+                    m_stageOf.push_back(sscanf(file.c_str(), "stage-%d", &stage) == 1 ? stage : 0);
                 }
             }
         }
@@ -313,7 +354,8 @@ public:
             l = r = !m_whole.pixels.empty() ? &m_whole : picked ? picked : Made(0);
         } else {
             l = !m_left.pixels.empty() ? &m_left : picked ? picked : Made(0);
-            r = !m_right.pixels.empty() ? &m_right : picked ? picked : Made(1) ? Made(1) : l;
+            const Art *pr = m_pickedRight >= 0 ? Made(static_cast<size_t>(m_pickedRight)) : nullptr;
+            r = !m_right.pixels.empty() ? &m_right : pr ? pr : picked ? picked : Made(1) ? Made(1) : l;
         }
         const bool drawLeft = l && left >= least, drawRight = r && width - right >= least;
         if (!drawLeft && !drawRight) {
@@ -401,7 +443,8 @@ private:
     std::vector<int> m_stageOf; // (each made picture's stage, from its name "Stage N"; 0: none)
     Art m_left, m_right, m_whole; // (the player's own)
     bool m_split = false, m_fill = false;
-    int m_picked = -1;
+    int m_picked = -1, m_pickedRight = -1, m_followStage = -1;
+    double m_followSince = 0;
     int m_shapeW = -1, m_shapeH = -1, m_px0 = 0, m_px1 = 0, m_topLeft = 0, m_topRight = 0;
 
     static bool Read(const std::filesystem::path &path, double aspect, Art &art) {

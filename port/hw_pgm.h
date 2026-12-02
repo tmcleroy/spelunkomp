@@ -121,6 +121,93 @@ struct Hw {
     bool VramArt(const std::string &, int, std::vector<uint32_t> &, int &, int &) {
         return false;
     }
+    // Side art's `layers` moments (port/side_art.h): the picture as the board draws it (kWidth x kHeight, red in the
+    // low byte) of only the layers named, joined by + (background, sprites-behind, sprites, text: the scene export's
+    // names), each where the chip puts it, back to front, over the backdrop's colour. A sprites layer may name the
+    // least size of the sprites kept, "sprites:128": only those at least that many pixels across and down as the chip
+    // has them (the illustrations the PGM games draw as one big sprite, clean of the HUD's small ones over them and of
+    // the ship and bullets); and palettes left out, "sprites!12,7" (a select screen's banner, timer and name plate,
+    // big sprites of their own palettes over the art). False: a name it does not know
+    bool LayerArt(const std::string &names, std::vector<uint32_t> &out) {
+        bool want[4] = {}; // (sprites-behind, background, sprites, text: the chip's order, back first)
+        int least[4] = {};  // (the sprites': the least size kept)
+        uint32_t dropped = 0; // (the sprites' palettes left out)
+        static const char *const kNames[4] = {"sprites-behind", "background", "sprites", "text"};
+        size_t from = 0;
+        while (from <= names.size()) {
+            const size_t to = std::min(names.find('+', from), names.size());
+            std::string name = names.substr(from, to - from);
+            int size = 0;
+            const bool filtered = name.find_first_of(":!") != std::string::npos;
+            if (const size_t bang = name.find('!'); bang != std::string::npos) {
+                // ("!12,7": the sprites in those palettes left out, the menus' and readouts' drawn over the art)
+                for (const char *c = name.c_str() + bang + 1; *c;) {
+                    const long palette = strtol(c, const_cast<char **>(&c), 10);
+                    if (palette >= 0 && palette < 32) {
+                        dropped |= 1u << palette;
+                    }
+                    c += *c == ',';
+                    if (*c && !(*c >= '0' && *c <= '9')) {
+                        break;
+                    }
+                }
+                name.resize(bang);
+            }
+            if (const size_t colon = name.find(':'); colon != std::string::npos) {
+                size = atoi(name.c_str() + colon + 1);
+                name.resize(colon);
+            }
+            int which = -1;
+            for (int n = 0; n < 4; n++) {
+                which = name == kNames[n] ? n : which;
+            }
+            if (which < 0 || (filtered && which != 0 && which != 2)) {
+                fprintf(stderr, "side art: no layer \"%s\" (background, sprites-behind[:SIZE][!PALETTES], sprites[:SIZE][!PALETTES], text)\n", name.c_str());
+                return false;
+            }
+            want[which] = true;
+            least[which] = size;
+            from = to + 1;
+        }
+        Igs023 &video = board->video;
+        Igs023::Split split;
+        video.SplitFrame(split);
+        const size_t size = static_cast<size_t>(kWidth) * kHeight;
+        // (each sprites layer drawn again from the sprites kept alone: the frontmost kept one at each pixel, so that a
+        // small one left out leaves what is under it, not a hole; the chip draws the list from its end, no sprite over one
+        // drawn before it: the last is the frontmost)
+        std::vector<uint32_t> kept[2] = {std::vector<uint32_t>(size, 0), std::vector<uint32_t>(size, 0)};
+        for (size_t n = 0; n < video.shown.size(); n++) {
+            const Igs023::Sprite &s = video.shown[n];
+            const int layer = s.pri ? 0 : 1;
+            if (!want[layer * 2] || static_cast<int>(s.width * 16) < least[layer * 2] || static_cast<int>(s.height) < least[layer * 2] ||
+                (s.color < 32 && (dropped >> s.color & 1))) {
+                continue;
+            }
+            int x = 0, y = 0, w = 0, h = 0;
+            std::vector<uint32_t> pixels;
+            if (!video.SpriteAlone(n, x, y, w, h, pixels)) {
+                continue;
+            }
+            for (int py = 0; py < h; py++) {
+                for (int px = 0; px < w; px++) {
+                    if (const uint32_t c = pixels[static_cast<size_t>(py) * w + px]) {
+                        kept[layer][static_cast<size_t>(y + py) * kWidth + x + px] = c;
+                    }
+                }
+            }
+        }
+        out.assign(size, split.backdrop | 0xFF000000u);
+        for (size_t at = 0; at < size; at++) {
+            const uint32_t from4[4] = {kept[0][at], split.background[at], kept[1][at], split.text[at]};
+            for (int n = 0; n < 4; n++) {
+                if (want[n] && from4[n]) {
+                    out[at] = from4[n];
+                }
+            }
+        }
+        return true;
+    }
     void ReadScreen(uint32_t *out) {
         if (useGpu) {
             gpu.ReadScreen(out);

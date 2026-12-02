@@ -118,6 +118,10 @@ struct Hw {
     bool VramArt(const std::string &, int, std::vector<uint32_t> &, int &, int &) {
         return false;
     }
+    // (side art's `layers` moments: the PGM's alone so far, port/hw_pgm.h)
+    bool LayerArt(const std::string &, std::vector<uint32_t> &) {
+        return false;
+    }
     void ReadScreen(uint32_t *out) {
         if (useGpu) {
             gpu.ReadScreen(out);
