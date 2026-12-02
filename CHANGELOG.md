@@ -5,6 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Side art for the PGM games, from the board's layers**: a picture can be drawn from only some of the board's layers
+  and sprites, so DoDonPachi Dai-Ou-Jou, its Black Label and Blue Label keep the five illustrations of every stage
+  clear (the one held as the stage's own, the four before it "Stage N b" to "e"), and the ship and element doll select
+  art clean of its arrows and timer; Ketsui each stage's picture from its tally and the pilots' band; Espgaluda its
+  character select and story cards clean of the banner, the timer, the words and the boss's smoke; every title clean of
+  the scores and credits. No picture is a moment of play any more.
 - **Side art for the Mushihime games, from VRAM**: Mushihime-sama, Mushihime-sama 1.5, Futari 1.0 and Futari Black Label
   (Japan) keep each stage's illustration, and Reco and Palm's select art, clean of the HUD and frames, as the board draws
   them. **Follow the stage** shows a stage with several pictures ("Stage N", "Stage N b", "Stage N c"): the first on

@@ -18,7 +18,9 @@
 //                                                apart, joined by +, back to front as the board has them, over its
 //                                                backdrop colour; then, as before, the part kept of the picture stood
 //                                                up: an illustration clean of the HUD and sprites over it. PGM:
-//                                                background, sprites-behind, sprites, text; port/hw_pgm.h's LayerArt)
+//                                                background, sprites-behind, sprites, text, a sprites layer with
+//                                                ":N" only its sprites at least N pixels both ways and "!P,Q" those
+//                                                of palettes P and Q left out; port/hw_pgm.h's LayerArt)
 //   side_art_3 = Stage 2 | 4830 | 0 34 240 268 | start_stage=2
 //                                                (then, if it needs them, the features of a run of its own, as
 //                                                 side_art_features names them, and that run's controls, as

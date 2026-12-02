@@ -172,12 +172,6 @@ struct Hw {
         Igs023 &video = board->video;
         Igs023::Split split;
         video.SplitFrame(split);
-        if (getenv("SPELUNK_LAYER_LOG")) { // TEMP
-            for (size_t n = 0; n < video.shown.size(); n++) {
-                const Igs023::Sprite &s = video.shown[n];
-                fprintf(stderr, "spr %zu x%d y%d w%u h%u col%u pri%u zoom%x/%x offs%x\n", n, s.x, s.y, s.width * 16, s.height, s.color, s.pri, s.xzoom, s.yzoom, s.offs);
-            }
-        }
         const size_t size = static_cast<size_t>(kWidth) * kHeight;
         // (each sprites layer drawn again from the sprites kept alone: the frontmost kept one at each pixel, so that a
         // small one left out leaves what is under it, not a hole; the chip draws the list from its end, no sprite over one
