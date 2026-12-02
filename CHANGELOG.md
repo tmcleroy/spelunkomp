@@ -8,6 +8,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **The launcher's tiles can show the games' title screens**: Filter & Sort > Pictures > **Title screen** puts each game's
   title (made with its side art) on its tile in place of its last screen; a game whose title has not been made keeps the
   picture it had. Last screen is as before.
+- **Scores are kept in every game.** The later CV1000 games (Futari Black Label, Deathsmiles and MegaBlack Label,
+  Dai-Fukkatsu, Akai Katana, SaiDaiOuJou) keep their rankings and test menu settings in the board's flash, which is now
+  saved (`nand.bin`). DonPachi, DoDonPachi, Dangun Feveron, ESP Ra.De., Guwange, Air Gallet, Mazinger Z, Dai-Ou-Jou
+  (Blue Label and Black Label's Version B too), Ketsui and Espgaluda lose theirs at power off on the real board; the
+  port keeps them (`scores.bin`). Pink Sweets and Suicide Club keep theirs with Ranking save on (the Board page), which
+  a new board has off.
+- A save state loaded, or an online match joined, has the flash exactly as the state or the host has it.
 - **The menu's Test menu opens the test menu in every game.** It (and a tap of F2) held the board's test switch for
   one second, and DoDonPachi, DonPachi and most CV1000 games look for it held longer, as the boards do, so it only
   opened when chosen again and again. One press is now held five seconds, and a note says the menu is on its way.
