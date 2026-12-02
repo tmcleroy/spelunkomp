@@ -6,8 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## Unreleased
 
 - **Side art for the PGM games, from the board's layers**: a picture can be drawn from only some of the board's layers
-  and sprites, so DoDonPachi Dai-Ou-Jou, its Black Label and Blue Label keep the five illustrations of every stage
-  clear (the one held as the stage's own, the four before it "Stage N b" to "e"), and the ship and element doll select
+  and sprites, so DoDonPachi Dai-Ou-Jou, its Black Label and Blue Label show each stage's own clear
+  illustration (the one the game holds until the tally), and the ship and element doll select
   art clean of its arrows and timer; Ketsui each stage's picture from its tally and the pilots' band; Espgaluda its
   character select and story cards clean of the banner, the timer, the words and the boss's smoke; every title clean of
   the scores and credits. No picture is a moment of play any more.
