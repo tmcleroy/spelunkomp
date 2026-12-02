@@ -4372,9 +4372,18 @@ int main(int argc, char **argv) {
             whole.x = whole.y = whole.w = whole.h = 0;
             const bool wantsVram = !it->second->vram.empty();
             const bool fromVram = wantsVram && hw.VramArt(it->second->vram, turnNow(), art, artW, artH);
+            // (some of the board's layers: drawn alone, turned as the screen is, then cut as a whole picture is)
+            std::vector<uint32_t> layers;
+            const bool wantsLayers = !it->second->layers.empty();
+            const bool fromLayers = wantsLayers && hw.LayerArt(it->second->layers, layers);
+            if (fromLayers) {
+                Turn(layers.data(), turnNow(), 1, art, artW, artH);
+            }
             if (wantsVram && !fromVram) {
                 fprintf(stderr, "side art: %s wants VRAM that is not there (a CV1000's alone)\n", it->second->file.c_str());
-            } else if (fromVram ? port::SaveSideArt(sideArtOut, whole, art, artW, artH) : port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
+            } else if (wantsLayers && !fromLayers) {
+                fprintf(stderr, "side art: %s wants layers this board does not draw apart (a PGM's alone)\n", it->second->file.c_str());
+            } else if (fromLayers ? port::SaveSideArt(sideArtOut, *it->second, art, artW, artH) : (fromVram ? port::SaveSideArt(sideArtOut, whole, art, artW, artH) : port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH))) {
                 sideArtSaved++;
             } else {
                 fprintf(stderr, "side art: %s not written\n", it->second->file.c_str());
