@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **The launcher's tiles can show the games' title screens**: Filter & Sort > Pictures > **Title screen** puts each game's
+  title (made with its side art) on its tile in place of its last screen; a game whose title has not been made keeps the
+  picture it had. Last screen is as before.
 - **The menu's Test menu opens the test menu in every game.** It (and a tap of F2) held the board's test switch for
   one second, and DoDonPachi, DonPachi and most CV1000 games look for it held longer, as the boards do, so it only
   opened when chosen again and again. One press is now held five seconds, and a note says the menu is on its way.

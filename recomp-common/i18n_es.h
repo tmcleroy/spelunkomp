@@ -255,6 +255,8 @@ inline constexpr Entry kSpanish[] = {
     {"{} games you have not set up are left out. Choose folder… above still finds them.", "Se ocultan {} juegos que no has configurado. Elegir carpeta…, arriba, aún los encuentra."},
     {"Only the games you have", "Solo los juegos que tienes"},
     {"Reset filters", "Quitar los filtros"},
+    {"Last screen", "Última pantalla"},
+    {"Title screen", "Pantalla de título"},
     {"Only installed games", "Solo los juegos instalados"},
     {"YOUR FILES", "TUS ARCHIVOS"},
     {"Kept in the app's folder", "Guardados en la carpeta de la app"},

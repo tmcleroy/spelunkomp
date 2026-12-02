@@ -400,6 +400,10 @@ struct Tool {
 struct Collection {
     const char *subtitle = "";
     const char *intro = "";       // the Games page's first lines
+    // A game's title screen as a picture the game makes, in its saves folder ("side-art/title.png"): Filter & Sort then
+    // has Pictures, Last screen or Title screen, and with Title screen a game's tile shows it where it is there (whole,
+    // its pixels' shape from the side-art.txt beside it). nullptr: no such choice.
+    const char *title_picture = nullptr;
     const char *find_title = "";  // the row that looks in a folder for every game's file, and what it says
     const char *find_detail = "";
     std::vector<CollectionGame> games;
