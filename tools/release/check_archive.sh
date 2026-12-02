@@ -18,7 +18,9 @@ bad() { echo "ARCHIVE FAIL ($archive): $1"; status=1; }
 for archive in "$@"; do
     dir="$(mktemp -d)"
     case "$archive" in
-        *.zip|*.apk) unzip -q "$archive" -d "$dir" ;;
+        # (-B keeps both of two names that differ only in case, as an APK's shrunk resources can be (res/zr.png and
+        # res/Zr.png), on a disk that does not tell them apart (a Mac's): unzip would stop to ask which to keep)
+        *.zip|*.apk) unzip -q -B "$archive" -d "$dir" </dev/null ;;
         *) tar -xzf "$archive" -C "$dir" ;;
     esac
     names="$(cd "$dir" && find . -type f | sort)"

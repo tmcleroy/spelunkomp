@@ -759,8 +759,11 @@ int main(int argc, char **argv) {
             unsigned long long from = 0, count = 1;
             unsigned bits = 0;
             int player = 1;
-            sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d", &from, &count, &bits, &player);
-            held.push_back({from, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+            unsigned long long every = 0, until = 0; // (:EVERY:UNTIL: pressed again every EVERY frames up to UNTIL)
+            sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d:%llu:%llu", &from, &count, &bits, &player, &every, &until);
+            for (unsigned long long at = from; at == from || (every && at <= until); at += every ? every : 1) {
+                held.push_back({at, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+            }
         }
         for (const port::SideArtMoment &m : sideArtPlan.moments) {
             if (m.Run() == sideArtRuns[run]) {
@@ -2092,9 +2095,15 @@ int main(int argc, char **argv) {
                             "hidden counters, the score each stage made, the game's speed, this machine's frame rate, the controls held."});
 #ifndef __ANDROID__
         // (the Side art page under Display, its own: what fills the space beside the picture, port/side_art.h)
+        // (the pictures are made only by the launcher's Tools > Make side art, never by the game as it plays: said here
+        // while they are not made yet)
         mc.pages.push_back({kSideArtPage, "Display",
-                            "What fills the space beside the picture in a wide window: the game's own pictures (its title, a "
-                            "stage's picture while it is played), or a blur of the game.",
+                            std::string("What fills the space beside the picture in a wide window: the game's own pictures (its title, a "
+                                        "stage's picture while it is played), or a blur of the game.") +
+                                (sideArtPlan.moments.empty() || port::SideArtMade(sideArtFolder, sideArtPlan)
+                                     ? ""
+                                     : " This game's pictures are not made yet: make them on the launcher, Tools > Make side "
+                                       "art (every game's at once). Blurred game needs none."),
                             false});
         mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the game's own resolution: set on the launcher."});
 #endif
@@ -2636,32 +2645,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "replay: %s kept as %s%s%s\n", from.c_str(), folder.c_str(), name.c_str(), error ? " (NOT copied)" : "");
         say(error ? "REPLAY NOT KEPT" : "REPLAY KEPT  " + name);
     };
-    // Side art's pictures made (port/side_art.h): by this program run again, unseen, a minute or so; Side art takes
-    // them, or Export pictures (exportWanted), when it ends. This program: as it was started, where that names its
-    // folder, as the launcher's does; else beside the base path (not the base path in a macOS app: its Resources)
+    // (Side art's pictures are made only by the launcher's Tools > Make side art, never by the game as it plays:
+    // port/side_art.h. sideArtMaking and exportWanted stay for a run started elsewhere)
     bool exportWanted = false;
-    auto makeSideArt = [&]() {
-        if (sideArtMaking) {
-            return true;
-        }
-        const std::string started = argv[0];
-        const char *base = SDL_GetBasePath();
-        const std::string self = started.find_first_of("/\\") != std::string::npos ? started : std::string(base ? base : "") + started;
-        std::vector<std::string> args = {self, "--make-side-art", sideArtFolder};
-        if (!romFolder.empty()) {
-            args.insert(args.end(), {"--roms", romFolder});
-        }
-        if (!configPath.empty()) {
-            args.insert(args.end(), {"--game", configPath});
-        }
-        std::vector<const char *> argList;
-        for (const std::string &arg : args) {
-            argList.push_back(arg.c_str());
-        }
-        argList.push_back(nullptr);
-        sideArtMaking = SDL_CreateProcess(argList.data(), false);
-        return sideArtMaking != nullptr;
-    };
     auto picturesFolder = [&]() { return (savesFolder.empty() ? std::string(".") : savesFolder) + "/exports/pictures/"; };
     auto exportPictures = [&]() {
         const int n = port::ExportSideArt(sideArtFolder, sideArtPlan, picturesFolder(), config.count("name") ? config["name"] : gameId);
@@ -2672,11 +2658,8 @@ int main(int argc, char **argv) {
     auto wantExport = [&]() {
         if (!sideArtMaking && port::SideArtMade(sideArtFolder, sideArtPlan)) {
             exportPictures();
-        } else if (makeSideArt()) {
-            exportWanted = true;
-            say("MAKING THE PICTURES FROM THE GAME...");
         } else {
-            say("THE PICTURES COULD NOT BE MADE");
+            say("MAKE THE PICTURES ON THE LAUNCHER FIRST: TOOLS > MAKE SIDE ART"); // (never made as the game plays)
         }
     };
     // Side art as the features have it now: each frame, and while the menu is open, so that a change there is seen at
@@ -2727,11 +2710,12 @@ int main(int argc, char **argv) {
         if (const size_t at = sideArtFeature; sideArtOn) {
             if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
                 sideArtTried = true;
+                // (never made here, as the game plays: only by the launcher's Tools > Make side art. Pictures made
+                // before, for an older list, are shown until then)
                 if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
-                    say(makeSideArt() ? "MAKING SIDE ART FROM THE GAME..." : "SIDE ART COULD NOT BE MADE");
-                } else {
-                    sideArt.Load(sideArtFolder);
+                    say("SIDE ART: MAKE IT ON THE LAUNCHER, TOOLS > MAKE SIDE ART");
                 }
+                sideArt.Load(sideArtFolder);
             }
             auto value = [&](const char *name) { return FeatureIndex(name) < features.size() ? features[FeatureIndex(name)] : 0; };
             // (Follow the stage: the first choice where the game has it, then the game's order, then each picture;
@@ -2744,10 +2728,13 @@ int main(int argc, char **argv) {
             sideArt.Choose(features[at] == 2, value("side_art_size") == 1, follow ? -1 : pick - (hasFollow ? 2 : 1), follow,
                            !follow || !ThisGame().stage ? -1
                            : ThisGame().stagePicture  ? ThisGame().stagePicture(*board)
-                                                      : ThisGame().stage(*board));
+                                                      : ThisGame().stage(*board),
+                           static_cast<double>(SDL_GetTicks()) / 1000.0);
             int ow = 0, oh = 0;
             SDL_GetWindowSizeInPixels(window, &ow, &oh);
-            if (sideArt.Frame(place(), ow, oh)) {
+            // (below the gadgets' panels where they are on too, so that neither is over the other)
+            const bool panels = !gadgets.pixels.empty();
+            if (sideArt.Frame(place(), ow, oh, panels ? gadgets.bottom[0] : 0, panels ? gadgets.bottom[1] : 0)) {
                 gadgetsStale = true;
             }
         } else if (sideArt.Off()) {
@@ -4581,7 +4568,8 @@ int main(int argc, char **argv) {
 
         // Run-ahead: the game run on unseen for the picture a few frames from now (the controls as they are), then put
         // back as it was
-        if ((unseen && unseenFrames % 20 != 1) || (replayRun.skipTo && board->frame % 20 != 0)) {
+        if (((unseen && unseenFrames % 20 != 1) || (replayRun.skipTo && board->frame % 20 != 0)) && !sideArtAt.count(frameCount)) {
+            // (a side art moment is made even in a frame not shown)
             hw.Sound().clear();
             continue; // (not shown; a replay's jump forward likewise)
         }
@@ -4900,7 +4888,25 @@ int main(int argc, char **argv) {
             WritePng(it->second.c_str(), turned.data(), static_cast<uint32_t>(turnedW), static_cast<uint32_t>(turnedH));
         }
         for (auto [it, end] = sideArtAt.equal_range(frameCount); it != end; ++it) {
-            if (port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
+            // (a part of VRAM: the bitmap as the game holds it, turned as the screen is)
+            std::vector<uint32_t> art;
+            int artW = 0, artH = 0;
+            port::SideArtMoment whole = *it->second;
+            whole.x = whole.y = whole.w = whole.h = 0;
+            const bool wantsVram = !it->second->vram.empty();
+            const bool fromVram = wantsVram && hw.VramArt(it->second->vram, turnNow(), art, artW, artH);
+            // (some of the board's layers: drawn alone, turned as the screen is, then cut as a whole picture is)
+            std::vector<uint32_t> layers;
+            const bool wantsLayers = !it->second->layers.empty();
+            const bool fromLayers = wantsLayers && hw.LayerArt(it->second->layers, layers);
+            if (fromLayers) {
+                Turn(layers.data(), turnNow(), 1, art, artW, artH);
+            }
+            if (wantsVram && !fromVram) {
+                fprintf(stderr, "side art: %s wants VRAM that is not there (a CV1000's alone)\n", it->second->file.c_str());
+            } else if (wantsLayers && !fromLayers) {
+                fprintf(stderr, "side art: %s wants layers this board does not draw apart (a PGM's alone)\n", it->second->file.c_str());
+            } else if (fromLayers ? port::SaveSideArt(sideArtOut, *it->second, art, artW, artH) : (fromVram ? port::SaveSideArt(sideArtOut, whole, art, artW, artH) : port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH))) {
                 sideArtSaved++;
             } else {
                 fprintf(stderr, "side art: %s not written\n", it->second->file.c_str());

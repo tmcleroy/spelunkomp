@@ -9,6 +9,7 @@
 #include "../runtime/board_settings.h"
 #include "../runtime/game.h"
 #include "../runtime/timeline.h"
+#include "art_finder.h"
 #include "gpu.h"
 #include "hud.h"
 #include "png_write.h"
@@ -170,6 +171,19 @@ struct Hw {
         } else {
             board->Picture(out);
         }
+    }
+
+    // A part of VRAM as a picture turned `degrees` (side art's `vram` moments: port/art_finder.h); the software
+    // blitter's VRAM, or the GPU's brought back
+    bool VramArt(const std::string &parts, int degrees, std::vector<uint32_t> &out, int &outW, int &outH) {
+        if (useGpu && !board->blitter.rasterize) {
+            gpu.GetVram(board->blitter.vram);
+        }
+        return port::VramArt(board->blitter.vram, ReadVramParts(parts), degrees, out, outW, outH);
+    }
+    // (side art's `layers` moments: the PGM's alone so far, port/hw_pgm.h)
+    bool LayerArt(const std::string &, std::vector<uint32_t> &) {
+        return false;
     }
 
     // ---- The training tools (runtime/timeline.h): the practice point and rewind ----

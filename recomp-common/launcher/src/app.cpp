@@ -196,6 +196,8 @@ const launcher::Description& the_description() {
 struct Target {
     const launcher::Description* about = nullptr;
     std::string id, name, folder_name, exe, genre, series, released, hardware, mod_of, file_section = "game", video_section = "video"; // (folder_name: its folder's, a collection's game's)
+    bool version = false;
+    std::string mod_author, mod_url;
     std::filesystem::path folder;
 };
 
@@ -216,6 +218,12 @@ std::vector<Target> targets() {
             target.released = game.released ? game.released : "";
             target.hardware = game.hardware ? game.hardware : "";
             target.mod_of = game.mod_of ? game.mod_of : "";
+            if (target.mod_of.empty() && game.version_of && *game.version_of) {
+                target.mod_of = game.version_of;  // (a version is kept with its game as a mod is)
+                target.version = true;
+            }
+            target.mod_author = game.mod_author ? game.mod_author : "";
+            target.mod_url = game.mod_url ? game.mod_url : "";
             target.file_section = std::string("game.") + game.id;
             target.video_section = std::string("video.") + game.id;
             const char* own = game.home_env && *game.home_env ? std::getenv(game.home_env) : nullptr;
@@ -736,6 +744,9 @@ App::App(SDL_Window* window)
         slot->released = target.released;
         slot->hardware = target.hardware;
         slot->mod_of = target.mod_of;
+        slot->version = target.version;
+        slot->mod_author = target.mod_author;
+        slot->mod_url = target.mod_url;
         slot->file_section = target.file_section;
         slot->video_section = target.video_section;
         slot->folder = target.folder;
@@ -2698,15 +2709,11 @@ void App::sidebar(float height) {
                            : !row     ? own[static_cast<int>(kind)]
                            : row->series ? slots_[which]->series.c_str()
                                          : slots_[which]->name.c_str();
-        // (a mod's row under its game's: what its name has past the game's, "CSL Edition", where it begins with it)
+        // (a mod's or version's row under its game's: what its name has past the game's, "CSL Edition", "Ver 1.0")
         std::string mod_name;
         if (row && row->mod) {
-            const std::string& game = slots_[mod_parent(which)]->name;
-            const std::string& own_name = slots_[which]->name;
-            if (own_name.size() > game.size() + 1 && own_name.compare(0, game.size(), game) == 0 && own_name[game.size()] == ' ') {
-                mod_name = own_name.substr(game.size() + 1);
-                name = mod_name.c_str();
-            }
+            mod_name = short_name(which);
+            name = mod_name.c_str();
         }
         // (a game with mods: its row opens and closes as a series' does)
         const bool has_mods = row && !row->series && !row->mod && !mods_of(which).empty();
@@ -5375,7 +5382,7 @@ void App::series_page(size_t which, float width) {
         }
         const size_t parent = mod_parent(games[i]);
         if (parent != std::string::npos) {
-            status = TrFormat("A mod of {}.", {slots_[parent]->name}) + (status.empty() ? "" : " " + status);
+            status = TrFormat(one.version ? "A version of {}." : "A mod of {}.", {slots_[parent]->name}) + (status.empty() ? "" : " " + status);
         }
         row(width, one.name.c_str(), status.c_str(), 230.0f, 36.0f, [&] {
             if (ui::button(one.game.running() ? "Playing…" : "Play", Kind::Primary, 110.0f, can_play(games[i]))) {
@@ -7106,6 +7113,57 @@ std::vector<size_t> App::mods_in_library(size_t which) const {
     return list;
 }
 
+bool App::fold_versions() const {
+    return prefs_.get("games", "versions_as_tiles") != "1";
+}
+
+// (the one the search found, else the one chosen in the Version list, else the game; the game not shown, as with
+// Only installed games: its first version or mod that is)
+size_t App::tile_choice(size_t base) const {
+    const std::vector<size_t> others = mods_in_library(base);
+    const auto find = [&](const std::string& id) {
+        if (id == slots_[base]->id && shown(base)) {
+            return base;
+        }
+        for (size_t one : others) {
+            if (slots_[one]->id == id) {
+                return one;
+            }
+        }
+        return std::string::npos;
+    };
+    if (const auto found = search_choice_.find(slots_[base]->id); found != search_choice_.end()) {
+        if (const size_t one = find(found->second); one != std::string::npos) {
+            return one;
+        }
+    }
+    if (const size_t one = find(prefs_.get("games", "version." + slots_[base]->id)); one != std::string::npos) {
+        return one;
+    }
+    return shown(base) || others.empty() ? base : others.front();
+}
+
+// (word by word, what it has past its game's name: "DoDonPachi Dai-Fukkatsu Ver 1.0" of "... Ver 1.5": "Ver 1.0";
+// its whole name when it shares none, or nothing is left)
+std::string App::short_name(size_t which) const {
+    const size_t base = mod_base(which);
+    const std::string& own = slots_[which]->name;
+    if (base == std::string::npos) {
+        return own;
+    }
+    const std::string& game = slots_[base]->name;
+    size_t cut = 0;
+    for (size_t i = 0; i < own.size() && i < game.size() && own[i] == game[i]; i++) {
+        if (own[i] == ' ') {
+            cut = i + 1;
+        }
+    }
+    if (own.size() > game.size() && own.compare(0, game.size(), game) == 0 && own[game.size()] == ' ') {
+        cut = game.size() + 1;  // (all of the game's name, then more)
+    }
+    return cut == 0 || cut >= own.size() ? own : own.substr(cut);
+}
+
 // The Library's order (launcher.ini [games] library_sort): "" the collection's (each series together, as order_ has
 // it), "name" or "played" (by its log's time; never played last); library_sort_down=1 the other way. A game's mods stay
 // right after it.
@@ -7147,11 +7205,21 @@ void App::library_sort(std::vector<size_t>& games) {
         std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return text;
     };
+    // (a game's tile holds its versions and mods while they are folded in: when any of them was played)
+    const bool fold = fold_versions();
     const auto last = [&](const std::vector<size_t>& unit) {
         long long most = 0;
-        for (size_t which : unit) {
+        const auto take = [&](size_t which) {
             const auto at = played_.find(slots_[which]->id);
             most = std::max(most, at == played_.end() ? 0LL : at->second);
+        };
+        for (size_t which : unit) {
+            take(which);
+            if (fold) {
+                for (size_t one : mods_in_library(which)) {
+                    take(one);
+                }
+            }
         }
         return most;
     };
@@ -7258,7 +7326,7 @@ void App::library_grid(float width) {
         }
         drawer("##update-drawer", Tr("Update"), update_open_, update_news());
 #endif
-        const bool filtering = library_search_[0] != 0 || !library_series_.empty() || !hardware_chosen().empty();
+        const bool filtering = library_search_[0] != 0 || !library_series_.empty() || !hardware_chosen().empty() || library_mods_;
         drawer("##filter-drawer", Tr("Filter & Sort"), filter_open_, filtering && !filter_open_);
         drawer("##tools-drawer", Tr("Tools"), tools_open_, false);
         line_y += px(28 + 10);
@@ -7293,32 +7361,66 @@ void App::library_grid(float width) {
             ui::search_box("##search", library_search_, sizeof library_search_, "Search games", box / ui::scale());
             ImGui::PopID();
             line_x = box + px(12);
-            std::vector<std::string> boards = hardwares();
-            const std::string now = hardware_chosen();
-            if (!boards.empty()) {
-                if (pill("##all", Tr("All"), now.empty())) {
-                    prefs_.set("games", "hardware", "");
-                    forget_filters();
-                    prefs_.save();
-                    group_order();
-                }
-                for (size_t i = 0; i < boards.size(); i++) {
-                    ImGui::PushID(static_cast<int>(i));
-                    if (pill("##board", boards[i], now == boards[i])) {
-                        prefs_.set("games", "hardware", boards[i]);
-                        forget_filters();
-                        prefs_.save();
-                        group_order();
-                    }
-                    ImGui::PopID();
-                }
-            }
             if (!titled().empty()) {
                 const bool only = installed_only();
                 if (pill("##mine", Tr("Only installed games"), only)) {
                     prefs_.set("games", "installed_only", only ? "0" : "1");
                     forget_filters();
                     prefs_.save();
+                }
+            }
+            // (with mods in the collection: only the games that have one; with versions or mods: a tile for each of them,
+            // as the sidebar's rows are, instead of each folded into its game's tile)
+            bool any_mod = false, any_other = false;
+            for (size_t which = 0; which < slots_.size(); which++) {
+                if (slots_[which]->has_program() && mod_base(which) != std::string::npos) {
+                    any_other = true;
+                    any_mod = any_mod || !slots_[which]->version;
+                }
+            }
+            if (any_mod && pill("##mods", Tr("Has mods"), library_mods_)) {
+                library_mods_ = !library_mods_;
+            }
+            if (!any_mod) {
+                library_mods_ = false;
+            }
+            if (any_other) {
+                const bool tiles = !fold_versions();
+                if (pill("##tiles", Tr("Versions as tiles"), tiles)) {
+                    prefs_.set("games", "versions_as_tiles", tiles ? "" : "1");
+                    prefs_.save();
+                }
+            }
+            // (every filter off and the search emptied; the sort and Versions as tiles, which hide nothing, stay)
+            if (pill("##reset", Tr("Reset filters"), false)) {
+                library_search_[0] = 0;
+                library_series_.clear();
+                library_mods_ = false;
+                prefs_.set("games", "hardware", "");
+                prefs_.set("games", "installed_only", "0");
+                forget_filters();
+                prefs_.save();
+                group_order();
+            }
+            // Hardware: a pill for each arcade board, where the games name more than one
+            if (const std::vector<std::string> boards = hardwares(); !boards.empty()) {
+                const std::string now = hardware_chosen();
+                const auto choose = [&](const std::string& board) {
+                    prefs_.set("games", "hardware", board);
+                    forget_filters();
+                    prefs_.save();
+                    group_order();
+                };
+                heading("HARDWARE");
+                if (pill("##all", Tr("All"), now.empty())) {
+                    choose("");
+                }
+                for (size_t i = 0; i < boards.size(); i++) {
+                    ImGui::PushID(static_cast<int>(i));
+                    if (pill("##board", boards[i], now == boards[i])) {
+                        choose(boards[i]);
+                    }
+                    ImGui::PopID();
                 }
             }
             // Series: a pill for each one two or more games share, one at a time, and Other for the rest
@@ -7397,13 +7499,32 @@ void App::library_grid(float width) {
         find_card(std::min(width, px(kContentMaxWidth)));
         ui::gap(16);
     }
-    // (each game, then its mods, which have tiles of their own)
+    // (each game, then its versions and mods: folded into its tile (a game whose own set is not shown is there for
+    // theirs), or each a tile of its own after it)
+    const bool fold = fold_versions();
+    if (fold && picked_game_ < slots_.size() && mod_base(picked_game_) != std::string::npos) {
+        // (one chosen elsewhere, as its page's Back to the Library: its game's tile, with it chosen there)
+        const size_t base = mod_base(picked_game_);
+        if (tile_choice(base) != picked_game_) {
+            prefs_.set("games", "version." + slots_[base]->id, slots_[picked_game_]->id);
+            prefs_.save();
+        }
+        picked_game_ = base;
+    }
     std::vector<size_t> games;
     for (size_t which : order_) {
-        if (shown(which) && mod_base(which) == std::string::npos) {
+        if (mod_base(which) != std::string::npos) {
+            continue;
+        }
+        const std::vector<size_t> others = mods_in_library(which);
+        if (fold) {
+            if (shown(which) || !others.empty()) {
+                games.push_back(which);
+            }
+        } else if (shown(which)) {
             games.push_back(which);
-            for (size_t mod : mods_in_library(which)) {
-                if (shown(mod) && std::find(games.begin(), games.end(), mod) == games.end()) {
+            for (size_t mod : others) {
+                if (std::find(games.begin(), games.end(), mod) == games.end()) {
                     games.push_back(mod);
                 }
             }
@@ -7413,7 +7534,9 @@ void App::library_grid(float width) {
         find_card(width);
         return;
     }
-    // (the series, or Other, and what is typed: the games that are both)
+    // (the series, or Other, Has mods, and what is typed: the games that are all of them; a folded tile is kept for
+    // a version or mod of its that the search finds, which its tile then plays)
+    search_choice_.clear();
     {
         std::string search = library_search_;
         std::transform(search.begin(), search.end(), search.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -7421,18 +7544,41 @@ void App::library_grid(float width) {
             std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             return text;
         };
+        const auto found = [&](size_t which) {
+            const Slot& one = *slots_[which];
+            const size_t base = mod_base(which);
+            const std::string base_name = base == std::string::npos ? std::string() : slots_[base]->name;
+            return search.empty() || lower(one.name).find(search) != std::string::npos || lower(one.series).find(search) != std::string::npos ||
+                   lower(base_name).find(search) != std::string::npos || lower(one.id).find(search) != std::string::npos ||
+                   lower(one.mod_author).find(search) != std::string::npos;
+        };
+        const auto has_mod = [&](size_t which) {
+            const std::vector<size_t> others = mods_in_library(which);
+            return std::any_of(others.begin(), others.end(), [&](size_t one) { return !slots_[one]->version; });
+        };
         games.erase(std::remove_if(games.begin(), games.end(),
                                    [&](size_t which) {
                                        const Slot& one = *slots_[which];
-                                       const size_t base = mod_base(which);
-                                       const std::string base_name = base == std::string::npos ? std::string() : slots_[base]->name;
                                        const bool listed = std::find(listed_series_.begin(), listed_series_.end(), one.series) != listed_series_.end();
-                                       return (library_series_ == kOtherSeries ? listed
-                                                                               : !library_series_.empty() && one.series != library_series_) ||
-                                              (!search.empty() && lower(one.name).find(search) == std::string::npos &&
-                                               lower(one.series).find(search) == std::string::npos &&
-                                                lower(base_name).find(search) == std::string::npos &&
-                                                lower(one.id).find(search) == std::string::npos);
+                                       if (library_series_ == kOtherSeries ? listed : !library_series_.empty() && one.series != library_series_) {
+                                           return true;
+                                       }
+                                       const size_t base = mod_base(which);
+                                       if (library_mods_ && (base == std::string::npos ? !has_mod(which) : one.version)) {
+                                           return true;
+                                       }
+                                       if (found(which)) {
+                                           return false;
+                                       }
+                                       if (fold) {
+                                           for (size_t other : mods_in_library(which)) {
+                                               if (found(other)) {
+                                                   search_choice_[one.id] = slots_[other]->id;
+                                                   return false;
+                                               }
+                                           }
+                                       }
+                                       return true;
                                    }),
                     games.end());
         if (games.empty()) {
@@ -7458,7 +7604,7 @@ void App::library_grid(float width) {
     const ImVec2 top = ImGui::GetCursorScreenPos();
     if (!beside) {
         ImGui::BeginChild("##pane", ImVec2(pane, pane_h), ImGuiChildFlags_NavFlattened);
-        library_pane(picked_game_, pane, pane_h);
+        library_pane(fold ? tile_choice(picked_game_) : picked_game_, pane, pane_h);
         ImGui::EndChild();
         ImGui::SetCursorScreenPos(ImVec2(top.x, top.y + pane_h + px(16)));
     }
@@ -7473,7 +7619,10 @@ void App::library_grid(float width) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         for (size_t k = 0; k < games.size(); k++) {
             const size_t which = games[k];
-            Slot& one = *slots_[which];
+            // (`which` the tile's game; `chosen` what it plays: the game, or the version or mod chosen in its pane)
+            const size_t chosen = fold ? tile_choice(which) : which;
+            const Slot& game = *slots_[which];
+            Slot& one = *slots_[chosen];
             const int col = static_cast<int>(k) % columns, row_at = static_cast<int>(k) / columns;
             const ImVec2 at = origin + ImVec2(col * (tile_w + gap), row_at * (tile_h + gap));
             FileCheck file;
@@ -7503,20 +7652,20 @@ void App::library_grid(float width) {
                 focus_pane_ = true;
             } else if (pressed) {
                 if (picked_game_ == which && usable && !one.game.running()) {
-                    play(which);  // (a second press on the one chosen plays it)
+                    play(chosen);  // (a second press on the one chosen plays it)
                 } else {
                     picked_game_ = which;
                 }
             }
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && usable && !one.game.running()) {
-                play(which);
+                play(chosen);
             }
             ImGui::PopID();
             const bool picked = picked_game_ == which;
             draw->AddRectFilled(at, at + ImVec2(tile_w, tile_h), hovered ? p.control : p.surface, px(12));
             // (its picture, or its name on a plain ground)
             int pw = 0, ph = 0;
-            SDL_Texture* texture = tile_picture(which, pw, ph);
+            SDL_Texture* texture = tile_picture(chosen, pw, ph);
             const ImVec2 pic_min = at, pic_max = at + ImVec2(tile_w, picture_h);
             if (texture && pw > 0 && ph > 0) {
                 // (cut to the tile's shape, from the middle)
@@ -7536,14 +7685,14 @@ void App::library_grid(float width) {
             } else {
                 // (a ground of its own colour, from its name, and the name large on it)
                 unsigned hash = 2166136261u;
-                for (char c : one.id) {
+                for (char c : game.id) {
                     hash = (hash ^ static_cast<unsigned char>(c)) * 16777619u;
                 }
                 const ImVec4 tint = ImColor::HSV(static_cast<float>(hash % 360) / 360.0f, 0.32f, usable ? 0.24f : 0.15f);
                 draw->AddRectFilled(pic_min, pic_max, ImGui::ColorConvertFloat4ToU32(tint), px(12), ImDrawFlags_RoundCornersTop);
                 ImGui::PushClipRect(pic_min, pic_max, true);
                 ImGui::SetCursorScreenPos(pic_min + ImVec2(px(14), px(12)));
-                ui::text(one.name.c_str(), Font::Semibold, 18.0f, usable ? p.text : p.secondary, tile_w - px(28));
+                ui::text(game.name.c_str(), Font::Semibold, 18.0f, usable ? p.text : p.secondary, tile_w - px(28));
                 ImGui::PopClipRect();
             }
             if (!one.hardware.empty()) {
@@ -7553,16 +7702,39 @@ void App::library_grid(float width) {
                 ImGui::SetCursorScreenPos(tag_at + ImVec2(px(6), px(3)));
                 ui::text(one.hardware.c_str(), Font::Semibold, ui::size::kSmall, p.secondary);
             }
+            // (a folded tile's versions and mods, counted at its picture's top left: "+1 version · +2 mods")
+            if (fold) {
+                int versions = 0, mods = 0;
+                for (size_t other : mods_in_library(which)) {
+                    (slots_[other]->version ? versions : mods)++;
+                }
+                std::string badge;
+                if (versions > 0) {
+                    badge = versions == 1 ? std::string(Tr("+1 version")) : TrFormat("+{} versions", {std::to_string(versions)});
+                }
+                if (mods > 0) {
+                    badge += (badge.empty() ? "" : "  ·  ") + (mods == 1 ? std::string(Tr("+1 mod")) : TrFormat("+{} mods", {std::to_string(mods)}));
+                }
+                if (!badge.empty()) {
+                    const ImVec2 tag = ui::text_size(badge.c_str(), Font::Semibold, ui::size::kSmall) + ImVec2(px(12), px(6));
+                    const ImVec2 tag_at = pic_min + ImVec2(px(8), px(8));
+                    draw->AddRectFilled(tag_at, tag_at + tag, IM_COL32(8, 10, 14, 200), px(6));
+                    ImGui::SetCursorScreenPos(tag_at + ImVec2(px(6), px(3)));
+                    ui::text(badge.c_str(), Font::Semibold, ui::size::kSmall, p.secondary);
+                }
+            }
             // (under the picture its name, which a tile with no picture has on it already, and how it stands)
             const bool named = texture != nullptr;
             if (named) {
                 ImGui::SetCursorScreenPos(at + ImVec2(px(12), picture_h + px(10)));
-                ui::text(ui::fit_end(one.name, Font::Semibold, 14.0f, tile_w - px(24)).c_str(), Font::Semibold, 14.0f, usable ? p.text : p.secondary);
+                ui::text(ui::fit_end(game.name, Font::Semibold, 14.0f, tile_w - px(24)).c_str(), Font::Semibold, 14.0f, usable ? p.text : p.secondary);
             }
             ImGui::SetCursorScreenPos(at + ImVec2(px(12), picture_h + (named ? px(31) : px(20))));
             const std::string status = one.game.running() ? std::string(Tr("Playing…"))
                                        : one.checking     ? std::string(Tr("Checking…"))
-                                       : usable && mod_base(which) != std::string::npos ? TrFormat("Mod of {}", {slots_[mod_base(which)]->name})
+                                       : usable && fold && chosen != which ? short_name(chosen)
+                                       : usable && mod_base(which) != std::string::npos
+                                           ? TrFormat(one.version ? "Version of {}" : "Mod of {}", {slots_[mod_base(which)]->name})
                                        : usable           ? (one.series.empty() ? std::string(Tr("Ready")) : one.series)
                                                           : std::string(Tr("No ROM set"));
             ui::text(ui::fit_end(status, Font::Regular, ui::size::kDetail, tile_w - px(24)).c_str(), Font::Regular, ui::size::kDetail,
@@ -7582,7 +7754,7 @@ void App::library_grid(float width) {
     if (beside) {
         ImGui::SetCursorScreenPos(ImVec2(top.x + grid + px(20), top.y));
         ImGui::BeginChild("##pane", ImVec2(pane, avail), ImGuiChildFlags_NavFlattened);
-        library_pane(picked_game_, pane, avail);
+        library_pane(fold ? tile_choice(picked_game_) : picked_game_, pane, avail);
         ImGui::EndChild();
     }
 }
@@ -7628,11 +7800,52 @@ void App::library_pane(size_t which, float width, float height) {
         ui::gap(4);
         ui::text(facts.c_str(), Font::Regular, ui::size::kDetail, p.secondary, inner);
     }
-    if (const size_t base = mod_base(which); base != std::string::npos) {
+    const size_t base = mod_base(which);
+    const bool fold = fold_versions();
+    if (base != std::string::npos && !fold) {
         ui::gap(4);
-        ui::text(TrFormat("Mod of {}", {slots_[base]->name}).c_str(), Font::Regular, ui::size::kDetail, p.secondary, inner);
+        ui::text(TrFormat(one.version ? "Version of {}" : "Mod of {}", {slots_[base]->name}).c_str(), Font::Regular, ui::size::kDetail,
+                 p.secondary, inner);
     }
-    if (const std::vector<size_t> mods = mods_in_library(which); !mods.empty()) {
+    // (a mod's maker, and its page: where its patch is had)
+    if (!one.mod_author.empty()) {
+        ui::gap(4);
+        ui::text(TrFormat("By {}", {one.mod_author}).c_str(), Font::Regular, ui::size::kDetail, p.secondary, inner);
+    }
+    if (!one.mod_url.empty()) {
+        ui::gap(4);
+        if (noted(ui::link("##mod-url", Tr("Get the patch"))) && interactive_) {
+            SDL_OpenURL(one.mod_url.c_str());
+        }
+    }
+    if (const size_t game = base == std::string::npos ? which : base; fold && !mods_in_library(game).empty()) {
+        // (the tile's Version list: the game, then its versions, then its mods; the one chosen is what the tile plays)
+        std::vector<size_t> choices = {game};
+        for (const bool versions : {true, false}) {
+            for (size_t other : mods_in_library(game)) {
+                if (slots_[other]->version == versions) {
+                    choices.push_back(other);
+                }
+            }
+        }
+        std::vector<std::string> labels;
+        int now = 0;
+        for (size_t i = 0; i < choices.size(); i++) {
+            const Slot& choice = *slots_[choices[i]];
+            labels.push_back(i == 0 ? choice.name : choice.version ? short_name(choices[i]) : TrFormat("{} (mod)", {short_name(choices[i])}));
+            if (choices[i] == which) {
+                now = static_cast<int>(i);
+            }
+        }
+        ui::gap(12);
+        ui::text("Version", Font::Semibold, ui::size::kSmall, p.secondary);
+        ui::gap(4);
+        if (noted(ui::dropdown("##version", labels, now, inner / ui::scale()))) {
+            prefs_.set("games", "version." + slots_[game]->id, slots_[choices[static_cast<size_t>(now)]]->id);
+            prefs_.save();
+            search_choice_.erase(slots_[game]->id);
+        }
+    } else if (const std::vector<size_t> mods = mods_in_library(which); !mods.empty()) {
         // (its mods: names that choose their tiles)
         ui::gap(8);
         ui::text("Mods", Font::Semibold, ui::size::kSmall, p.secondary);
