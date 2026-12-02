@@ -14,14 +14,21 @@ frame against 3). The beam itself is not told apart from the shot reliably in a 
     route.py cut VIDEO TIME X,Y,W,H OUT.png --warp OX,OY,SX,SY [--whole FILE]
         a piece of a frame on the board's grid (240 x 320, stood up): the ship's picture, for track
     route.py track VIDEO OUT.npz --warp ... --template T.png[,T2.png...] [--from S] [--to S] [--start X,Y]
+        [--steer OV.npz [--steer-lag K] [--speed V] [--steer-reach R]]
         the ship found in each frame by its pictures (normalised correlation, near where it was, the whole picture
         searched when unsure; a second pass with each picture taken again as the mean of its sure finds). Frames
-        where it is not found are marked (score -1) and filled in by make
+        where it is not found are marked (score -1) and filled in by make. With --steer (a video with the player's
+        input display, overlay.py): the ship moved each frame by the display's stick and looked for only near
+        there, kept where it was steered to when not seen (score 0): for busy screens where a free search locks
+        onto something else
     route.py make TRACK.npz CHAIN.txt OUT.route [--bits-laser B] [--bits-shot B] [--still keep|laser|shot]
-        [--x-at A --y-at A] [--dx D --dy D] [--from G] [--to G]
+        [--x-at A --y-at A] [--dx D --dy D] [--from G] [--to G] [--overlay OV.npz [--overlay-bits B,B,B,B]
+        [--overlay-lag K]] [--axes up|turned --camera C]
         the track turned into game frames by follow.py's anchors (report --plot's table: video time, game frame),
         a line a game frame: the buttons, and the ship's place poked (16.16, across and up from the bottom, as
-        Futari holds it at 0C383E98/0C383E9C)
+        Futari holds it at 0C383E98/0C383E9C). With --overlay the buttons come from the player's input display
+        (overlay.py) instead of the ship's speed; --axes turned for a game the board draws turned (Muchi Muchi Pork:
+        --x-at 0x0C510B44 --y-at 0x0C510B48 --camera 392)
 
 Needs numpy and ffmpeg.
 """
@@ -125,7 +132,42 @@ def track_pass(a, Ts, keep=None):
     acc = [np.zeros((th, tw, 3), np.float64) for _ in Ts]
     nacc = [0 for _ in Ts]
     lost = 0
+    if a.steer:
+        ov = np.load(a.steer)
+        ot = ov['t'] if 't' in ov else np.arange(len(ov['cx'])) / 60.0
+        fx, fy = float(cx), float(cy)
     for i, f in enumerate(frames(a.video, a.warp, a.start_s, a.end_s)):
+        if a.steer:
+            # steered by the player's input display: the ship moves --speed board pixels a frame the way the stick
+            # points (the display drawn --steer-lag frames late), and is looked for only near there; where it is
+            # not seen, the place steered to is kept (score 0)
+            k = int(np.searchsorted(ot, (a.start_s or 0) + i / 60.0 + a.steer_lag / 60.0 - 1e-6))
+            if k < len(ot):
+                dx, dy = ov['cx'][k], ov['cy'][k]
+                dx, dy = (0.0 if np.isnan(dx) else float(np.sign(dx))), (0.0 if np.isnan(dy) else float(np.sign(dy)))
+                v = a.speed
+                if a.speed_held is not None and 'btn' in ov and ov['btn'][k, 0]:
+                    v = a.speed_held
+                if dx and dy:
+                    v *= a.diagonal
+                fx = min(W - 8, max(8, fx + v * dx))
+                fy = min(H - 16, max(16, fy + v * dy))
+                cx, cy = int(round(fx)), int(round(fy))
+            x, y, s, w = best(f, Ts, cx, cy, a.steer_reach)
+            if s >= a.near:
+                cx, cy = x, y
+                fx, fy = float(x), float(y)
+            else:
+                x, y, s = cx, cy, 0.0
+                lost += 1
+            xs.append(x)
+            ys.append(y)
+            sc.append(s)
+            beam.append(0.0)
+            light.append(0.0)
+            if i % 1200 == 0:
+                print('%.1f s: ship %d,%d (%.2f), steered only %d' % ((a.start_s or 0) + i / 60, x, y, s, lost))
+            continue
         x, y, s, w = best(f, Ts, cx, cy, a.reach)
         found = s >= a.near
         if s < a.sure:
@@ -217,7 +259,34 @@ def make(a):
         elif a.still != 'keep':
             state = a.still == 'laser'
         on[j] = state
-    lines = [(int(G), a.bits_laser if on[j] else a.bits_shot, px[j] + a.dx, H - py[j] + a.dy) for j, G in enumerate(Gs)]
+    bits = np.where(on, a.bits_laser, a.bits_shot).astype(int)
+    if a.overlay:
+        # the buttons as the player's input display drew them (overlay.py read), a game frame's video frames
+        # OR'ed; the display runs --overlay-lag video frames behind the board
+        ov = np.load(a.overlay)
+        tb = ov['t'] - a.overlay_lag / 60.0
+        held = ov['btn']
+        bits[:] = 0
+        for j, G in enumerate(Gs):
+            k = np.where((gi == G) & sel)[0]
+            if not len(k):
+                continue
+            i = np.searchsorted(tb, t[k])
+            i = i[(i >= 0) & (i < len(tb))]
+            for b, bit in enumerate(a.overlay_bits):
+                if held[i, b].any():
+                    bits[j] |= bit
+        # a game frame with no video frame of its own: the buttons of the one before
+        for j in range(1, len(Gs)):
+            if not np.any((gi == Gs[j]) & sel):
+                bits[j] = bits[j - 1]
+    if a.axes == 'turned':
+        # a game whose board draws it turned (Muchi Muchi Pork): across the board is up the picture, from the
+        # bottom, and down the board is across the picture, from the camera
+        place = lambda j: (H - (py[j] + a.dy), a.camera + px[j] + a.dx)
+    else:
+        place = lambda j: (px[j] + a.dx, H - py[j] + a.dy)
+    lines = [(int(G), int(bits[j])) + place(j) for j, G in enumerate(Gs)]
     with open(a.out, 'w') as f:
         for G, bits, px, py in lines:
             f.write('%d %d 0x%08X:0x%08X 0x%08X:0x%08X\n' % (G, bits, a.x_at, int(round(px * 65536)) & 0xFFFFFFFF,
@@ -253,6 +322,12 @@ def main():
     s.add_argument('--margin', type=float, default=0.1, help='a place found far off must be this much better')
     s.add_argument('--sure', type=float, default=0.6, help='below this, the whole picture is searched as well')
     s.add_argument('--passes', type=int, default=2)
+    s.add_argument('--steer', help='the player\'s input display (overlay.py read): the ship steered by its stick')
+    s.add_argument('--steer-lag', type=float, default=2.0, help='video frames the display runs behind the board')
+    s.add_argument('--speed', type=float, default=2.0, help='with --steer: board pixels a frame the ship moves')
+    s.add_argument('--steer-reach', type=int, default=4, help='with --steer: how far from the steered place to look')
+    s.add_argument('--speed-held', type=float, help='with --steer: the speed while the display\'s first button is held')
+    s.add_argument('--diagonal', type=float, default=1.0, help='with --steer: the speed on a diagonal, as a share')
     s = sub.add_parser('make')
     s.add_argument('track')
     s.add_argument('chain', help='follow.py report --plot\'s table')
@@ -269,6 +344,14 @@ def main():
     s.add_argument('--dy', type=float, default=0.0)
     s.add_argument('--bits-laser', type=int, default=0x10)
     s.add_argument('--bits-shot', type=int, default=0x80)
+    s.add_argument('--overlay', help='the buttons from the player\'s input display instead (overlay.py read\'s file)')
+    s.add_argument('--overlay-bits', type=lambda v: [int(x, 0) for x in v.split(',')], default=[0x10, 0x20, 0x40, 0x80],
+                   help='the input bit of each of the display\'s buttons')
+    s.add_argument('--overlay-lag', type=float, default=2.0, help='video frames the display runs behind the board')
+    s.add_argument('--axes', choices=['up', 'turned'], default='up',
+                   help='up: x across, y up from the bottom (Futari); turned: x up from the bottom, y across from '
+                        '--camera (Muchi Muchi Pork)')
+    s.add_argument('--camera', type=float, default=0.0, help='with --axes turned: the camera word\'s value')
     a = ap.parse_args()
     {'cut': cut, 'track': track, 'make': make}[a.cmd](a)
 
