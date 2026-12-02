@@ -337,9 +337,11 @@ struct Controls {
     bool readThisFrame = false;
     bool coinHeld = false, testHeld = false;
     int coinFrames = 0, testFrames = 0;
-    // (a press of the test switch is held at least this long: Guwange looks for it held about half a second, so a tap of
-    // F2 or the menu's command, 10 frames, went unseen)
-    static constexpr int kTestPressFrames = 60;
+    // (a press of the test switch, a tap of F2 or the menu's command, is held at least this long: the games look for it
+    // held, Guwange half a second, DoDonPachi more than one, most CV1000 games more than two, and a change of screen on
+    // the way can start the count again: at 240 frames Deathsmiles MegaBlack Label could still miss it. With 300 every
+    // game's test menu opens, and stays open while the switch is still held)
+    static constexpr int kTestPressFrames = 300;
     bool nineService = true; // (9 is the service switch too, unless a control has been given it)
     uint32_t scripted[2] = {0, 0}, scriptedSystem = 0; // (checks: --press and --system)
     uint64_t reads = 0;
@@ -2691,6 +2693,7 @@ int main(int argc, char **argv) {
                 controls.coinFrames = 4;
             } else if (chosen.id == 2) {
                 controls.testFrames = controls.kTestPressFrames;
+                say("TEST SWITCH HELD  THE TEST MENU OPENS IN A FEW SECONDS");
             }
             menu.Close();
             break;
@@ -3575,6 +3578,7 @@ int main(int argc, char **argv) {
         gameCommandWanted = -1;
         if (resetWanted) {
             resetWanted = false;
+            controls.testFrames = 0; // (a press still under way is not the new board's)
             endAttract();
             resetBoard();
         }
