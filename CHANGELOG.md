@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- Side art: Pink Sweets: Suicide Club has its Player, Rosy Future and boss pictures, not only the title.
+- Side art: Pink Sweets Boss 3's picture no longer has a strip of Boss 4's card at its top.
+- Side art: Muchi Muchi Pork's Boss 5 "Target enemy" card.
+
 ## 0.7.0-beta.1
 
 Side art beside the picture in every game, each stage's own illustration made from your ROM set, or the game
