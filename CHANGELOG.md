@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Library, Filter & Sort**: the boards (Hardware) have a row of their own with Series and Sort, under the search, and
+  **Reset filters** turns every filter off and empties the search.
+- **Deathsmiles and its MegaBlack Label, side art**: the "Stage N" pictures are gone (they were the stages' backgrounds
+  in play, not illustrations), and Follow the stage with them. The title and the characters stay.
+
 ## 0.7.0-beta.1
 
 Side art beside the picture in every game, each stage's own illustration made from your ROM set, or the game

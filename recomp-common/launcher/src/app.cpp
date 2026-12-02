@@ -7361,26 +7361,6 @@ void App::library_grid(float width) {
             ui::search_box("##search", library_search_, sizeof library_search_, "Search games", box / ui::scale());
             ImGui::PopID();
             line_x = box + px(12);
-            std::vector<std::string> boards = hardwares();
-            const std::string now = hardware_chosen();
-            if (!boards.empty()) {
-                if (pill("##all", Tr("All"), now.empty())) {
-                    prefs_.set("games", "hardware", "");
-                    forget_filters();
-                    prefs_.save();
-                    group_order();
-                }
-                for (size_t i = 0; i < boards.size(); i++) {
-                    ImGui::PushID(static_cast<int>(i));
-                    if (pill("##board", boards[i], now == boards[i])) {
-                        prefs_.set("games", "hardware", boards[i]);
-                        forget_filters();
-                        prefs_.save();
-                        group_order();
-                    }
-                    ImGui::PopID();
-                }
-            }
             if (!titled().empty()) {
                 const bool only = installed_only();
                 if (pill("##mine", Tr("Only installed games"), only)) {
@@ -7409,6 +7389,38 @@ void App::library_grid(float width) {
                 if (pill("##tiles", Tr("Versions as tiles"), tiles)) {
                     prefs_.set("games", "versions_as_tiles", tiles ? "" : "1");
                     prefs_.save();
+                }
+            }
+            // (every filter off and the search emptied; the sort and Versions as tiles, which hide nothing, stay)
+            if (pill("##reset", Tr("Reset filters"), false)) {
+                library_search_[0] = 0;
+                library_series_.clear();
+                library_mods_ = false;
+                prefs_.set("games", "hardware", "");
+                prefs_.set("games", "installed_only", "0");
+                forget_filters();
+                prefs_.save();
+                group_order();
+            }
+            // Hardware: a pill for each arcade board, where the games name more than one
+            if (const std::vector<std::string> boards = hardwares(); !boards.empty()) {
+                const std::string now = hardware_chosen();
+                const auto choose = [&](const std::string& board) {
+                    prefs_.set("games", "hardware", board);
+                    forget_filters();
+                    prefs_.save();
+                    group_order();
+                };
+                heading("HARDWARE");
+                if (pill("##all", Tr("All"), now.empty())) {
+                    choose("");
+                }
+                for (size_t i = 0; i < boards.size(); i++) {
+                    ImGui::PushID(static_cast<int>(i));
+                    if (pill("##board", boards[i], now == boards[i])) {
+                        choose(boards[i]);
+                    }
+                    ImGui::PopID();
                 }
             }
             // Series: a pill for each one two or more games share, one at a time, and Other for the rest
