@@ -12,6 +12,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Side art: Pink Sweets: Suicide Club has its two players, a rose sister and six boss cards, not only the title.
 - Side art: Pink Sweets Boss 3's card is whole (its top was a strip of Boss 4's).
 - Side art: Muchi Muchi Pork's Boss 5 "Target enemy" card.
+- Side art: Akai Katana's stage-clear pictures ("b", and Stage 5's "c") are whole illustrations, put together from the
+  game's own pieces, without the banner and text over them.
 
 ## 0.7.0-beta.1
 
