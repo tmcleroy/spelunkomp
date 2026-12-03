@@ -8,6 +8,9 @@
 //   --shot FRAME:file.png              the picture after that frame, stood up as the player sees it (--raw-shots: as
 //                                      the board draws it, 320 x 240)
 //   --dump-ram FRAME:file              main RAM after that frame (and the EEPROM in file.eeprom)
+//   --nand FILE                        the NAND flash's blocks the game has written, as the saves folder keeps them
+//                                      (nand.bin): put in at power on where the file is there, written at the end
+//   --eeprom FILE                      the EEPROM, as the saves folder keeps it (eeprom.bin): as --nand
 //   --press FRAME:COUNT:BITS[:PLAYER]  a player's inputs (machine/cv1000.h's kIn bits) held for COUNT frames
 //   --system FRAME:COUNT:BITS          the coin, start and service switches (kSys bits)
 //   --poke FROM:ADDRESS:VALUE[:BYTES]  a value written into main RAM before every frame from FROM on (finding what a
@@ -98,6 +101,7 @@ std::vector<uint32_t> Turned(const uint32_t *in, int w, int h, int degrees, int 
 
 int main(int argc, char **argv) {
     std::string configPath, romFolder = "rom", cpuMode = "native", hashLog, recordPath, loadState, wavPath, arrivalState;
+    std::string nandPath, eepromPath;
     bool wasUnseen = false;
     std::vector<int16_t> wav;
     uint32_t wavRate = 0;
@@ -223,6 +227,10 @@ int main(int argc, char **argv) {
             noRaster = true;
         } else if (a == "--dump-ram") {
             frameAnd(dumps);
+        } else if (a == "--nand") {
+            nandPath = next();
+        } else if (a == "--eeprom") {
+            eepromPath = next();
         } else if (a == "--save-state") {
             frameAnd(saveStates);
         } else if (a == "--load-state") {
@@ -353,6 +361,23 @@ int main(int argc, char **argv) {
     if (const char *path = getenv("SPELUNK_INTERPRETED")) {
         (void)path;
         board->cpu.countInterpreted = true;
+    }
+    if (!eepromPath.empty()) {
+        std::vector<uint8_t> data;
+        if (ReadWholeFile(eepromPath, data)) {
+            if (data.size() != sizeof(board->rtc.eeprom)) {
+                fprintf(stderr, "%s is not an EEPROM's contents\n", eepromPath.c_str());
+                return 1;
+            }
+            std::memcpy(board->rtc.eeprom.data(), data.data(), data.size());
+        }
+    }
+    if (!nandPath.empty()) {
+        std::vector<uint8_t> data;
+        if (ReadWholeFile(nandPath, data) && !board->nand.PutKept(data)) {
+            fprintf(stderr, "%s is not a NAND flash's kept blocks\n", nandPath.c_str());
+            return 1;
+        }
     }
     if (!loadState.empty()) {
         std::vector<uint8_t> data;
@@ -531,6 +556,24 @@ int main(int argc, char **argv) {
                 fwrite(data.data(), 1, data.size(), out);
                 fclose(out);
             }
+        }
+    }
+    if (!eepromPath.empty()) {
+        if (FILE *out = fopen(eepromPath.c_str(), "wb")) {
+            fwrite(board->rtc.eeprom.data(), 1, sizeof(board->rtc.eeprom), out);
+            fclose(out);
+        }
+    }
+    if (!nandPath.empty()) {
+        std::string blocks;
+        for (uint32_t b : board->nand.written) {
+            blocks += " " + std::to_string(b);
+        }
+        fprintf(stderr, "nand: %zu blocks written:%s\n", board->nand.written.size(), blocks.c_str());
+        if (FILE *out = fopen(nandPath.c_str(), "wb")) {
+            const std::vector<uint8_t> kept = board->nand.Kept();
+            fwrite(kept.data(), 1, kept.size(), out);
+            fclose(out);
         }
     }
     if (!artFinder.folder.empty()) {

@@ -10,7 +10,10 @@
 #   seek      plain's, played with right (10 s on), left (10 s back) twice and right again: back through rewind's
 #             moments and from its start
 #   power-on  recorded from the game's first frame (the board as it is made: a small file)
-# Each must end "exactly as recorded", and none be found not as recorded on the way (the check of RAM every second).
+#   late      plain's, played from frame 2000 of its run (the player's score table made by then: the replay's own given)
+#   slowdown  recorded with Slowdown as the board off, played from a run with it on (the replay's timing from its first frame)
+# Each must end "exactly as recorded", none be found not as recorded on the way (the check of RAM every second), and
+# the player's board be back after it as it was kept.
 #   tools/check_replay.sh ROMS [GAME...]   (BUILDS=build: the folder of each game's build, BUILDS/<id>/<id>)
 set -e
 cd "$(dirname "$0")/.."
@@ -32,10 +35,13 @@ for g in $GAMES; do
         log=$1; shift
         SPELUNK_HIDDEN_WINDOW=1 SPELUNK_REPORT_STATE=1 $BUILDS/$g/$g --roms "$ROMS" --saves $out --mute "$@" > $out/$log.log 2>&1 || true
     }
-    played() { # name log [more...]
-        name=$1 log=$2; shift 2
-        game $log --frames $((10 + frames * 3)) --play-replay 10:$out/$name.bin "$@"
-        if grep -q '^replay: ended at frame [0-9]*, exactly as recorded' $out/$log.log && ! grep -q '^replay: not as recorded from' $out/$log.log; then
+    played() { # name log at [more...]
+        name=$1 log=$2 at=$3; shift 3
+        game $log --frames $((at + frames * 3)) --play-replay $at:$out/$name.bin "$@"
+        kept=$(sed -n "s/^replay: the player's board kept at frame \(.*\)/\1/p" $out/$log.log)
+        back=$(sed -n "s/^replay: the player's board back at frame \(.*\)/\1/p" $out/$log.log)
+        if grep -q '^replay: ended at frame [0-9]*, exactly as recorded' $out/$log.log && ! grep -q '^replay: not as recorded from' $out/$log.log &&
+            [ -n "$kept" ] && [ "$kept" = "$back" ]; then
             echo "$g: $log: ok ($frames frames, $(wc -c < $out/$name.bin | tr -d ' ') bytes)"
         else
             echo "$g: $log: FAIL: $(grep '^replay:' $out/$log.log | tr '\n' ' ') ($out/$log.log)"; fail=1
@@ -48,7 +54,7 @@ for g in $GAMES; do
         if [ -z "$frames" ]; then
             echo "$g: $name: FAIL: not written ($out/$name.record.log)"; fail=1; return
         fi
-        played $name $name
+        played $name $name 10
     }
     check plain $SET --features -rewind &
     check rewind $SET --features rewind --press $((SET + LENGTH / 2)):60:0x400 &
@@ -56,8 +62,11 @@ for g in $GAMES; do
     check ahead $SET --features -rewind,run_ahead=2 &
     check power-on 1 --features -rewind &
     wait
+    check slowdown $SET --features -rewind,slowdown=1 &
     frames=$(sed -n 's/^replay: \([0-9]*\) frames written.*/\1/p' $out/plain.record.log)
     # (on 10 s, done by 700; back through the moments kept since and the jump's; back past its start; on again)
-    played plain seek --press 60:2:0x08 --press 700:2:0x04 --press 800:2:0x04 --press 900:2:0x08
+    played plain seek 10 --press 60:2:0x08 --press 700:2:0x04 --press 800:2:0x04 --press 900:2:0x08 &
+    wait
+    played plain late 2000
 done
 exit $fail

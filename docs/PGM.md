@@ -387,4 +387,5 @@ over the checks' play (7,000 frames, the board's waits on): the waits a frame dr
 - **Lag** measured for DoDonPachi II only (tools/lag.sh: the board 1 frame, run-ahead 1 takes it to 0), not yet for
   Cave's four.
 - The battery RAM is written to the saves folder whenever it changed (every 5 seconds in play): it is the whole work
-  RAM, as MAME keeps it.
+  RAM, as MAME keeps it. Cave's games make their ranking anew at every power on all the same, so the port keeps it
+  apart (`scores.bin`, runtime/score_table.h; tried: a score entered, the board off and on with its battery RAM).

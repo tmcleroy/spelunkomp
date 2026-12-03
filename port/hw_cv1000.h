@@ -83,6 +83,20 @@ struct Hw {
     void CarryOver(Cv1000 &fresh) {
         fresh.rtc.eeprom = board->rtc.eeprom;
         fresh.rtc.eepromChanged = board->rtc.eepromChanged;
+        fresh.nand.PutKept(board->nand.Kept());
+    }
+    // The NAND flash's blocks the game has written (the later games keep their settings and scores there, not in the
+    // EEPROM), kept in the saves folder beside the EEPROM; none written: nothing to keep
+    static constexpr const char *kFlashFile = "nand.bin";
+    std::vector<uint8_t> Flash() const {
+        return board->nand.written.empty() ? std::vector<uint8_t>() : board->nand.Kept();
+    }
+    bool PutFlash(const std::vector<uint8_t> &kept) {
+        return board->nand.PutKept(kept);
+    }
+    // (no score table put back from outside: what this board keeps has the scores)
+    uint8_t *ScoreRam(uint32_t &) {
+        return nullptr;
     }
     uint32_t SampleRate() const {
         return board->sound.sampleRate;
@@ -171,6 +185,14 @@ struct Hw {
         } else {
             board->Picture(out);
         }
+    }
+    // (GPU only) The same in two halves, for a shader's own thread (port/shading.h): asked for, with no wait; and, on
+    // that thread, waited for and given
+    void StartShadeRead() {
+        gpu.StartScreenRead(gpu.kShadeRead, board->blitter.scrollX, board->blitter.scrollY);
+    }
+    bool EndShadeRead(uint32_t *out) {
+        return gpu.EndScreenRead(gpu.kShadeRead, out);
     }
 
     // A part of VRAM as a picture turned `degrees` (side art's `vram` moments: port/art_finder.h); the software

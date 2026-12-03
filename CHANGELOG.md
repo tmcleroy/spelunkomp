@@ -7,18 +7,57 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - **Replays** (Capture tab): Record replay keeps your play in one of 99 replay slots of their own, Play replay plays it again, exactly,
   with the Game page and cheats it was recorded with. Rewind and the practice point take a recording back with the
-  game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded. F8 records
-  or ends a recording, Shift+F8 plays; `REC` shows while one records, and each slot says how long its replay is and
+  game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded. Playing
+  one leaves your own game as it was: it comes back when the replay ends or you quit, and the replay's scores, EEPROM and
+  flash are never saved over yours (taking it over makes it your game, as a state loaded does). F8 records or ends a
+  recording, Shift+F8 plays; `REC` shows while one records, and each slot says how long its replay is and
   when it was recorded. The files are compressed. While one plays, left and right jump 10 seconds back and on, Start
   takes over (F8: takes over and records on, the replay's part before kept), and the input display shows what was
   pressed. **Record from power-on** starts the game again and records the whole run in a small file (about 0.3 MB on a
   CV1000 game, not 16). **Keep replay** copies a slot's replay into the replays folder, named for the game and when it
   was recorded. A replay is checked as it plays, a part of the game's RAM each frame: one that goes differently says
   from when. `tools/check_replay.sh` checks a replay plays back as recorded.
+- **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
+  answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
+  again after someone joined but couldn't connect.
+
+## 0.8.0-beta.1
+
+Scores kept in every game from one launch to the next, those whose board loses them at power off too; shaders on
+Linux and the Steam Deck without the dropped frames; an optional countdown after the menu; the test menu opening at
+the first press; the games' title screens on the launcher's tiles; and more and cleaner side art.
+
+- **Shaders on Linux (the Steam Deck): drawn beside the game, not between its frames.** With any shader on, each frame
+  waited for the GPU, the shader and the window in turn before the next could start, so a Deck could drop frames with
+  neither its CPU nor its GPU busy. The shader now has a thread of its own; a frame is still shown as soon as it is drawn.
+- **Countdown after the menu** (Game > Countdown after the menu: Off, the default, or 1 to 5 seconds): when the menu
+  closes, a state loaded or not, the game waits that long with the seconds left over the picture in pink, so you are
+  ready when it goes on. Buttons pressed during it are the game's at once. Thanks to zmnpl.
+- **A press that closes the menu is no longer also the game's**: choosing Load state with the bomb button no longer
+  loads the state and bombs. The button is kept from the game until it is let go; the stick, and a shot already held,
+  are the game's at once. Thanks to zmnpl.
+- **The launcher's tiles can show the games' title screens**: Filter & Sort > Pictures > **Title screen** puts each game's
+  title (made with its side art) on its tile in place of its last screen; a game whose title has not been made keeps the
+  picture it had. Last screen is as before.
+- **Scores are kept in every game.** The later CV1000 games (Futari Black Label, Deathsmiles and MegaBlack Label,
+  Dai-Fukkatsu, Akai Katana, SaiDaiOuJou) keep their rankings and test menu settings in the board's flash, which is now
+  saved (`nand.bin`). DonPachi, DoDonPachi, Dangun Feveron, ESP Ra.De., Guwange, Air Gallet, Mazinger Z, Dai-Ou-Jou
+  (Blue Label and Black Label's Version B too), Ketsui and Espgaluda lose theirs at power off on the real board; the
+  port keeps them (`scores.bin`). Pink Sweets and Suicide Club keep theirs with Ranking save on (the Board page), which
+  a new board has off.
+- A save state loaded, or an online match joined, has the flash exactly as the state or the host has it.
+- **The menu's Test menu opens the test menu in every game.** It (and a tap of F2) held the board's test switch for
+  one second, and DoDonPachi, DonPachi and most CV1000 games look for it held longer, as the boards do, so it only
+  opened when chosen again and again. One press is now held five seconds, and a note says the menu is on its way.
 - **Library, Filter & Sort**: the boards (Hardware) have a row of their own with Series and Sort, under the search, and
   **Reset filters** turns every filter off and empties the search.
 - **Deathsmiles and its MegaBlack Label, side art**: the "Stage N" pictures are gone (they were the stages' backgrounds
   in play, not illustrations), and Follow the stage with them. The title and the characters stay.
+- Side art: Pink Sweets: Suicide Club has its two players, a rose sister and six boss cards, not only the title.
+- Side art: Pink Sweets Boss 3's card is whole (its top was a strip of Boss 4's).
+- Side art: Muchi Muchi Pork's Boss 5 "Target enemy" card.
+- Side art: Akai Katana's stage-clear pictures are whole illustrations, put together from the game's own pieces, with no
+  banner or text over them; the pictures that could not be had clean (a stage 3 card, a zoomed stage 4 one) are gone.
 
 ## 0.7.0-beta.1
 

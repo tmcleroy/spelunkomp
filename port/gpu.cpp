@@ -230,13 +230,14 @@ void Gpu::StartScreenRead(int which, uint32_t scrollX, uint32_t scrollY) {
 
 bool Gpu::EndScreenRead(int which, uint32_t *out) {
     const int w = Blitter::kScreenWidth, h = Blitter::kScreenHeight, gotW = m_readW[which], gotH = m_readH[which];
-    m_readPart.resize(static_cast<size_t>(gotW) * gotH);
-    if (!EndRead(which, m_readPart.data(), static_cast<uint32_t>(m_readPart.size() * 2))) {
+    std::vector<uint16_t> &part = m_readParts[which];
+    part.resize(static_cast<size_t>(gotW) * gotH);
+    if (!EndRead(which, part.data(), static_cast<uint32_t>(part.size() * 2))) {
         return false;
     }
     std::vector<uint16_t> pixels(static_cast<size_t>(w) * h, 0);
     for (int row = 0; row < gotH; row++) {
-        std::memcpy(&pixels[static_cast<size_t>(row) * w], &m_readPart[static_cast<size_t>(row) * gotW], static_cast<size_t>(gotW) * 2);
+        std::memcpy(&pixels[static_cast<size_t>(row) * w], &part[static_cast<size_t>(row) * gotW], static_cast<size_t>(gotW) * 2);
     }
     for (size_t i = 0; i < pixels.size(); i++) {
         const uint16_t p = pixels[i];

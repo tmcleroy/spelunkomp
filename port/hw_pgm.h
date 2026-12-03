@@ -81,6 +81,19 @@ struct Hw {
     void CarryOver(Pgm &fresh) {
         fresh.ram = board->ram;
     }
+    // (nothing else on this board keeps what the game writes)
+    static constexpr const char *kFlashFile = nullptr;
+    std::vector<uint8_t> Flash() const {
+        return {};
+    }
+    bool PutFlash(const std::vector<uint8_t> &) {
+        return false;
+    }
+    // Work RAM again: it is kept, but Cave's games make their score table anew at every power on (runtime/score_table.h)
+    uint8_t *ScoreRam(uint32_t &base) {
+        base = 0x800000;
+        return board->ram.data();
+    }
     uint32_t SampleRate() const {
         return Ics2115::sampleRate;
     }
@@ -214,6 +227,14 @@ struct Hw {
         } else {
             board->Picture(out);
         }
+    }
+    // (GPU only) The same in two halves, for a shader's own thread (port/shading.h): asked for, with no wait; and, on
+    // that thread, waited for and given
+    void StartShadeRead() {
+        gpu.StartScreenRead(gpu.kShadeRead);
+    }
+    bool EndShadeRead(uint32_t *out) {
+        return gpu.EndScreenRead(gpu.kShadeRead, out);
     }
     // The chip as the last blank left it, drawn by the GPU (once a frame; not for frames run unseen)
     void Render(bool always = false) {

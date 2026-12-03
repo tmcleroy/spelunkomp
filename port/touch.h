@@ -79,6 +79,8 @@ public:
     // in one way goes on through its rows, as a held key does in a list.
     uint32_t Read(bool menuOpen);
     unsigned Menu() const;
+    // The buttons held, and the taps still lasting, with nothing counted as read (not the stick)
+    uint32_t Held() const;
     // The menu button was pressed since this was last asked
     bool TakeMenuPress();
     // Their picture, when it changed since this was last asked (and for nothing shown, an empty one): half the
