@@ -186,6 +186,14 @@ struct Hw {
             board->Picture(out);
         }
     }
+    // (GPU only) The same in two halves, for a shader's own thread (port/shading.h): asked for, with no wait; and, on
+    // that thread, waited for and given
+    void StartShadeRead() {
+        gpu.StartScreenRead(gpu.kShadeRead, board->blitter.scrollX, board->blitter.scrollY);
+    }
+    bool EndShadeRead(uint32_t *out) {
+        return gpu.EndScreenRead(gpu.kShadeRead, out);
+    }
 
     // A part of VRAM as a picture turned `degrees` (side art's `vram` moments: port/art_finder.h); the software
     // blitter's VRAM, or the GPU's brought back

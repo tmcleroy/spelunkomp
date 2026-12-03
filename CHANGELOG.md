@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Shaders on Linux (the Steam Deck): drawn beside the game, not between its frames.** With any shader on, each frame
+  waited for the GPU, the shader and the window in turn before the next could start, so a Deck could drop frames with
+  neither its CPU nor its GPU busy. The shader now has a thread of its own; a frame is still shown as soon as it is drawn.
 - **Countdown after the menu** (Game > Countdown after the menu: Off, the default, or 1 to 5 seconds): when the menu
   closes, a state loaded or not, the game waits that long with the seconds left over the picture in pink, so you are
   ready when it goes on. Buttons pressed during it are the game's at once. Thanks to zmnpl.

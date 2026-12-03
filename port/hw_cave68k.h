@@ -142,6 +142,14 @@ struct Hw {
             board->Picture(out);
         }
     }
+    // (GPU only) The same in two halves, for a shader's own thread (port/shading.h): asked for, with no wait; and, on
+    // that thread, waited for and given
+    void StartShadeRead() {
+        gpu.StartScreenRead(gpu.kShadeRead);
+    }
+    bool EndShadeRead(uint32_t *out) {
+        return gpu.EndScreenRead(gpu.kShadeRead, out);
+    }
     // The frame the video handed on, drawn by the GPU when there is something new in it
     void Render() {
         if (!useGpu || (frame.pictures == framePictures && frame.spritesLatched == frameLatches)) {
