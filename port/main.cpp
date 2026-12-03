@@ -347,6 +347,28 @@ struct Controls {
     uint32_t scripted[2] = {0, 0}, scriptedSystem = 0; // (checks: --press and --system)
     uint64_t reads = 0;
     bool attract = false; // (attract mode: the game is given no controls; the port's loop ends it at Start or a coin)
+    // What was pressed to close the menu (the button that chose Load state, say) is not the game's until let go: each
+    // player's bits kept back. Only that press: the stick's ways, and a button already held as the menu was last shown
+    // (the shot held ready, the menu then closed with Esc), are the game's at once. Start and the coin are kept back
+    // either way (Start and Select together close the menu)
+    uint32_t heldOver[2] = {0, 0}, menuHeld[2] = {0, 0};
+    uint32_t HostBits(int player) const {
+        return port::BoundBits(*table, *bindings, player, SDL_GetKeyboardState(nullptr), pads[player]);
+    }
+    uint32_t HeldNow(int player) const { return HostBits(player) | (player == 0 && touch ? touch->Held() : 0u); }
+    void MenuClosed() {
+        for (int player = 0; player < 2; player++) {
+            const uint32_t ready = (menuHeld[player] & ~(port::kStartBit | port::kCoinBit)) | kInUp | kInDown | kInLeft | kInRight;
+            heldOver[player] = HeldNow(player) & ~ready;
+        }
+    }
+    // (once round the loop, for when the game reads nothing: the countdown after the menu, stopped, the boot unseen)
+    void FollowHeldOver() {
+        if (heldOver[0] | heldOver[1]) {
+            heldOver[0] &= HeldNow(0);
+            heldOver[1] &= HeldNow(1);
+        }
+    }
 
     // The controls given instead of the host's (a replay, a game run unseen): players 1 and 2, then the switches
     const uint32_t *forced = nullptr;
@@ -364,8 +386,8 @@ struct Controls {
         if (touch && touch->Shown()) {
             return false; // (the touch screen's controls are read once a frame, a tap lasting some frames: not asked twice)
         }
-        const uint32_t p1 = port::BoundBits(*table, *bindings, 0, keys, pads[0]);
-        const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
+        const uint32_t p1 = port::BoundBits(*table, *bindings, 0, keys, pads[0]) & ~heldOver[0];
+        const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]) & ~heldOver[1];
         out[0] = (p1 & kBoardBits) | scripted[0];
         out[1] = (p2 & kBoardBits) | scripted[1];
         out[2] = scriptedSystem;
@@ -401,7 +423,11 @@ struct Controls {
             touch->Feed(); // (the fingers as they are now, as the keys are: no frame later)
             p1 |= touch->Read(false);
         }
-        const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
+        uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
+        heldOver[0] &= p1;
+        heldOver[1] &= p2;
+        p1 &= ~heldOver[0];
+        p2 &= ~heldOver[1];
         board->inputs[0] = (p1 & kBoardBits) | scripted[0];
         board->inputs[1] = (p2 & kBoardBits) | scripted[1];
         if (!features) {
@@ -2703,6 +2729,11 @@ int main(int argc, char **argv) {
     // again with the frame's number once stopped (pauseShown)
     int steps = 0, stepHeld = 0;
     bool pauseShown = true;
+    // (the menu closed: the game held the Game page's Countdown after the menu, its seconds, with a countdown over it,
+    // so the player is ready)
+    const size_t resumeCountdownAt = FeatureIndex("resume_countdown");
+    uint64_t resumeAt = 0;
+    bool menuWasOpen = false;
     auto stop = [&](bool on) {
         paused = on;
         steps = 0;
@@ -3592,6 +3623,8 @@ int main(int argc, char **argv) {
             handleChosen(chosen);
         }
         menuTaps.clear();
+        // (what the game's buttons are before the menu's are asked: a press that closes it is not among the last frame's)
+        const uint32_t heldBefore[2] = {menu.IsOpen() ? controls.HostBits(0) : 0u, menu.IsOpen() ? controls.HostBits(1) : 0u};
         // The menu's buttons (not in an online match's screens, which have the events above): Start and Select together
         // open it and close it; in it, what is newly pressed, and the arrows again and again while held
         if (!net) {
@@ -3804,6 +3837,9 @@ int main(int argc, char **argv) {
             continue;
         }
         if (menu.IsOpen()) {
+            controls.menuHeld[0] = heldBefore[0];
+            controls.menuHeld[1] = heldBefore[1];
+            menuWasOpen = true;
             drawMenu();
             followSideArt(); // (Side art and its rows changed in the menu: seen at once, beside it)
             show(shown, frozenW, frozenH);
@@ -3812,6 +3848,41 @@ int main(int argc, char **argv) {
             arcade.Menu(); // (the menu's time is not the game's: the rates measured, and the frame delay, start again)
             pauseShown = !paused; // (stopped, the picture comes back from under the menu)
             continue;
+        }
+        if (menuWasOpen) {
+            menuWasOpen = false;
+            controls.MenuClosed();
+            const int seconds = resumeCountdownAt < features.size() ? features[resumeCountdownAt] : 0;
+            resumeAt = seconds > 0 ? SDL_GetTicksNS() + static_cast<uint64_t>(seconds) * 1000000000ull : 0;
+        }
+        controls.FollowHeldOver();
+        if (netOn || paused || board->frame == 0) {
+            resumeAt = 0; // (nothing to be ready for: a match, which waits for nobody, a game stopped, a board just made anew)
+        }
+        if (resumeAt) {
+            const uint64_t now = SDL_GetTicksNS();
+            if (now < resumeAt) {
+                touch.Read(false); // (a tap in the countdown is over with it, as it would be in play)
+                lag.pressedAt = 0; // (a press in it waits for the game, not for the port)
+                const uint64_t left = (resumeAt - now + 999999999ull) / 1000000000ull; // (the seconds still to wait)
+                int w = 0, h = 0;
+                canvasSize(w, h);
+                hud.Begin(w, h, menuTurnNow(), compactMenu());
+                hud.Opacity(overlayOpacity());
+                hud.Text(0.5f, 0.45f, 0, "RESUMING IN " + std::to_string(left), 0xFFB469FFu); // (pink: red in the low byte)
+                hud.Changed();
+                hw.SetOverlay(hud);
+                if (shading) {
+                    shading->SetOverlay(hud.pixels.data(), hud.width, hud.height);
+                }
+                turnPicture(!useGpu && !shading);
+                presentPicture();
+                SDL_Delay(16);
+                next = std::chrono::steady_clock::now();
+                arcade.Menu(); // (held: as the menu's time)
+                continue;
+            }
+            resumeAt = 0;
         }
         if (stepTestAt && frameCount == stepTestAt && !paused) {
             fprintf(stderr, "step test: stopped at frame %llu, %llu frames on one at a time\n", static_cast<unsigned long long>(frameCount),
@@ -3907,7 +3978,8 @@ int main(int argc, char **argv) {
         if (pointOn || rewindOn || fastOn) {
             SDL_PumpEvents();
             const bool *keys = SDL_GetKeyboardState(nullptr);
-            tools |= port::BoundBits(table, bindings, 0, keys, controls.pads[0]) | port::BoundBits(table, bindings, 1, keys, controls.pads[1]);
+            tools |= (port::BoundBits(table, bindings, 0, keys, controls.pads[0]) & ~controls.heldOver[0]) |
+                     (port::BoundBits(table, bindings, 1, keys, controls.pads[1]) & ~controls.heldOver[1]);
         }
         const uint32_t toolsAll = tools;
         tools &= (pointOn ? port::kPointBackBit | port::kPointSetBit : 0) | (rewindOn ? port::kRewindBit : 0) | (fastOn ? port::kFastBit : 0);

@@ -5,6 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Countdown after the menu** (Game > Countdown after the menu: Off, the default, or 1 to 5 seconds): when the menu
+  closes, a state loaded or not, the game waits that long with the seconds left over the picture in pink, so you are
+  ready when it goes on. Buttons pressed during it are the game's at once. Thanks to zmnpl.
+- **A press that closes the menu is no longer also the game's**: choosing Load state with the bomb button no longer
+  loads the state and bombs. The button is kept from the game until it is let go; the stick, and a shot already held,
+  are the game's at once. Thanks to zmnpl.
 - **The launcher's tiles can show the games' title screens**: Filter & Sort > Pictures > **Title screen** puts each game's
   title (made with its side art) on its tile in place of its last screen; a game whose title has not been made keeps the
   picture it had. Last screen is as before.
