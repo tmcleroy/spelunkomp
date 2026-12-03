@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
+  answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
+  again after someone joined but couldn't connect.
+
 ## 0.8.0-beta.1
 
 Scores kept in every game from one launch to the next, those whose board loses them at power off too; shaders on
