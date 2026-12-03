@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <type_traits>
 #include <vector>
 
@@ -257,6 +258,47 @@ Shading::~Shading() {
     Close();
 }
 
+void Shading::Run() {
+    std::unique_lock<std::mutex> hold(m_mutex);
+    for (;;) {
+        m_changed.wait(hold, [this] { return m_job || m_stop; });
+        if (!m_job) {
+            return;
+        }
+        hold.unlock();
+        m_job();
+        hold.lock();
+        m_job = nullptr;
+        m_changed.notify_all();
+    }
+}
+
+void Shading::Wait() {
+    if (m_thread.joinable()) {
+        std::unique_lock<std::mutex> hold(m_mutex);
+        m_changed.wait(hold, [this] { return !m_job; });
+    }
+}
+
+void Shading::Give(std::function<void()> job) {
+    if (!m_threaded) {
+        job();
+        return;
+    }
+    std::unique_lock<std::mutex> hold(m_mutex);
+    if (!m_thread.joinable()) {
+        m_thread = std::thread([this] { Run(); });
+    }
+    m_changed.wait(hold, [this] { return !m_job; });
+    m_job = std::move(job);
+    m_changed.notify_all();
+}
+
+void Shading::Do(const std::function<void()> &job) {
+    Give(job);
+    Wait();
+}
+
 bool Shading::Open(SDL_Window *window, std::string &error) {
     if (!Available(error)) {
         return false;
@@ -284,13 +326,21 @@ bool Shading::Open(SDL_Window *window, std::string &error) {
         error = SDL_GetError();
         return false;
     }
-    if (!gl.Load()) {
+    const bool loaded = gl.Load();
+    SDL_GL_SetSwapInterval(0); // (a frame is shown when it is done, not held for the display: docs/LAG.md)
+    m_vsync = false;
+#if defined(__linux__) && !defined(__ANDROID__)
+    const char *threaded = getenv("SPELUNK_SHADE_THREAD");
+    m_threaded = !threaded || atoi(threaded) != 0;
+    if (m_threaded) {
+        SDL_GL_MakeCurrent(window, nullptr); // (the thread's from here: a context is current on one thread at a time)
+    }
+#endif
+    if (!loaded) {
         error = "the window's OpenGL is too old for shaders (3.3, or OpenGL ES 3, is needed)";
         Close();
         return false;
     }
-    SDL_GL_SetSwapInterval(0); // (a frame is shown when it is done, not held for the display: docs/LAG.md)
-    m_vsync = false;
     return true;
 }
 
@@ -299,42 +349,59 @@ void Shading::SetVsync(bool on) {
         return;
     }
     m_vsync = on;
-    SDL_GL_MakeCurrent(m_window, m_context);
-    SDL_GL_SetSwapInterval(on ? 1 : 0);
+    Do([&] {
+        SDL_GL_MakeCurrent(m_window, m_context);
+        SDL_GL_SetSwapInterval(on ? 1 : 0);
+    });
 }
 
 void Shading::Close() {
     if (m_context) {
-        SDL_GL_MakeCurrent(m_window, m_context);
-        std::string error;
-        if (m_chain) {
-            TheLibrary(error)->chain_free(Chain(m_chain));
-        }
-        if (m_program) {
-            gl.DeleteProgram(m_program);
-            gl.DeleteVertexArrays(1, &m_array);
-        }
-        for (GLuint *texture : {&m_picture, &m_drawn, &m_overlay, &m_layer}) {
-            if (*texture) {
-                gl.DeleteTextures(1, texture);
+        Do([&] {
+            SDL_GL_MakeCurrent(m_window, m_context);
+            std::string error;
+            if (m_chain) {
+                TheLibrary(error)->chain_free(Chain(m_chain));
             }
-        }
-        for (int i = 0; i < 4; i++) {
-            if (m_bd[i]) {
-                gl.DeleteTextures(1, &m_bd[i]);
-                gl.DeleteFramebuffers(1, &m_bdFrame[i]);
+            if (m_program) {
+                gl.DeleteProgram(m_program);
+                gl.DeleteVertexArrays(1, &m_array);
             }
-        }
-        if (m_bdProgram) {
-            gl.DeleteProgram(m_bdProgram);
-        }
-        for (GLuint *frame : {&m_pictureFrame, &m_drawnFrame}) {
-            if (*frame) {
-                gl.DeleteFramebuffers(1, frame);
+            for (GLuint *texture : {&m_picture, &m_drawn, &m_overlay, &m_layer}) {
+                if (*texture) {
+                    gl.DeleteTextures(1, texture);
+                }
             }
+            for (int i = 0; i < 4; i++) {
+                if (m_bd[i]) {
+                    gl.DeleteTextures(1, &m_bd[i]);
+                    gl.DeleteFramebuffers(1, &m_bdFrame[i]);
+                }
+            }
+            if (m_bdProgram) {
+                gl.DeleteProgram(m_bdProgram);
+            }
+            for (GLuint *frame : {&m_pictureFrame, &m_drawnFrame}) {
+                if (*frame) {
+                    gl.DeleteFramebuffers(1, frame);
+                }
+            }
+            if (m_threaded) {
+                SDL_GL_MakeCurrent(m_window, nullptr);
+            }
+        });
+        if (m_thread.joinable()) {
+            {
+                std::lock_guard<std::mutex> hold(m_mutex);
+                m_stop = true;
+            }
+            m_changed.notify_all();
+            m_thread.join();
+            m_stop = false;
         }
         SDL_GL_DestroyContext(m_context);
     }
+    m_threaded = false;
     m_chain = nullptr;
     m_context = nullptr;
     m_preset.clear();
@@ -350,6 +417,12 @@ void Shading::Close() {
 }
 
 bool Shading::Load(const std::string &preset, std::string &error) {
+    bool loaded = false;
+    Do([&] { loaded = LoadNow(preset, error); });
+    return loaded;
+}
+
+bool Shading::LoadNow(const std::string &preset, std::string &error) {
     const Library *library = TheLibrary(error);
     if (!library || !m_context) {
         return false;
@@ -383,6 +456,23 @@ bool Shading::Load(const std::string &preset, std::string &error) {
 }
 
 void Shading::Show(const uint32_t *pixels, int width, int height, const SDL_FRect &where, bool shade, int turn, bool overlay) {
+    Wait();
+    SDL_GetWindowSizeInPixels(m_window, &m_windowWidth, &m_windowHeight);
+    Do([&] { ShowNow(pixels, width, height, where, shade, turn, overlay); });
+}
+
+void Shading::ShowLater(std::function<const uint32_t *(int &, int &)> picture, const SDL_FRect &where, int turn) {
+    Wait();
+    SDL_GetWindowSizeInPixels(m_window, &m_windowWidth, &m_windowHeight);
+    Give([this, picture = std::move(picture), where, turn] {
+        int width = 0, height = 0;
+        if (const uint32_t *pixels = picture(width, height)) {
+            ShowNow(pixels, width, height, where, true, turn, true);
+        }
+    });
+}
+
+void Shading::ShowNow(const uint32_t *pixels, int width, int height, const SDL_FRect &where, bool shade, int turn, bool overlay) {
     std::string error;
     const Library *library = TheLibrary(error);
     if (!m_context || !library) {
@@ -401,8 +491,7 @@ void Shading::Show(const uint32_t *pixels, int width, int height, const SDL_FRec
     gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     gl.BindTexture(GL_TEXTURE_2D, 0);
 
-    int windowWidth = 0, windowHeight = 0;
-    SDL_GetWindowSizeInPixels(m_window, &windowWidth, &windowHeight);
+    const int windowWidth = m_windowWidth, windowHeight = m_windowHeight;
     gl.Disable(GL_SCISSOR_TEST);
     gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     gl.Viewport(0, 0, windowWidth, windowHeight);
@@ -482,9 +571,12 @@ void Shading::SetWindowLayer(const uint32_t *pixels, int width, int height, bool
 }
 
 void Shading::Texture(uint32_t &texture, int &haveWidth, int &haveHeight, const uint32_t *pixels, int width, int height, int filter) {
-    if (!m_context) {
-        return;
+    if (m_context) {
+        Do([&] { TextureNow(texture, haveWidth, haveHeight, pixels, width, height, filter); });
     }
+}
+
+void Shading::TextureNow(uint32_t &texture, int &haveWidth, int &haveHeight, const uint32_t *pixels, int width, int height, int filter) {
     SDL_GL_MakeCurrent(m_window, m_context);
     if (!pixels) {
         if (texture) {
@@ -678,8 +770,7 @@ void Shading::Backdrop(const SDL_FRect &where, int turn, int windowWidth, int wi
 }
 
 void Shading::Keep() {
-    int width = 0, height = 0;
-    SDL_GetWindowSizeInPixels(m_window, &width, &height);
+    const int width = m_windowWidth, height = m_windowHeight;
     std::vector<uint32_t> rows(static_cast<size_t>(width) * height);
     gl.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
@@ -693,6 +784,7 @@ void Shading::Keep() {
 }
 
 bool Shading::ReadBack(std::vector<uint32_t> &pixels, int &width, int &height) {
+    Wait();
     pixels = m_last;
     width = m_lastWidth;
     height = m_lastHeight;

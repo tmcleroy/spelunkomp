@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Shaders on Linux (the Steam Deck): drawn beside the game, not between its frames.** With any shader on, each frame
+  waited for the GPU, the shader and the window in turn before the next could start, so a Deck could drop frames with
+  neither its CPU nor its GPU busy. The shader now has a thread of its own; a frame is still shown as soon as it is drawn.
 - **The launcher's tiles can show the games' title screens**: Filter & Sort > Pictures > **Title screen** puts each game's
   title (made with its side art) on its tile in place of its last screen; a game whose title has not been made keeps the
   picture it had. Last screen is as before.

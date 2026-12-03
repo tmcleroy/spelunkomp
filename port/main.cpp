@@ -1530,6 +1530,7 @@ int main(int argc, char **argv) {
         touchLayer();
         const SDL_FRect to = place();
         if (shading) {
+            shading->Wait();
             shading->keepLast = !windowShotNow.empty();
             shading->Show(pixels.data(), w, h, to, false, 0, false);
             if (!windowShotNow.empty()) {
@@ -2320,7 +2321,7 @@ int main(int argc, char **argv) {
 
 
     std::vector<uint32_t> picture(Hw::kWidth * Hw::kHeight), turned, frozen, shown, standing;
-    int turnedW = 0, turnedH = 0, frozenW = 0, frozenH = 0, standingW = 0, standingH = 0;
+    int turnedW = 0, turnedH = 0, frozenW = 0, frozenH = 0;
     // The menu's buttons as they are held now (recomp-common/menu_sdl.h: the arrows, the d-pad and the left stick,
     // Enter, Space and A to choose, Backspace and B to go back; the A key confirms too, as it did). Held arrows go on
     // through the rows and the choices (recomp-common's MenuRepeat). Asked only while the menu is open: closed, the
@@ -3127,8 +3128,26 @@ int main(int argc, char **argv) {
 
     // The board's picture made ready to show (read back, and turned with the tools' writing over it, where it is shown
     // by the CPU's way: wantPixels), and shown: by the frame's run, and again while stopped (pauseShown)
+    bool shadeReading = false; // (the picture is on its way to the shader's thread: hw.StartShadeRead)
+    std::vector<uint32_t> shadePicture(Hw::kWidth * Hw::kHeight); // (that thread's, between shading->Wait()s; `standing` too)
+    struct ShadeDone {
+        std::unique_ptr<port::Shading> &shading;
+        ~ShadeDone() {
+            if (shading) {
+                shading->Wait(); // (the pictures it draws from go before it does)
+            }
+        }
+    } shadeDone{shading};
     auto turnPicture = [&](bool wantPixels) {
-        if (wantPixels || shading) {
+        // (a shader with a thread of its own: the picture only asked for here, once the one before is shown, and waited
+        // for there)
+        shadeReading = shading && shading->Threaded() && useGpu && !wantPixels;
+        if (shading) {
+            shading->Wait();
+        }
+        if (shadeReading) {
+            hw.StartShadeRead();
+        } else if (wantPixels || shading) {
             readScreen(picture.data());
         }
         if (wantPixels) {
@@ -3150,18 +3169,32 @@ int main(int argc, char **argv) {
             // a screen wider than tall) stood up first, so the lines run across the screen. The tools' writing over it, not through the shader
             const int turn = turnNow();
             touchLayer();
+            shading->Wait();
             shading->keepLast = !windowShotNow.empty();
             // (Auto: across on a screen wider than tall, the cabinet's way on one shaped like the cabinet's)
             int ow = 0, oh = 0;
             SDL_GetWindowSizeInPixels(window, &ow, &oh);
             const int lines = features[linesAt];
             const bool across = lines == 2 || (lines == 0 && ow > oh);
-            if (across && turn) {
-                Turn(picture.data(), turn, 1, standing, standingW, standingH);
-                shading->Show(standing.data(), standingW, standingH, place(), true, 0, true);
-            } else {
-                shading->Show(picture.data(), Hw::kWidth, Hw::kHeight, place(), true, turn / 90, true);
+            const bool stand = across && turn;
+            if (!shadeReading) {
+                shadePicture = picture;
             }
+            shading->ShowLater(
+                [&, stand, turn, reading = shadeReading](int &w, int &h) -> const uint32_t * {
+                    if (reading && !hw.EndShadeRead(shadePicture.data())) {
+                        return nullptr;
+                    }
+                    if (stand) {
+                        Turn(shadePicture.data(), turn, 1, standing, w, h);
+                        return standing.data();
+                    }
+                    w = Hw::kWidth;
+                    h = Hw::kHeight;
+                    return shadePicture.data();
+                },
+                place(), stand ? 0 : turn / 90);
+            shadeReading = false;
             if (!windowShotNow.empty()) {
                 shadedShot();
             }
@@ -3524,6 +3557,9 @@ int main(int argc, char **argv) {
                 // (the menu's buttons are asked as held, below)
             } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
                        (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
+                if (shading) {
+                    shading->Wait();
+                }
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
             } else if (e.type == SDL_EVENT_KEY_DOWN && keyBound(e.key.scancode)) {
                 // (a key the player has given to the game does only that)
@@ -4325,6 +4361,9 @@ int main(int argc, char **argv) {
             hostTime.Add(frameWorkNs, workTo);
         }
         presentPicture();
+        if (paced && shading) {
+            shading->Wait(); // (the screen's refresh is what paces the game)
+        }
         fpsFrames++;
         {
             // (the FPS gadget's: the wall-clock time between presents, at the board's pace only; not the pause, the menu,

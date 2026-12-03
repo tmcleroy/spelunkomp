@@ -228,6 +228,14 @@ struct Hw {
             board->Picture(out);
         }
     }
+    // (GPU only) The same in two halves, for a shader's own thread (port/shading.h): asked for, with no wait; and, on
+    // that thread, waited for and given
+    void StartShadeRead() {
+        gpu.StartScreenRead(gpu.kShadeRead);
+    }
+    bool EndShadeRead(uint32_t *out) {
+        return gpu.EndScreenRead(gpu.kShadeRead, out);
+    }
     // The chip as the last blank left it, drawn by the GPU (once a frame; not for frames run unseen)
     void Render(bool always = false) {
         if (!useGpu || (!always && (board->noPicture || board->frame == renderedFrame))) {
