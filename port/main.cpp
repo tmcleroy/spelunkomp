@@ -38,6 +38,7 @@
 #include "../runtime/game.h"
 #include "../runtime/hit_boxes.h"
 #include "../runtime/romset.h"
+#include "../runtime/score_table.h"
 #include "../runtime/state.h"
 #include "bindings.h"
 #include "build_note.h"
@@ -871,6 +872,52 @@ int main(int argc, char **argv) {
             std::memcpy(saved, data.data(), size);
         }
     }
+    // ... and the CV1000's NAND flash, the blocks the game has written (nand.bin)
+    const std::string flashPath = savesFolder.empty() || !Hw::kFlashFile ? std::string() : savesFolder + "/" + Hw::kFlashFile;
+    std::vector<uint8_t> flashOnDisk, flashSeen; // (as last read or written; as the last look found it)
+    if (!flashPath.empty() && ReadWholeFile(flashPath, flashOnDisk) && !flashOnDisk.empty() && !hw.PutFlash(flashOnDisk)) {
+        // (not whole, or not this board's: put aside, never written over, and the game begins with its flash as new)
+        fprintf(stderr, "%s cannot be used: kept as %s.bad\n", flashPath.c_str(), Hw::kFlashFile);
+        std::rename(flashPath.c_str(), (flashPath + ".bad").c_str());
+        flashOnDisk.clear();
+    }
+    // ... and the score table of a game whose board forgets it (scores.bin: runtime/score_table.h)
+    ScoreTable scores;
+    const std::string scoresPath = savesFolder.empty() ? std::string() : savesFolder + "/scores.bin";
+    uint32_t scoreBase = 0;
+    if (!scoresPath.empty() && hw.ScoreRam(scoreBase)) {
+        if (!scores.Declare(config.count("score_table") ? config["score_table"] : "", config.count("score_high") ? config["score_high"] : "")) {
+            fprintf(stderr, "game.cfg: score_table cannot be read\n");
+        }
+        std::vector<uint8_t> data;
+        if (scores.Any() && ReadWholeFile(scoresPath, data) && !scores.Read(data)) {
+            fprintf(stderr, "%s cannot be used: kept as scores.bin.bad\n", scoresPath.c_str());
+            std::rename(scoresPath.c_str(), (scoresPath + ".bad").c_str());
+        }
+    }
+    bool scoresOff = false; // (in an online match)
+    // Before every frame the board runs, shown or not: the score table put back, then the game's own
+    auto beforeFrame = [&]() {
+        if (scores.Any() && !scoresOff) {
+            scores.BeforeFrame(hw.ScoreRam(scoreBase), scoreBase);
+        }
+        if (ThisGame().beforeFrame) {
+            ThisGame().beforeFrame(*board, features);
+        }
+    };
+    auto saveScores = [&]() {
+        if (!scores.Any() || scoresOff || !scores.Look(hw.ScoreRam(scoreBase), scoreBase)) {
+            return;
+        }
+        const std::vector<uint8_t> data = scores.File();
+        const std::string temp = scoresPath + ".new";
+        if (FILE *f = fopen(temp.c_str(), "wb")) {
+            const bool wrote = fwrite(data.data(), 1, data.size(), f) == data.size();
+            if (fclose(f) == 0 && wrote) {
+                std::rename(temp.c_str(), scoresPath.c_str());
+            }
+        }
+    };
     // The Board page's settings (runtime/board_settings.h): put in over the board's own as the board is made, and the
     // board's own kept in the saves folder. A store the game has never written (a CV1000's EEPROM before the game's first
     // power on) has the game's first power on run unseen first, on a board of its own, so that the game's own settings
@@ -923,6 +970,28 @@ int main(int argc, char **argv) {
         boardSettings.Apply(store, features);
     }
     bool netGuest = false; // (in another's online match: the EEPROM is the host's, never written here)
+    // (in play the flash is written out once two looks, five seconds apart, find it the same: a game erases a block and
+    // then programs its pages over some frames, and half of that is no use; at the end it is written as it is)
+    auto saveFlash = [&](bool atEnd) {
+        if (flashPath.empty() || netGuest) {
+            return;
+        }
+        std::vector<uint8_t> now = hw.Flash();
+        if (now.empty() || now == flashOnDisk) {
+            return;
+        }
+        if (!atEnd && now != flashSeen) {
+            flashSeen = std::move(now);
+            return;
+        }
+        const std::string temp = flashPath + ".new";
+        if (FILE *f = fopen(temp.c_str(), "wb")) {
+            const bool wrote = fwrite(now.data(), 1, now.size(), f) == now.size();
+            if (fclose(f) == 0 && wrote && std::rename(temp.c_str(), flashPath.c_str()) == 0) {
+                flashOnDisk = std::move(now);
+            }
+        }
+    };
     auto saveKept = [&]() {
         if (eepromPath.empty() || !hw.SavedChanged() || netGuest) {
             return;
@@ -1697,6 +1766,7 @@ int main(int argc, char **argv) {
             return false;
         }
         // (kept as it is first, so a state that does not read leaves the game as it was)
+        saveScores();
         std::vector<uint8_t> before;
         Archive keep(before, true);
         hw.BeforeSave();
@@ -1706,6 +1776,9 @@ int main(int argc, char **argv) {
             Archive back(before, false);
             board->Serialize(back);
             return false;
+        }
+        if (scores.Any()) {
+            scores.PutOver(hw.ScoreRam(scoreBase), scoreBase);
         }
         hw.AfterLoad();
         hw.ToolsLost();
@@ -2214,9 +2287,7 @@ int main(int argc, char **argv) {
         board->inputs[1] = these[1];
         board->system = these[2];
         controls.readThisFrame = false;
-        if (ThisGame().beforeFrame) {
-            ThisGame().beforeFrame(*board, features);
-        }
+        beforeFrame();
         hw.LookFrame(step % 2);
         hw.LookOut(way);
         controls.forced = forcedBefore;
@@ -2746,6 +2817,8 @@ int main(int argc, char **argv) {
         std::string why;
         auto fresh = std::make_unique<Board>();
         if (LoadSet(romFolder, config, *fresh, why)) {
+            saveScores();
+            scores.BoardMade();
             hw.CarryOver(*fresh);
             Hw::StartCpu(*fresh);
             board = std::move(fresh);
@@ -2771,9 +2844,7 @@ int main(int argc, char **argv) {
         controls.forced = none;
         while (board->frame < titleFrame) {
             controls.readThisFrame = false;
-            if (ThisGame().beforeFrame) {
-                ThisGame().beforeFrame(*board, features);
-            }
+            beforeFrame();
             hw.NetFrame();
             hw.Sound().clear();
             if (!controls.readThisFrame) {
@@ -2851,6 +2922,8 @@ int main(int argc, char **argv) {
             menu.SetSpeed(recomp::layout::kFull);
             replaying = false;
             attempt.clear();
+            saveScores();
+            scoresOff = true;
             net = std::move(waitingHost); // (Netplay::Waiting goes on, as the match's)
             hostedFromMenu = true;
             setHostRow(false);
@@ -2878,9 +2951,7 @@ int main(int argc, char **argv) {
                                         ((players[0] & port::kCoinBit) ? kSysCoin1 : 0u) | ((players[1] & port::kCoinBit) ? kSysCoin2 : 0u)};
         controls.forced = forced;
         controls.readThisFrame = false;
-        if (ThisGame().beforeFrame) {
-            ThisGame().beforeFrame(*board, features);
-        }
+        beforeFrame();
         if (shown) {
             hw.BeforeFrame();
             board->RunFrame();
@@ -2922,6 +2993,8 @@ int main(int argc, char **argv) {
     FILE *netHashes = online.hashes.empty() ? nullptr : fopen(online.hashes.c_str(), "w");
     FILE *netLog = online.log.empty() ? nullptr : fopen(online.log.c_str(), "w");
     auto netBegin = [&](const port::Netplay::Settings &settings) {
+        saveScores();
+        scoresOff = true;
         net = std::make_unique<port::Netplay>(settings);
         net->hashFile = netHashes;
         net->controlsLog = netLog;
@@ -3020,6 +3093,12 @@ int main(int argc, char **argv) {
         netEnded.clear();
         netScreen.leaving = false;
         netGuest = false;
+        if (scoresOff) {
+            scoresOff = false;
+            if (scores.Any()) {
+                scores.PutOver(hw.ScoreRam(scoreBase), scoreBase); // (the player's own table again, not the match's)
+            }
+        }
         if (!ownFeatures.empty()) {
             features = ownFeatures;
             ownFeatures.clear();
@@ -3204,9 +3283,7 @@ int main(int argc, char **argv) {
         controls.forced = given;
         controls.forcedAutofire = true;
         controls.readThisFrame = false;
-        if (ThisGame().beforeFrame) {
-            ThisGame().beforeFrame(*board, features);
-        }
+        beforeFrame();
         const size_t soundBefore = hw.Sound().size();
         hw.BeforeFrame();
         board->RunFrame();
@@ -3617,6 +3694,7 @@ int main(int argc, char **argv) {
             // (the one who came went quiet before the match began: the player's own game again, still hosted)
             fprintf(stderr, "online: the other player went quiet before the match began; still hosting\n");
             waitingHost = std::move(net);
+            scoresOff = false; // (no match was played: the board is the player's, made anew)
             hostedFromMenu = false;
             if (!ownFeatures.empty()) {
                 features = ownFeatures;
@@ -3982,9 +4060,7 @@ int main(int argc, char **argv) {
             hw.NetKeep(0);
             controls.forced = wrong;
             controls.readThisFrame = false;
-            if (ThisGame().beforeFrame) {
-                ThisGame().beforeFrame(*board, features);
-            }
+            beforeFrame();
             const size_t sound = hw.Sound().size();
             hw.NetFrame();
             hw.Sound().resize(sound);
@@ -3993,9 +4069,7 @@ int main(int argc, char **argv) {
             controls.forced = before;
         }
         controls.readThisFrame = false;
-        if (ThisGame().beforeFrame) {
-            ThisGame().beforeFrame(*board, features);
-        }
+        beforeFrame();
         const uint64_t boardFrom = SDL_GetTicksNS();
         hw.BeforeFrame();
         board->RunFrame();
@@ -4031,6 +4105,8 @@ int main(int argc, char **argv) {
         port::TestCrashAt(frameCount); // (only with SPELUNKOMP_TEST_CRASH_AT_FRAME set: port/crash_log.h)
         if (frameCount % 300 == 0) {
             saveKept();
+            saveFlash(false);
+            saveScores();
         }
 #ifdef __ANDROID__
         // (a phone's speed, in game.log every ten seconds: the frames the port ran a second, and the longest frame)
@@ -4095,9 +4171,7 @@ int main(int argc, char **argv) {
         } else if (ahead > 0) {
             hw.BeginAhead();
             for (int i = 0; i < ahead; i++) {
-                if (ThisGame().beforeFrame) {
-                    ThisGame().beforeFrame(*board, features);
-                }
+                beforeFrame();
                 const uint64_t from = SDL_GetTicksNS();
                 hw.AheadFrame();
                 boardTime.ns += SDL_GetTicksNS() - from;
@@ -4534,6 +4608,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     saveKept();
+    saveFlash(true);
+    saveScores();
     if (inputs) {
         fclose(inputs);
     }

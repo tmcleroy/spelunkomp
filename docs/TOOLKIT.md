@@ -53,6 +53,21 @@ host's board). A declaration that cannot be read stops the program and `--list-f
 runs; it also checks every declaration is listed. Each game's were found by changing each setting in its test menu and
 reading back the EEPROM (the saves folder's `eeprom.bin`) or the battery RAM (`--dump-ram`).
 
+**A ranking the game forgets** (Cave's 68000 boards and PGM games) is declared for `runtime/score_table.h` to keep:
+
+```
+score_table = 103EB4-103F18 103F2C-103F90 103FEA-104022 9ec5e0ae
+score_high = 103DF0 103FEA
+```
+
+The table's ranges in work RAM (hex, each up to its end, not with it), then the CRC-32 of them all as the game makes
+them at power on (the checksum, never the bytes: nothing of the game's is in the repository); the high score shown in
+play (a long in BCD) and the table's that it is. A range with `*` after it is kept but left out of the CRC: the game
+does not write it as it makes its table (Ketsui's and Espgaluda's records each end in such a word). Find the table by
+the scores the ranking shows in a `--dump-ram`, its ends by the routine that puts a new score in. The headless runners'
+`--scores FILE` (68000, PGM), `--nand FILE` and `--eeprom FILE` (CV1000) and `--battery FILE` (PGM) keep what the saves
+folder keeps, to try a power off and on.
+
 **Autofire** (the launcher's Controllers page, every game): a choice for each of the game's buttons (game.cfg's `buttons`), Off or 30,
 20 or 15 presses a second of the board's frames (pressed one frame of two; two of three; two of four). It is put into
 the controls the game is given by the board's frame number, where the frame reads them (`Controls::Read`), so a
