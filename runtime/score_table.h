@@ -105,6 +105,14 @@ public:
         m_kept = std::move(now);
         return true;
     }
+    // The table kept (none: no score made yet), and another put in its place: a replay's, which has the table that was
+    // kept as it was recorded, and the player's again after it
+    const std::vector<uint8_t> &Kept() const {
+        return m_kept;
+    }
+    void Keep(std::vector<uint8_t> table) {
+        m_kept = std::move(table);
+    }
     // After a save state or an online match: the player's table is the one kept, not the state's or the match's (a board
     // still starting up has none yet, and is left alone)
     void PutOver(uint8_t *ram, uint32_t base) {

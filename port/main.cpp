@@ -931,6 +931,7 @@ int main(int argc, char **argv) {
         }
     }
     bool scoresOff = false; // (in an online match)
+    bool replayShown = false; // (a replay playing: the board is the replay's, and nothing of it is kept)
     // Before every frame the board runs, shown or not: the score table put back, then the game's own
     auto beforeFrame = [&]() {
         if (scores.Any() && !scoresOff) {
@@ -941,7 +942,7 @@ int main(int argc, char **argv) {
         }
     };
     auto saveScores = [&]() {
-        if (!scores.Any() || scoresOff || !scores.Look(hw.ScoreRam(scoreBase), scoreBase)) {
+        if (!scores.Any() || scoresOff || replayShown || !scores.Look(hw.ScoreRam(scoreBase), scoreBase)) {
             return;
         }
         const std::vector<uint8_t> data = scores.File();
@@ -1008,7 +1009,7 @@ int main(int argc, char **argv) {
     // (in play the flash is written out once two looks, five seconds apart, find it the same: a game erases a block and
     // then programs its pages over some frames, and half of that is no use; at the end it is written as it is)
     auto saveFlash = [&](bool atEnd) {
-        if (flashPath.empty() || netGuest) {
+        if (flashPath.empty() || netGuest || replayShown) {
             return;
         }
         std::vector<uint8_t> now = hw.Flash();
@@ -1028,7 +1029,7 @@ int main(int argc, char **argv) {
         }
     };
     auto saveKept = [&]() {
-        if (eepromPath.empty() || !hw.SavedChanged() || netGuest) {
+        if (eepromPath.empty() || !hw.SavedChanged() || netGuest || replayShown) {
             return;
         }
         const std::string temp = eepromPath + ".new";
@@ -1721,6 +1722,9 @@ int main(int argc, char **argv) {
         std::vector<FrameControls> frames;
         uint64_t endHash = 0;        // (the board's state hash after the last frame: 0, not known)
         std::vector<int> own;        // (playing: the player's own values of the features the replay set)
+        std::vector<uint8_t> home;   // (playing: the player's board, put back when the replay ends)
+        std::vector<uint8_t> table;  // (the score table kept when recording began: the one the game is given, as then)
+        std::vector<uint8_t> ownTable; // (playing: the player's, kept again when it ends)
         std::string path;
     } replayRun;
     int replayWanted = 0;            // (1: recording begun or ended, 2: played; at the next frame the game runs)
@@ -2918,7 +2922,7 @@ int main(int argc, char **argv) {
     };
 
     // ---- Replay files (ReplayRun): in the saves folder, a slot each as the save states have (the menu's Slot) ----
-    const std::string replayHeader = "spelunkomp replay 1 " + stateHeader; // (a board state's layout of another build: not this one's)
+    const std::string replayHeader = "spelunkomp replay 2 " + stateHeader; // (a board state's layout of another build: not this one's)
     // (a feature a replay keeps: one that changes the game, not one the player has their own, as online play has them)
     // (the tools that leave the game as it is, though not each player's own online, are not)
     auto replayKeeps = [&](size_t i) {
@@ -2938,6 +2942,7 @@ int main(int argc, char **argv) {
         board->Serialize(ar);
         replayRun.start = board->frame;
         replayRun.features = features;
+        replayRun.table = scores.Kept();
         replayRun.path = path;
         replayRun.recording = true;
     };
@@ -2959,6 +2964,7 @@ int main(int argc, char **argv) {
         ar.Vec(replayRun.state);
         ar.Vec(replayRun.frames);
         ar.Pod(replayRun.endHash);
+        ar.Vec(replayRun.table);
         const std::string temp = replayRun.path + ".new";
         {
             std::error_code error; // (the saves folder, or a check's, made if there is none yet)
@@ -2975,8 +2981,13 @@ int main(int argc, char **argv) {
         fclose(f);
         return wrote && std::rename(temp.c_str(), replayRun.path.c_str()) == 0;
     };
+    // (the Slowdown feature as it is now: before each frame, and again where a replay sets the features or gives them back)
+    auto setTiming = [&]() {
+        const size_t at = FeatureIndex(ToolkitFeature::Slowdown);
+        hw.SetTiming(at < features.size() && features[at] == 0); // (0: on)
+    };
     // (the board as the replay began, its features set, played from its first frame; false: no replay there, or one of
-    // another build or game, and the game as it was)
+    // another build or game, and the game as it was. The player's board is kept, and what it holds written out first)
     auto replayPlay = [&](const std::string &path) {
         std::vector<uint8_t> data;
         if (!ReadWholeFile(path, data)) {
@@ -2993,13 +3004,19 @@ int main(int argc, char **argv) {
         ar.Vec(run.state);
         ar.Vec(run.frames);
         ar.Pod(run.endHash);
+        ar.Vec(run.table);
         if (!ar.Ok() || header != replayHeader) {
             return false;
         }
+        // (the player's own EEPROM, flash and scores written as they are, before the replay's are on the board)
+        saveKept();
+        saveFlash(true);
+        saveScores();
         std::vector<uint8_t> before; // (kept as it is first, so a state that does not read leaves the game as it was)
         Archive keep(before, true);
         hw.BeforeSave();
         board->Serialize(keep);
+        const uint64_t homeFrame = board->frame, homeHash = board->StateHash();
         Archive state(run.state, false);
         board->Serialize(state);
         if (!state.Ok()) {
@@ -3028,12 +3045,20 @@ int main(int argc, char **argv) {
         }
         run.path = path;
         run.playing = true;
+        run.home = std::move(before);
+        run.ownTable = scores.Kept();
+        scores.Keep(run.table); // (the game given the table it was given as this was recorded, not the player's now)
+        fprintf(stderr, "replay: the player's board kept at frame %llu (%016llx)\n", static_cast<unsigned long long>(homeFrame),
+                static_cast<unsigned long long>(homeHash));
         replayRun = std::move(run);
+        replayShown = true;
+        setTiming();
         return true;
     };
-    // (recording ended and the file written, or playing ended and the player's features given back; `atEnd`: the board
-    // is where the replay's last frame left it, so its hash is the replay's end)
-    auto replayStop = [&](bool atEnd) {
+    // (recording ended and the file written, or playing ended and the player's board and features given back; `atEnd`:
+    // the board is where the replay's last frame left it, so its hash is the replay's end. `home`: false where the board
+    // is no longer the replay's (a state loaded, a reset, an online match), so it stays as it is)
+    auto replayStop = [&](bool atEnd, bool home = true) {
         if (replayRun.recording) {
             replayRun.recording = false;
             replayRun.endHash = atEnd ? board->StateHash() : 0;
@@ -3047,6 +3072,25 @@ int main(int argc, char **argv) {
             for (size_t i = 0; i < features.size() && i < replayRun.own.size(); i++) {
                 features[i] = replayKeeps(i) ? replayRun.own[i] : features[i];
             }
+            replayShown = false;
+            scores.Keep(std::move(replayRun.ownTable));
+            if (replayRun.lost && scores.Any()) {
+                scores.PutOver(hw.ScoreRam(scoreBase), scoreBase); // (a state loaded in it: the player's table in it, not the replay's)
+            }
+            if (home && !replayRun.lost) {
+                aheadForget();
+                Archive back(replayRun.home, false);
+                board->Serialize(back);
+                if (scores.Any()) {
+                    scores.PutOver(hw.ScoreRam(scoreBase), scoreBase);
+                }
+                hw.AfterLoad();
+                hw.ToolsLost();
+                fprintf(stderr, "replay: the player's board back at frame %llu (%016llx)\n", static_cast<unsigned long long>(board->frame),
+                        static_cast<unsigned long long>(board->StateHash()));
+            }
+            replayRun.home.clear();
+            setTiming();
         }
         replayRun.lost = false;
     };
@@ -4305,7 +4349,7 @@ int main(int argc, char **argv) {
             rewindHeld = rewoundMoments = 0;
         }
 
-        hw.SetTiming(FeatureIndex(ToolkitFeature::Slowdown) < features.size() && features[FeatureIndex(ToolkitFeature::Slowdown)] == 0); // (0: on)
+        setTiming();
         if (!rewinding) {
         // (a replay file: a check's, at its frame; online, none)
         if (replayRecordAt && frameCount >= replayRecordAt) {
@@ -4320,7 +4364,7 @@ int main(int argc, char **argv) {
         }
         if (netOn && (replayWanted || replayRun.recording || replayRun.playing)) {
             replayWanted = 0;
-            replayStop(false);
+            replayStop(false, false);
         }
         if (replaying && replayAt >= replay.size()) {
             replaying = false;
@@ -4359,7 +4403,7 @@ int main(int argc, char **argv) {
         // (a replay file begun, ended or played as asked, with the board as the game's own frame left it; then where
         // one being played is)
         if (replayRun.lost) {
-            replayStop(false);
+            replayStop(false, false);
         }
         if (replayWanted) {
             const int wanted = replayWanted;
@@ -4976,6 +5020,9 @@ int main(int argc, char **argv) {
         port::FinishSideArt(sideArtOut, sideArtPlan, aspect);
         printf("side art: %zu pictures in %s\n", sideArtSaved, sideArtOut.c_str());
         return 0;
+    }
+    if (replayRun.playing) {
+        replayStop(false); // (quitting in a replay: the player's board back first, so what is kept is the player's)
     }
     saveKept();
     saveFlash(true);
