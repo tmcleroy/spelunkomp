@@ -5,6 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.8.0-beta.1
+
+Scores kept in every game from one launch to the next, those whose board loses them at power off too; shaders on
+Linux and the Steam Deck without the dropped frames; an optional countdown after the menu; the test menu opening at
+the first press; the games' title screens on the launcher's tiles; and more and cleaner side art.
+
 - **Shaders on Linux (the Steam Deck): drawn beside the game, not between its frames.** With any shader on, each frame
   waited for the GPU, the shader and the window in turn before the next could start, so a Deck could drop frames with
   neither its CPU nor its GPU busy. The shader now has a thread of its own; a frame is still shown as soon as it is drawn.
