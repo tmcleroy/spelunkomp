@@ -38,6 +38,7 @@
 #include "../runtime/game.h"
 #include "../runtime/hit_boxes.h"
 #include "../runtime/romset.h"
+#include "../runtime/score_table.h"
 #include "../runtime/state.h"
 #include "bindings.h"
 #include "build_note.h"
@@ -337,32 +338,36 @@ struct Controls {
     bool readThisFrame = false;
     bool coinHeld = false, testHeld = false;
     int coinFrames = 0, testFrames = 0;
-    // (a press of the test switch is held at least this long: Guwange looks for it held about half a second, so a tap of
-    // F2 or the menu's command, 10 frames, went unseen)
-    static constexpr int kTestPressFrames = 60;
+    // (a press of the test switch, a tap of F2 or the menu's command, is held at least this long: the games look for it
+    // held, Guwange half a second, DoDonPachi more than one, most CV1000 games more than two, and a change of screen on
+    // the way can start the count again: at 240 frames Deathsmiles MegaBlack Label could still miss it. With 300 every
+    // game's test menu opens, and stays open while the switch is still held)
+    static constexpr int kTestPressFrames = 300;
     bool nineService = true; // (9 is the service switch too, unless a control has been given it)
     uint32_t scripted[2] = {0, 0}, scriptedSystem = 0; // (checks: --press and --system)
     uint64_t reads = 0;
     bool attract = false; // (attract mode: the game is given no controls; the port's loop ends it at Start or a coin)
-    // (the menu was shown: what is still held when it closes, the press that chose Load state say, is not the game's
-    // until let go)
-    bool menuShown = false;
-    uint32_t heldOver[2] = {0, 0};
-    uint32_t NotHeldOver(int player, uint32_t bits) const { return menuShown ? 0 : bits & ~heldOver[player]; }
-    void FollowHeldOver(uint32_t p1, uint32_t p2) {
-        if (menuShown) {
-            menuShown = false;
-            heldOver[0] = p1;
-            heldOver[1] = p2;
-        }
-        heldOver[0] &= p1;
-        heldOver[1] &= p2;
+    // What was pressed to close the menu (the button that chose Load state, say) is not the game's until let go: each
+    // player's bits kept back. Only that press: the stick's ways, and a button already held as the menu was last shown
+    // (the shot held ready, the menu then closed with Esc), are the game's at once. Start and the coin are kept back
+    // either way (Start and Select together close the menu)
+    uint32_t heldOver[2] = {0, 0}, menuHeld[2] = {0, 0};
+    uint32_t HostBits(int player) const {
+        return port::BoundBits(*table, *bindings, player, SDL_GetKeyboardState(nullptr), pads[player]);
     }
-    // (the countdown after the menu: what is let go in it, and pressed again, is the game's when it goes on)
+    uint32_t HeldNow(int player) const { return HostBits(player) | (player == 0 && touch ? touch->Held() : 0u); }
+    void MenuClosed() {
+        for (int player = 0; player < 2; player++) {
+            const uint32_t ready = (menuHeld[player] & ~(port::kStartBit | port::kCoinBit)) | kInUp | kInDown | kInLeft | kInRight;
+            heldOver[player] = HeldNow(player) & ~ready;
+        }
+    }
+    // (once round the loop, for when the game reads nothing: the countdown after the menu, stopped, the boot unseen)
     void FollowHeldOver() {
-        SDL_PumpEvents();
-        const bool *keys = SDL_GetKeyboardState(nullptr);
-        FollowHeldOver(port::BoundBits(*table, *bindings, 0, keys, pads[0]), port::BoundBits(*table, *bindings, 1, keys, pads[1]));
+        if (heldOver[0] | heldOver[1]) {
+            heldOver[0] &= HeldNow(0);
+            heldOver[1] &= HeldNow(1);
+        }
     }
 
     // The controls given instead of the host's (a replay, a game run unseen): players 1 and 2, then the switches
@@ -381,8 +386,8 @@ struct Controls {
         if (touch && touch->Shown()) {
             return false; // (the touch screen's controls are read once a frame, a tap lasting some frames: not asked twice)
         }
-        const uint32_t p1 = NotHeldOver(0, port::BoundBits(*table, *bindings, 0, keys, pads[0]));
-        const uint32_t p2 = NotHeldOver(1, port::BoundBits(*table, *bindings, 1, keys, pads[1]));
+        const uint32_t p1 = port::BoundBits(*table, *bindings, 0, keys, pads[0]) & ~heldOver[0];
+        const uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]) & ~heldOver[1];
         out[0] = (p1 & kBoardBits) | scripted[0];
         out[1] = (p2 & kBoardBits) | scripted[1];
         out[2] = scriptedSystem;
@@ -419,7 +424,8 @@ struct Controls {
             p1 |= touch->Read(false);
         }
         uint32_t p2 = port::BoundBits(*table, *bindings, 1, keys, pads[1]);
-        FollowHeldOver(p1, p2);
+        heldOver[0] &= p1;
+        heldOver[1] &= p2;
         p1 &= ~heldOver[0];
         p2 &= ~heldOver[1];
         board->inputs[0] = (p1 & kBoardBits) | scripted[0];
@@ -773,8 +779,11 @@ int main(int argc, char **argv) {
             unsigned long long from = 0, count = 1;
             unsigned bits = 0;
             int player = 1;
-            sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d", &from, &count, &bits, &player);
-            held.push_back({from, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+            unsigned long long every = 0, until = 0; // (:EVERY:UNTIL: pressed again every EVERY frames up to UNTIL)
+            sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d:%llu:%llu", &from, &count, &bits, &player, &every, &until);
+            for (unsigned long long at = from; at == from || (every && at <= until); at += every ? every : 1) {
+                held.push_back({at, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+            }
         }
         for (const port::SideArtMoment &m : sideArtPlan.moments) {
             if (m.Run() == sideArtRuns[run]) {
@@ -889,6 +898,52 @@ int main(int argc, char **argv) {
             std::memcpy(saved, data.data(), size);
         }
     }
+    // ... and the CV1000's NAND flash, the blocks the game has written (nand.bin)
+    const std::string flashPath = savesFolder.empty() || !Hw::kFlashFile ? std::string() : savesFolder + "/" + Hw::kFlashFile;
+    std::vector<uint8_t> flashOnDisk, flashSeen; // (as last read or written; as the last look found it)
+    if (!flashPath.empty() && ReadWholeFile(flashPath, flashOnDisk) && !flashOnDisk.empty() && !hw.PutFlash(flashOnDisk)) {
+        // (not whole, or not this board's: put aside, never written over, and the game begins with its flash as new)
+        fprintf(stderr, "%s cannot be used: kept as %s.bad\n", flashPath.c_str(), Hw::kFlashFile);
+        std::rename(flashPath.c_str(), (flashPath + ".bad").c_str());
+        flashOnDisk.clear();
+    }
+    // ... and the score table of a game whose board forgets it (scores.bin: runtime/score_table.h)
+    ScoreTable scores;
+    const std::string scoresPath = savesFolder.empty() ? std::string() : savesFolder + "/scores.bin";
+    uint32_t scoreBase = 0;
+    if (!scoresPath.empty() && hw.ScoreRam(scoreBase)) {
+        if (!scores.Declare(config.count("score_table") ? config["score_table"] : "", config.count("score_high") ? config["score_high"] : "")) {
+            fprintf(stderr, "game.cfg: score_table cannot be read\n");
+        }
+        std::vector<uint8_t> data;
+        if (scores.Any() && ReadWholeFile(scoresPath, data) && !scores.Read(data)) {
+            fprintf(stderr, "%s cannot be used: kept as scores.bin.bad\n", scoresPath.c_str());
+            std::rename(scoresPath.c_str(), (scoresPath + ".bad").c_str());
+        }
+    }
+    bool scoresOff = false; // (in an online match)
+    // Before every frame the board runs, shown or not: the score table put back, then the game's own
+    auto beforeFrame = [&]() {
+        if (scores.Any() && !scoresOff) {
+            scores.BeforeFrame(hw.ScoreRam(scoreBase), scoreBase);
+        }
+        if (ThisGame().beforeFrame) {
+            ThisGame().beforeFrame(*board, features);
+        }
+    };
+    auto saveScores = [&]() {
+        if (!scores.Any() || scoresOff || !scores.Look(hw.ScoreRam(scoreBase), scoreBase)) {
+            return;
+        }
+        const std::vector<uint8_t> data = scores.File();
+        const std::string temp = scoresPath + ".new";
+        if (FILE *f = fopen(temp.c_str(), "wb")) {
+            const bool wrote = fwrite(data.data(), 1, data.size(), f) == data.size();
+            if (fclose(f) == 0 && wrote) {
+                std::rename(temp.c_str(), scoresPath.c_str());
+            }
+        }
+    };
     // The Board page's settings (runtime/board_settings.h): put in over the board's own as the board is made, and the
     // board's own kept in the saves folder. A store the game has never written (a CV1000's EEPROM before the game's first
     // power on) has the game's first power on run unseen first, on a board of its own, so that the game's own settings
@@ -941,6 +996,28 @@ int main(int argc, char **argv) {
         boardSettings.Apply(store, features);
     }
     bool netGuest = false; // (in another's online match: the EEPROM is the host's, never written here)
+    // (in play the flash is written out once two looks, five seconds apart, find it the same: a game erases a block and
+    // then programs its pages over some frames, and half of that is no use; at the end it is written as it is)
+    auto saveFlash = [&](bool atEnd) {
+        if (flashPath.empty() || netGuest) {
+            return;
+        }
+        std::vector<uint8_t> now = hw.Flash();
+        if (now.empty() || now == flashOnDisk) {
+            return;
+        }
+        if (!atEnd && now != flashSeen) {
+            flashSeen = std::move(now);
+            return;
+        }
+        const std::string temp = flashPath + ".new";
+        if (FILE *f = fopen(temp.c_str(), "wb")) {
+            const bool wrote = fwrite(now.data(), 1, now.size(), f) == now.size();
+            if (fclose(f) == 0 && wrote && std::rename(temp.c_str(), flashPath.c_str()) == 0) {
+                flashOnDisk = std::move(now);
+            }
+        }
+    };
     auto saveKept = [&]() {
         if (eepromPath.empty() || !hw.SavedChanged() || netGuest) {
             return;
@@ -1715,6 +1792,7 @@ int main(int argc, char **argv) {
             return false;
         }
         // (kept as it is first, so a state that does not read leaves the game as it was)
+        saveScores();
         std::vector<uint8_t> before;
         Archive keep(before, true);
         hw.BeforeSave();
@@ -1724,6 +1802,9 @@ int main(int argc, char **argv) {
             Archive back(before, false);
             board->Serialize(back);
             return false;
+        }
+        if (scores.Any()) {
+            scores.PutOver(hw.ScoreRam(scoreBase), scoreBase);
         }
         hw.AfterLoad();
         hw.ToolsLost();
@@ -1993,9 +2074,15 @@ int main(int argc, char **argv) {
                             "hidden counters, the score each stage made, the game's speed, this machine's frame rate, the controls held."});
 #ifndef __ANDROID__
         // (the Side art page under Display, its own: what fills the space beside the picture, port/side_art.h)
+        // (the pictures are made only by the launcher's Tools > Make side art, never by the game as it plays: said here
+        // while they are not made yet)
         mc.pages.push_back({kSideArtPage, "Display",
-                            "What fills the space beside the picture in a wide window: the game's own pictures (its title, a "
-                            "stage's picture while it is played), or a blur of the game.",
+                            std::string("What fills the space beside the picture in a wide window: the game's own pictures (its title, a "
+                                        "stage's picture while it is played), or a blur of the game.") +
+                                (sideArtPlan.moments.empty() || port::SideArtMade(sideArtFolder, sideArtPlan)
+                                     ? ""
+                                     : " This game's pictures are not made yet: make them on the launcher, Tools > Make side "
+                                       "art (every game's at once). Blurred game needs none."),
                             false});
         mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the game's own resolution: set on the launcher."});
 #endif
@@ -2226,9 +2313,7 @@ int main(int argc, char **argv) {
         board->inputs[1] = these[1];
         board->system = these[2];
         controls.readThisFrame = false;
-        if (ThisGame().beforeFrame) {
-            ThisGame().beforeFrame(*board, features);
-        }
+        beforeFrame();
         hw.LookFrame(step % 2);
         hw.LookOut(way);
         controls.forced = forcedBefore;
@@ -2500,32 +2585,9 @@ int main(int argc, char **argv) {
         }
     };
     auto showScenesFolder = [&]() { showFolder(scenesFolder()); };
-    // Side art's pictures made (port/side_art.h): by this program run again, unseen, a minute or so; Side art takes
-    // them, or Export pictures (exportWanted), when it ends. This program: as it was started, where that names its
-    // folder, as the launcher's does; else beside the base path (not the base path in a macOS app: its Resources)
+    // (Side art's pictures are made only by the launcher's Tools > Make side art, never by the game as it plays:
+    // port/side_art.h. sideArtMaking and exportWanted stay for a run started elsewhere)
     bool exportWanted = false;
-    auto makeSideArt = [&]() {
-        if (sideArtMaking) {
-            return true;
-        }
-        const std::string started = argv[0];
-        const char *base = SDL_GetBasePath();
-        const std::string self = started.find_first_of("/\\") != std::string::npos ? started : std::string(base ? base : "") + started;
-        std::vector<std::string> args = {self, "--make-side-art", sideArtFolder};
-        if (!romFolder.empty()) {
-            args.insert(args.end(), {"--roms", romFolder});
-        }
-        if (!configPath.empty()) {
-            args.insert(args.end(), {"--game", configPath});
-        }
-        std::vector<const char *> argList;
-        for (const std::string &arg : args) {
-            argList.push_back(arg.c_str());
-        }
-        argList.push_back(nullptr);
-        sideArtMaking = SDL_CreateProcess(argList.data(), false);
-        return sideArtMaking != nullptr;
-    };
     auto picturesFolder = [&]() { return (savesFolder.empty() ? std::string(".") : savesFolder) + "/exports/pictures/"; };
     auto exportPictures = [&]() {
         const int n = port::ExportSideArt(sideArtFolder, sideArtPlan, picturesFolder(), config.count("name") ? config["name"] : gameId);
@@ -2536,11 +2598,8 @@ int main(int argc, char **argv) {
     auto wantExport = [&]() {
         if (!sideArtMaking && port::SideArtMade(sideArtFolder, sideArtPlan)) {
             exportPictures();
-        } else if (makeSideArt()) {
-            exportWanted = true;
-            say("MAKING THE PICTURES FROM THE GAME...");
         } else {
-            say("THE PICTURES COULD NOT BE MADE");
+            say("MAKE THE PICTURES ON THE LAUNCHER FIRST: TOOLS > MAKE SIDE ART"); // (never made as the game plays)
         }
     };
     // Side art as the features have it now: each frame, and while the menu is open, so that a change there is seen at
@@ -2591,11 +2650,12 @@ int main(int argc, char **argv) {
         if (const size_t at = sideArtFeature; sideArtOn) {
             if (!sideArt.Any() && !sideArtMaking && !sideArtTried) {
                 sideArtTried = true;
+                // (never made here, as the game plays: only by the launcher's Tools > Make side art. Pictures made
+                // before, for an older list, are shown until then)
                 if (!sideArtPlan.moments.empty() && !port::SideArtMade(sideArtFolder, sideArtPlan)) {
-                    say(makeSideArt() ? "MAKING SIDE ART FROM THE GAME..." : "SIDE ART COULD NOT BE MADE");
-                } else {
-                    sideArt.Load(sideArtFolder);
+                    say("SIDE ART: MAKE IT ON THE LAUNCHER, TOOLS > MAKE SIDE ART");
                 }
+                sideArt.Load(sideArtFolder);
             }
             auto value = [&](const char *name) { return FeatureIndex(name) < features.size() ? features[FeatureIndex(name)] : 0; };
             // (Follow the stage: the first choice where the game has it, then the game's order, then each picture;
@@ -2608,10 +2668,13 @@ int main(int argc, char **argv) {
             sideArt.Choose(features[at] == 2, value("side_art_size") == 1, follow ? -1 : pick - (hasFollow ? 2 : 1), follow,
                            !follow || !ThisGame().stage ? -1
                            : ThisGame().stagePicture  ? ThisGame().stagePicture(*board)
-                                                      : ThisGame().stage(*board));
+                                                      : ThisGame().stage(*board),
+                           static_cast<double>(SDL_GetTicks()) / 1000.0);
             int ow = 0, oh = 0;
             SDL_GetWindowSizeInPixels(window, &ow, &oh);
-            if (sideArt.Frame(place(), ow, oh)) {
+            // (below the gadgets' panels where they are on too, so that neither is over the other)
+            const bool panels = !gadgets.pixels.empty();
+            if (sideArt.Frame(place(), ow, oh, panels ? gadgets.bottom[0] : 0, panels ? gadgets.bottom[1] : 0)) {
                 gadgetsStale = true;
             }
         } else if (sideArt.Off()) {
@@ -2732,6 +2795,7 @@ int main(int argc, char **argv) {
                 controls.coinFrames = 4;
             } else if (chosen.id == 2) {
                 controls.testFrames = controls.kTestPressFrames;
+                say("TEST SWITCH HELD  THE TEST MENU OPENS IN A FEW SECONDS");
             }
             menu.Close();
             break;
@@ -2784,6 +2848,8 @@ int main(int argc, char **argv) {
         std::string why;
         auto fresh = std::make_unique<Board>();
         if (LoadSet(romFolder, config, *fresh, why)) {
+            saveScores();
+            scores.BoardMade();
             hw.CarryOver(*fresh);
             Hw::StartCpu(*fresh);
             board = std::move(fresh);
@@ -2809,9 +2875,7 @@ int main(int argc, char **argv) {
         controls.forced = none;
         while (board->frame < titleFrame) {
             controls.readThisFrame = false;
-            if (ThisGame().beforeFrame) {
-                ThisGame().beforeFrame(*board, features);
-            }
+            beforeFrame();
             hw.NetFrame();
             hw.Sound().clear();
             if (!controls.readThisFrame) {
@@ -2889,6 +2953,8 @@ int main(int argc, char **argv) {
             menu.SetSpeed(recomp::layout::kFull);
             replaying = false;
             attempt.clear();
+            saveScores();
+            scoresOff = true;
             net = std::move(waitingHost); // (Netplay::Waiting goes on, as the match's)
             hostedFromMenu = true;
             setHostRow(false);
@@ -2916,9 +2982,7 @@ int main(int argc, char **argv) {
                                         ((players[0] & port::kCoinBit) ? kSysCoin1 : 0u) | ((players[1] & port::kCoinBit) ? kSysCoin2 : 0u)};
         controls.forced = forced;
         controls.readThisFrame = false;
-        if (ThisGame().beforeFrame) {
-            ThisGame().beforeFrame(*board, features);
-        }
+        beforeFrame();
         if (shown) {
             hw.BeforeFrame();
             board->RunFrame();
@@ -2960,6 +3024,8 @@ int main(int argc, char **argv) {
     FILE *netHashes = online.hashes.empty() ? nullptr : fopen(online.hashes.c_str(), "w");
     FILE *netLog = online.log.empty() ? nullptr : fopen(online.log.c_str(), "w");
     auto netBegin = [&](const port::Netplay::Settings &settings) {
+        saveScores();
+        scoresOff = true;
         net = std::make_unique<port::Netplay>(settings);
         net->hashFile = netHashes;
         net->controlsLog = netLog;
@@ -3058,6 +3124,12 @@ int main(int argc, char **argv) {
         netEnded.clear();
         netScreen.leaving = false;
         netGuest = false;
+        if (scoresOff) {
+            scoresOff = false;
+            if (scores.Any()) {
+                scores.PutOver(hw.ScoreRam(scoreBase), scoreBase); // (the player's own table again, not the match's)
+            }
+        }
         if (!ownFeatures.empty()) {
             features = ownFeatures;
             ownFeatures.clear();
@@ -3242,9 +3314,7 @@ int main(int argc, char **argv) {
         controls.forced = given;
         controls.forcedAutofire = true;
         controls.readThisFrame = false;
-        if (ThisGame().beforeFrame) {
-            ThisGame().beforeFrame(*board, features);
-        }
+        beforeFrame();
         const size_t soundBefore = hw.Sound().size();
         hw.BeforeFrame();
         board->RunFrame();
@@ -3553,6 +3623,8 @@ int main(int argc, char **argv) {
             handleChosen(chosen);
         }
         menuTaps.clear();
+        // (what the game's buttons are before the menu's are asked: a press that closes it is not among the last frame's)
+        const uint32_t heldBefore[2] = {menu.IsOpen() ? controls.HostBits(0) : 0u, menu.IsOpen() ? controls.HostBits(1) : 0u};
         // The menu's buttons (not in an online match's screens, which have the events above): Start and Select together
         // open it and close it; in it, what is newly pressed, and the arrows again and again while held
         if (!net) {
@@ -3616,6 +3688,7 @@ int main(int argc, char **argv) {
         gameCommandWanted = -1;
         if (resetWanted) {
             resetWanted = false;
+            controls.testFrames = 0; // (a press still under way is not the new board's)
             endAttract();
             resetBoard();
         }
@@ -3654,6 +3727,7 @@ int main(int argc, char **argv) {
             // (the one who came went quiet before the match began: the player's own game again, still hosted)
             fprintf(stderr, "online: the other player went quiet before the match began; still hosting\n");
             waitingHost = std::move(net);
+            scoresOff = false; // (no match was played: the board is the player's, made anew)
             hostedFromMenu = false;
             if (!ownFeatures.empty()) {
                 features = ownFeatures;
@@ -3763,7 +3837,8 @@ int main(int argc, char **argv) {
             continue;
         }
         if (menu.IsOpen()) {
-            controls.menuShown = true;
+            controls.menuHeld[0] = heldBefore[0];
+            controls.menuHeld[1] = heldBefore[1];
             menuWasOpen = true;
             drawMenu();
             followSideArt(); // (Side art and its rows changed in the menu: seen at once, beside it)
@@ -3776,17 +3851,24 @@ int main(int argc, char **argv) {
         }
         if (menuWasOpen) {
             menuWasOpen = false;
-            const int seconds = resumeCountdownAt < features.size() && !netOn && running ? features[resumeCountdownAt] : 0;
+            controls.MenuClosed();
+            const int seconds = resumeCountdownAt < features.size() ? features[resumeCountdownAt] : 0;
             resumeAt = seconds > 0 ? SDL_GetTicksNS() + static_cast<uint64_t>(seconds) * 1000000000ull : 0;
+        }
+        controls.FollowHeldOver();
+        if (netOn || paused || board->frame == 0) {
+            resumeAt = 0; // (nothing to be ready for: a match, which waits for nobody, a game stopped, a board just made anew)
         }
         if (resumeAt) {
             const uint64_t now = SDL_GetTicksNS();
             if (now < resumeAt) {
-                controls.FollowHeldOver();
+                touch.Read(false); // (a tap in the countdown is over with it, as it would be in play)
+                lag.pressedAt = 0; // (a press in it waits for the game, not for the port)
                 const uint64_t left = (resumeAt - now + 999999999ull) / 1000000000ull; // (the seconds still to wait)
                 int w = 0, h = 0;
                 canvasSize(w, h);
                 hud.Begin(w, h, menuTurnNow(), compactMenu());
+                hud.Opacity(overlayOpacity());
                 hud.Text(0.5f, 0.45f, 0, "RESUMING IN " + std::to_string(left), 0xFFB469FFu); // (pink: red in the low byte)
                 hud.Changed();
                 hw.SetOverlay(hud);
@@ -3896,7 +3978,8 @@ int main(int argc, char **argv) {
         if (pointOn || rewindOn || fastOn) {
             SDL_PumpEvents();
             const bool *keys = SDL_GetKeyboardState(nullptr);
-            tools |= port::BoundBits(table, bindings, 0, keys, controls.pads[0]) | port::BoundBits(table, bindings, 1, keys, controls.pads[1]);
+            tools |= (port::BoundBits(table, bindings, 0, keys, controls.pads[0]) & ~controls.heldOver[0]) |
+                     (port::BoundBits(table, bindings, 1, keys, controls.pads[1]) & ~controls.heldOver[1]);
         }
         const uint32_t toolsAll = tools;
         tools &= (pointOn ? port::kPointBackBit | port::kPointSetBit : 0) | (rewindOn ? port::kRewindBit : 0) | (fastOn ? port::kFastBit : 0);
@@ -4049,9 +4132,7 @@ int main(int argc, char **argv) {
             hw.NetKeep(0);
             controls.forced = wrong;
             controls.readThisFrame = false;
-            if (ThisGame().beforeFrame) {
-                ThisGame().beforeFrame(*board, features);
-            }
+            beforeFrame();
             const size_t sound = hw.Sound().size();
             hw.NetFrame();
             hw.Sound().resize(sound);
@@ -4060,9 +4141,7 @@ int main(int argc, char **argv) {
             controls.forced = before;
         }
         controls.readThisFrame = false;
-        if (ThisGame().beforeFrame) {
-            ThisGame().beforeFrame(*board, features);
-        }
+        beforeFrame();
         const uint64_t boardFrom = SDL_GetTicksNS();
         hw.BeforeFrame();
         board->RunFrame();
@@ -4098,6 +4177,8 @@ int main(int argc, char **argv) {
         port::TestCrashAt(frameCount); // (only with SPELUNKOMP_TEST_CRASH_AT_FRAME set: port/crash_log.h)
         if (frameCount % 300 == 0) {
             saveKept();
+            saveFlash(false);
+            saveScores();
         }
 #ifdef __ANDROID__
         // (a phone's speed, in game.log every ten seconds: the frames the port ran a second, and the longest frame)
@@ -4117,7 +4198,7 @@ int main(int argc, char **argv) {
 
         // Run-ahead: the game run on unseen for the picture a few frames from now (the controls as they are), then put
         // back as it was
-        if (unseen && unseenFrames % 20 != 1) {
+        if (unseen && unseenFrames % 20 != 1 && !sideArtAt.count(frameCount)) { // (a side art moment is made even in a frame not shown)
             hw.Sound().clear();
             continue; // (not shown)
         }
@@ -4162,9 +4243,7 @@ int main(int argc, char **argv) {
         } else if (ahead > 0) {
             hw.BeginAhead();
             for (int i = 0; i < ahead; i++) {
-                if (ThisGame().beforeFrame) {
-                    ThisGame().beforeFrame(*board, features);
-                }
+                beforeFrame();
                 const uint64_t from = SDL_GetTicksNS();
                 hw.AheadFrame();
                 boardTime.ns += SDL_GetTicksNS() - from;
@@ -4436,7 +4515,25 @@ int main(int argc, char **argv) {
             WritePng(it->second.c_str(), turned.data(), static_cast<uint32_t>(turnedW), static_cast<uint32_t>(turnedH));
         }
         for (auto [it, end] = sideArtAt.equal_range(frameCount); it != end; ++it) {
-            if (port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH)) {
+            // (a part of VRAM: the bitmap as the game holds it, turned as the screen is)
+            std::vector<uint32_t> art;
+            int artW = 0, artH = 0;
+            port::SideArtMoment whole = *it->second;
+            whole.x = whole.y = whole.w = whole.h = 0;
+            const bool wantsVram = !it->second->vram.empty();
+            const bool fromVram = wantsVram && hw.VramArt(it->second->vram, turnNow(), art, artW, artH);
+            // (some of the board's layers: drawn alone, turned as the screen is, then cut as a whole picture is)
+            std::vector<uint32_t> layers;
+            const bool wantsLayers = !it->second->layers.empty();
+            const bool fromLayers = wantsLayers && hw.LayerArt(it->second->layers, layers);
+            if (fromLayers) {
+                Turn(layers.data(), turnNow(), 1, art, artW, artH);
+            }
+            if (wantsVram && !fromVram) {
+                fprintf(stderr, "side art: %s wants VRAM that is not there (a CV1000's alone)\n", it->second->file.c_str());
+            } else if (wantsLayers && !fromLayers) {
+                fprintf(stderr, "side art: %s wants layers this board does not draw apart (a PGM's alone)\n", it->second->file.c_str());
+            } else if (fromLayers ? port::SaveSideArt(sideArtOut, *it->second, art, artW, artH) : (fromVram ? port::SaveSideArt(sideArtOut, whole, art, artW, artH) : port::SaveSideArt(sideArtOut, *it->second, turned, turnedW, turnedH))) {
                 sideArtSaved++;
             } else {
                 fprintf(stderr, "side art: %s not written\n", it->second->file.c_str());
@@ -4583,6 +4680,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     saveKept();
+    saveFlash(true);
+    saveScores();
     if (inputs) {
         fclose(inputs);
     }

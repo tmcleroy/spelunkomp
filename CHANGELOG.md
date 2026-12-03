@@ -7,10 +7,75 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - **Countdown after the menu** (Game > Countdown after the menu: Off, the default, or 1 to 5 seconds): when the menu
   closes, a state loaded or not, the game waits that long with the seconds left over the picture in pink, so you are
-  ready when it goes on. Buttons pressed during it are the game's at once.
-- **A press in the menu is no longer also the game's**: a button still held when the menu closes (the one that chose
-  Load state, say) is kept from the game until it is let go, so choosing Load state with the bomb button no longer
-  loads the state and bombs. Run-ahead's frames see the same.
+  ready when it goes on. Buttons pressed during it are the game's at once. Thanks to zmnpl.
+- **A press that closes the menu is no longer also the game's**: choosing Load state with the bomb button no longer
+  loads the state and bombs. The button is kept from the game until it is let go; the stick, and a shot already held,
+  are the game's at once. Thanks to zmnpl.
+- **The launcher's tiles can show the games' title screens**: Filter & Sort > Pictures > **Title screen** puts each game's
+  title (made with its side art) on its tile in place of its last screen; a game whose title has not been made keeps the
+  picture it had. Last screen is as before.
+- **Scores are kept in every game.** The later CV1000 games (Futari Black Label, Deathsmiles and MegaBlack Label,
+  Dai-Fukkatsu, Akai Katana, SaiDaiOuJou) keep their rankings and test menu settings in the board's flash, which is now
+  saved (`nand.bin`). DonPachi, DoDonPachi, Dangun Feveron, ESP Ra.De., Guwange, Air Gallet, Mazinger Z, Dai-Ou-Jou
+  (Blue Label and Black Label's Version B too), Ketsui and Espgaluda lose theirs at power off on the real board; the
+  port keeps them (`scores.bin`). Pink Sweets and Suicide Club keep theirs with Ranking save on (the Board page), which
+  a new board has off.
+- A save state loaded, or an online match joined, has the flash exactly as the state or the host has it.
+- **The menu's Test menu opens the test menu in every game.** It (and a tap of F2) held the board's test switch for
+  one second, and DoDonPachi, DonPachi and most CV1000 games look for it held longer, as the boards do, so it only
+  opened when chosen again and again. One press is now held five seconds, and a note says the menu is on its way.
+- **Library, Filter & Sort**: the boards (Hardware) have a row of their own with Series and Sort, under the search, and
+  **Reset filters** turns every filter off and empties the search.
+- **Deathsmiles and its MegaBlack Label, side art**: the "Stage N" pictures are gone (they were the stages' backgrounds
+  in play, not illustrations), and Follow the stage with them. The title and the characters stay.
+- Side art: Pink Sweets: Suicide Club has its two players, a rose sister and six boss cards, not only the title.
+- Side art: Pink Sweets Boss 3's card is whole (its top was a strip of Boss 4's).
+- Side art: Muchi Muchi Pork's Boss 5 "Target enemy" card.
+- Side art: Akai Katana's stage-clear pictures are whole illustrations, put together from the game's own pieces, with no
+  banner or text over them; the pictures that could not be had clean (a stage 3 card, a zoomed stage 4 one) are gone.
+
+## 0.7.0-beta.1
+
+Side art beside the picture in every game, each stage's own illustration made from your ROM set, or the game
+itself blurred; two hacks in the Library (Pink Sweets: Suicide Club, Dai-Ou-Jou Blue Label) with one tile per
+game and series pills; a tabbed in-game menu; CRTs with one setting; Auto run-ahead, rapid shot, the SPEED and FPS
+gadgets, and ROM sets kept as .7z.
+
+- **Side art for the PGM games, from the board's layers**: a picture can be drawn from only some of the board's layers
+  and sprites, so DoDonPachi Dai-Ou-Jou, its Black Label and Blue Label show each stage's own clear
+  illustration (the one the game holds until the tally), and the ship and element doll select
+  art clean of its arrows and timer; Ketsui each stage's picture from its tally and the pilots' band; Espgaluda its
+  character select and story cards clean of the banner, the timer, the words and the boss's smoke; every title clean of
+  the scores and credits. No picture is a moment of play any more.
+- **Side art for the Mushihime games, from VRAM**: Mushihime-sama, Mushihime-sama 1.5, Futari 1.0 and Futari Black Label
+  (Japan) keep each stage's illustration, and Reco and Palm's select art, clean of the HUD and frames, as the board draws
+  them. **Follow the stage** shows a stage with several pictures ("Stage N", "Stage N b", "Stage N c"): the first on
+  the left, the second on the right, and with more than two the right side moves on every 8 seconds.
+
+- **Akai Katana side art**: the stage-clear illustrations (two or three for each of the five stages, so Follow the
+  stage shows them), made from your ROM set. DoDonPachi Dai-Fukkatsu has no stage illustrations (its stages end on a
+  score tally), so it keeps its title and launch pictures.
+- **Pink Sweets: Suicide Club** (`pinkswtssc`), Four Horsemen's 2017 hack of Pink Sweets: three buttons, and the rank
+  and the Zan counter on screen. MAME's set (a clone of pinkswts); in the Library it is in Pink Sweets' tile (its
+  Version list). Pink Sweets' training all holds.
+- **DoDonPachi Dai-Ou-Jou Blue Label** (`ddpdojblue`), retromeister's hack of Black Label: straight into the second
+  loop, an extend per stage for a long chain, the BRK counter, full power, Exy chosen, stage 5's continues. Made from
+  your Black Label set with the hack's patcher; in the Library it is in Black Label's tile (its Version list).
+- **Series pills and one tile per game in the Library**: Filter & Sort has a pill for each series (DoDonPachi,
+  Mushihimesama, Espgaluda, Deathsmiles, Ibara) and Other. A game's other versions are folded into its tile and chosen
+  in its Version list: Dai-Fukkatsu Ver 1.0 under Ver 1.5, DonPachi US under DonPachi, Futari Ver 1.0 under Ver 1.5,
+  Futari Black Label Another Ver under Black Label. Versions as tiles brings back a tile for each.
+- **Side art is made only by the launcher** (Tools > Make side art, every game's at once), never by a game as it plays,
+  so turning Side art on costs nothing while playing. Until a game's pictures are made, its Side art page and a notice
+  say where to make them. Blurred game needs no pictures.
+
+- **Side art, the DonPachi games**: Dai-Ou-Jou, its Black Label and SDOJ show each stage's own clear illustration
+  for Follow the stage (SDOJ's taken straight from video memory, clean of the tally); the pictures of the stage with
+  only the ship (SDOJ, Dai-Ou-Jou, Black Label) are gone. Bee Storm's pilot cards no longer catch the select's timer.
+- **Side art, Ibara, Ibara Kuro, Pink Sweets and Muchi Muchi Pork!**: their portraits, title and cast pictures taken
+  straight from video memory; Pink Sweets' and Muchi Muchi Pork!'s boss cards as Boss pictures. None of the four has a
+  picture of its own for each stage, so none has Follow the stage. A side art picture made in a frame that Straight to
+  the boss does not show is no longer missed.
 - **Gadgets, each on or off**: the Gadgets page is now under Display, and every gadget has its own switch there (the
   game's own, Score by stage, the Speed and FPS graphs, Controls) in place of one Gadgets switch for all. Gadgets that
   were on are all on, as before.
@@ -45,8 +110,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Side art: the whole title screen**: each game's title picture is the title screen as it is, where it was cut to
   the top part of it, which left out half of the logo in DoDonPachi SaiDaiOuJou, Dai-Ou-Jou, Dai-Fukkatsu, Guwange,
   Ketsui and the Mushihimesama games. Pictures made before are made again the next time Side art is on.
-- **Side art blur** (Blurred game): half as blurred as before by default (Medium), with Light (half again) and Heavy
-  (as it was).
+- **Side art and gadgets side by side**: with both on, each side's picture fits in the room below that side's gadget
+  panels, where the panels were drawn over it.
+- **Side art blur** (Blurred game): how blurred the sides are, changed as you choose it: Medium (the default), Light
+  (half as blurred) or Heavy (twice).
 - **Follow the stage** is the default Side art picture in the games that have it, and DoDonPachi SaiDaiOuJou,
   Dai-Ou-Jou and Dai-Ou-Jou Black Label have it now, a picture for each of their five stages. A picture chosen before
   stays chosen.

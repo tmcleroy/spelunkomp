@@ -52,6 +52,8 @@
 //   --z80 interpreter|native           how the Z80 is run (native, the default: its translated code, tools/translatez80.sh)
 //   --dump-z80 FRAME:file              the Z80's 64 KB as it sees them after that frame (its ROM, the bank on show, its RAM)
 //   --record-z80-entries FILE          the places the Z80's code reached by computed jumps, added to FILE
+//   --scores FILE                      the score table kept, as the saves folder keeps it (scores.bin,
+//                                      runtime/score_table.h): put back where the file is there, written at the end
 //   --save-state FRAME:file   --load-state file
 //   SPELUNK_FRAME_DUMP=FILE[:DIV]      (measurement) every frame's picture, small and grey (port/frame_dump.h:
 //                                      lining the port up against a board's video, tools/boardvideo)
@@ -64,6 +66,7 @@
 #include "../runtime/native68k.h"
 #include "../runtime/native_z80.h"
 #include "../runtime/romset.h"
+#include "../runtime/score_table.h"
 #include "../runtime/state.h"
 #include "frame_dump.h"
 #include "png_write.h"
@@ -108,7 +111,7 @@ std::vector<uint32_t> Turned(const uint32_t *in, int w, int h, int degrees, int 
 } // namespace
 
 int main(int argc, char **argv) {
-    std::string configPath, romFolder = "rom", cpuMode = "native", z80Mode = "native", z80EntriesPath, hashLog, entriesPath, loadState, wavPath, programPath;
+    std::string configPath, romFolder = "rom", cpuMode = "native", z80Mode = "native", z80EntriesPath, hashLog, entriesPath, loadState, scoresPath, wavPath, programPath;
     std::vector<int16_t> wav;
     uint64_t frames = 600, autoSeed = 0, autoFrom = 400;
     bool autoPlay = false, rawShots = false;
@@ -176,6 +179,8 @@ int main(int argc, char **argv) {
             frameAnd(saveStates);
         } else if (a == "--load-state") {
             loadState = next();
+        } else if (a == "--scores") {
+            scoresPath = next();
         } else if (a == "--hash-log") {
             hashLog = next();
         } else if (a == "--frame-log") {
@@ -407,6 +412,19 @@ int main(int argc, char **argv) {
             at = *end ? end + 1 : end;
         }
     }
+    ScoreTable scores;
+    const uint32_t scoreBase = static_cast<uint32_t>(board->map->ram) << 16;
+    if (!scoresPath.empty()) {
+        std::vector<uint8_t> data;
+        if (!scores.Declare(config["score_table"], config["score_high"]) || !scores.Any()) {
+            fprintf(stderr, "game.cfg has no score_table that can be read\n");
+            return 1;
+        }
+        if (ReadWholeFile(scoresPath, data) && !scores.Read(data)) {
+            fprintf(stderr, "%s is not this game's score table\n", scoresPath.c_str());
+            return 1;
+        }
+    }
     if (!loadState.empty()) {
         std::vector<uint8_t> data;
         if (!ReadWholeFile(loadState, data)) {
@@ -495,6 +513,9 @@ int main(int argc, char **argv) {
         if (f == extraIrqFrame) {
             board->extraIrqAt = extraIrqCycle;
         }
+        if (scores.Any()) {
+            scores.BeforeFrame(board->ram.data(), scoreBase);
+        }
         board->RunFrame();
         const uint64_t done = board->frame;
         if (!wavPath.empty()) {
@@ -555,6 +576,14 @@ int main(int argc, char **argv) {
                 fwrite(data.data(), 1, data.size(), out);
                 fclose(out);
             }
+        }
+    }
+    if (scores.Any() && scores.Look(board->ram.data(), scoreBase)) {
+        if (FILE *out = fopen(scoresPath.c_str(), "wb")) {
+            const std::vector<uint8_t> data = scores.File();
+            fwrite(data.data(), 1, data.size(), out);
+            fclose(out);
+            fprintf(stderr, "scores: a new table written\n");
         }
     }
     if (hashes) {

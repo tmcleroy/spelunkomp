@@ -463,6 +463,17 @@ uint32_t TouchControls::Read(bool menuOpen) {
     return m_read;
 }
 
+uint32_t TouchControls::Held() const {
+    uint32_t bits = 0;
+    for (const auto &[finger, held] : m_fingers) {
+        bits |= held.control >= 0 ? m_controls[static_cast<size_t>(held.control)].bits : 0u;
+    }
+    for (const auto &[lingering, left] : m_lingering) {
+        bits |= lingering;
+    }
+    return Shown() ? bits : 0;
+}
+
 unsigned TouchControls::Menu() const {
     const uint32_t pad = m_read;
     return (pad & kUp ? recomp::kMenuUp : 0) | (pad & kDown ? recomp::kMenuDown : 0) | (pad & kLeft ? recomp::kMenuLeft : 0) |

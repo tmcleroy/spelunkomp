@@ -8,6 +8,9 @@
 //   --shot FRAME:file.png              the picture after that frame, stood up as the player sees it (--raw-shots: as
 //                                      the board draws it, 320 x 240)
 //   --dump-ram FRAME:file              main RAM after that frame (and the EEPROM in file.eeprom)
+//   --nand FILE                        the NAND flash's blocks the game has written, as the saves folder keeps them
+//                                      (nand.bin): put in at power on where the file is there, written at the end
+//   --eeprom FILE                      the EEPROM, as the saves folder keeps it (eeprom.bin): as --nand
 //   --press FRAME:COUNT:BITS[:PLAYER]  a player's inputs (machine/cv1000.h's kIn bits) held for COUNT frames
 //   --system FRAME:COUNT:BITS          the coin, start and service switches (kSys bits)
 //   --poke FROM:ADDRESS:VALUE[:BYTES]  a value written into main RAM before every frame from FROM on (finding what a
@@ -34,6 +37,12 @@
 //                                      the emulation is the same, VRAM's pixels aside: no --shot)
 //   --auto SEED[:FROM[:2]]             made-up play from frame FROM (400): coins, starts, the stick and buttons
 //                                      (:2 both players)
+//   --find-art FOLDER                  every large bitmap the game draws from VRAM written there as a PNG, once each,
+//                                      with index.txt: each one's frames and its side-art moment (port/art_finder.h;
+//                                      to reach a later stage: --features free_play,start_stage=N)
+//   --find-art-log FRAME               (with --find-art) that frame's draws written out, a line each
+//   --vram-shot FRAME:X,Y,W,H:file.png a part of VRAM after that frame, stood up (looking round a bitmap --find-art found)
+//   --plan-press "s3300:3:0x10 ..."    controls as game.cfg's side_art_press writes them (s...: the switches')
 //   SPELUNK_FRAME_DUMP=FILE[:DIV]      (measurement) every frame's picture, small and grey (port/frame_dump.h:
 //                                      lining the port up against a board's video, tools/boardvideo)
 //   SPELUNK_LATE_LOG=FILE              (with --timing) a line a frame: the frame, 1 if the game started no draw list
@@ -47,14 +56,17 @@
 #include "../runtime/game.h"
 #include "../runtime/romset.h"
 #include "../runtime/state.h"
+#include "art_finder.h"
 #include "frame_dump.h"
 #include "png_write.h"
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 
 using namespace spelunk;
@@ -89,6 +101,7 @@ std::vector<uint32_t> Turned(const uint32_t *in, int w, int h, int degrees, int 
 
 int main(int argc, char **argv) {
     std::string configPath, romFolder = "rom", cpuMode = "native", hashLog, recordPath, loadState, wavPath, arrivalState;
+    std::string nandPath, eepromPath;
     bool wasUnseen = false;
     std::vector<int16_t> wav;
     uint32_t wavRate = 0;
@@ -100,6 +113,8 @@ int main(int argc, char **argv) {
     uint64_t autoSeed = 0, autoFrom = 400;
     int autoPlayers = 1;
     std::string featureList;
+    port::ArtFinder artFinder;
+    std::multimap<uint64_t, std::string> vramShots;
     struct Poke {
         uint64_t from;
         uint32_t address, value, bytes;
@@ -157,6 +172,26 @@ int main(int argc, char **argv) {
         };
         if (a == "--timing") {
             timingOn = true;
+        } else if (a == "--vram-shot") {
+            const std::string v = next();
+            vramShots.emplace(strtoull(v.c_str(), nullptr, 0), v.substr(v.find(':') + 1));
+        } else if (a == "--find-art-log") {
+            artFinder.logFrame = strtoull(next().c_str(), nullptr, 0);
+        } else if (a == "--find-art") {
+            artFinder.folder = next();
+        } else if (a == "--plan-press") {
+            std::stringstream presses(next());
+            for (std::string p; presses >> p;) {
+                const bool system = p[0] == 's';
+                unsigned long long from = 0, count = 1;
+                unsigned bits = 0;
+                int player = 1;
+                unsigned long long every = 0, until = 0; // (:EVERY:UNTIL: pressed again every EVERY frames up to UNTIL)
+                sscanf(p.c_str() + (system ? 1 : 0), "%llu:%llu:%i:%d:%llu:%llu", &from, &count, &bits, &player, &every, &until);
+                for (unsigned long long at = from; at == from || (every && at <= until); at += every ? every : 1) {
+                    held.push_back({at, count, bits, system ? -1 : (player == 2 ? 1 : 0)});
+                }
+            }
         } else if (a == "--set-reg") {
             const std::string v = next();
             char *end = nullptr;
@@ -192,6 +227,10 @@ int main(int argc, char **argv) {
             noRaster = true;
         } else if (a == "--dump-ram") {
             frameAnd(dumps);
+        } else if (a == "--nand") {
+            nandPath = next();
+        } else if (a == "--eeprom") {
+            eepromPath = next();
         } else if (a == "--save-state") {
             frameAnd(saveStates);
         } else if (a == "--load-state") {
@@ -256,6 +295,16 @@ int main(int argc, char **argv) {
         return 1;
     }
     const int rotate = atoi(config["rotate"].c_str());
+    if (!artFinder.folder.empty()) {
+        if (noRaster) {
+            fprintf(stderr, "--find-art reads VRAM's pixels: not with --no-raster\n");
+            return 2;
+        }
+        std::error_code e;
+        std::filesystem::create_directories(artFinder.folder, e);
+        artFinder.rotate = rotate;
+        board->blitter.record = true;
+    }
     NativeList drawList; // (--no-raster: the lists noted as the GPU renderer has them, emptied a frame)
     if (noRaster) {
         board->blitter.native = &drawList;
@@ -312,6 +361,23 @@ int main(int argc, char **argv) {
     if (const char *path = getenv("SPELUNK_INTERPRETED")) {
         (void)path;
         board->cpu.countInterpreted = true;
+    }
+    if (!eepromPath.empty()) {
+        std::vector<uint8_t> data;
+        if (ReadWholeFile(eepromPath, data)) {
+            if (data.size() != sizeof(board->rtc.eeprom)) {
+                fprintf(stderr, "%s is not an EEPROM's contents\n", eepromPath.c_str());
+                return 1;
+            }
+            std::memcpy(board->rtc.eeprom.data(), data.data(), data.size());
+        }
+    }
+    if (!nandPath.empty()) {
+        std::vector<uint8_t> data;
+        if (ReadWholeFile(nandPath, data) && !board->nand.PutKept(data)) {
+            fprintf(stderr, "%s is not a NAND flash's kept blocks\n", nandPath.c_str());
+            return 1;
+        }
     }
     if (!loadState.empty()) {
         std::vector<uint8_t> data;
@@ -430,6 +496,20 @@ int main(int argc, char **argv) {
             fprintf(lateLog, "%llu %d\n", static_cast<unsigned long long>(board->frame), board->blitter.lists == listsBefore);
         }
         const uint64_t done = board->frame;
+        if (!artFinder.folder.empty()) {
+            artFinder.Frame(board->blitter, done);
+        }
+        for (auto [it, end] = vramShots.equal_range(done); it != end; ++it) {
+            port::VramPart part;
+            char file[512] = {};
+            if (sscanf(it->second.c_str(), "%d,%d,%d,%d:%511s", &part.x, &part.y, &part.w, &part.h, file) == 5) {
+                std::vector<uint32_t> out;
+                int ow = 0, oh = 0;
+                if (port::VramArt(board->blitter.vram, {part}, rotate, out, ow, oh)) {
+                    WritePng(file, out.data(), static_cast<uint32_t>(ow), static_cast<uint32_t>(oh));
+                }
+            }
+        }
         if (withGame && ThisGame().afterFrame) {
             ThisGame().afterFrame(*board, features);
         }
@@ -477,6 +557,27 @@ int main(int argc, char **argv) {
                 fclose(out);
             }
         }
+    }
+    if (!eepromPath.empty()) {
+        if (FILE *out = fopen(eepromPath.c_str(), "wb")) {
+            fwrite(board->rtc.eeprom.data(), 1, sizeof(board->rtc.eeprom), out);
+            fclose(out);
+        }
+    }
+    if (!nandPath.empty()) {
+        std::string blocks;
+        for (uint32_t b : board->nand.written) {
+            blocks += " " + std::to_string(b);
+        }
+        fprintf(stderr, "nand: %zu blocks written:%s\n", board->nand.written.size(), blocks.c_str());
+        if (FILE *out = fopen(nandPath.c_str(), "wb")) {
+            const std::vector<uint8_t> kept = board->nand.Kept();
+            fwrite(kept.data(), 1, kept.size(), out);
+            fclose(out);
+        }
+    }
+    if (!artFinder.folder.empty()) {
+        artFinder.Finish();
     }
     if (hashes) {
         fclose(hashes);

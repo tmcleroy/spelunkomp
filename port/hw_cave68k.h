@@ -78,6 +78,19 @@ struct Hw {
         std::memcpy(fresh.eeprom.words, board->eeprom.words, sizeof(fresh.eeprom.words));
         fresh.eeprom.changed = board->eeprom.changed;
     }
+    // (nothing else on this board keeps what the game writes)
+    static constexpr const char *kFlashFile = nullptr;
+    std::vector<uint8_t> Flash() const {
+        return {};
+    }
+    bool PutFlash(const std::vector<uint8_t> &) {
+        return false;
+    }
+    // Work RAM, and where the 68000 has it: the game's score table is there, and lost at power off (runtime/score_table.h)
+    uint8_t *ScoreRam(uint32_t &base) {
+        base = static_cast<uint32_t>(board->map->ram) << 16;
+        return board->ram.data();
+    }
     uint32_t SampleRate() const {
         return Ymz280b::sampleRate;
     }
@@ -114,6 +127,14 @@ struct Hw {
         gpu.PresentPicture(pixels, width, height, to);
     }
     // The screen as the board has it now, as pixels here (from the GPU when that is where the picture is)
+    // (side art's `vram` moments are the CV1000's alone)
+    bool VramArt(const std::string &, int, std::vector<uint32_t> &, int &, int &) {
+        return false;
+    }
+    // (side art's `layers` moments: the PGM's alone so far, port/hw_pgm.h)
+    bool LayerArt(const std::string &, std::vector<uint32_t> &) {
+        return false;
+    }
     void ReadScreen(uint32_t *out) {
         if (useGpu) {
             gpu.ReadScreen(out);
