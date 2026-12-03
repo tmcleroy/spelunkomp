@@ -98,7 +98,7 @@ private:
     std::vector<Rect> m_asideStale[kAsides];
     bool m_asideStaleAll[kAsides] = {};
     int m_readW[kReads] = {}, m_readH[kReads] = {};
-    std::vector<uint16_t> m_readPart;
+    std::vector<uint16_t> m_readParts[kReads]; // (each read's own: kShadeRead's is ended on another thread)
     SDL_GPUTexture *m_draws = nullptr, *m_tiles = nullptr, *m_lists = nullptr;
     SDL_GPUGraphicsPipeline *m_listPipeline = nullptr;
     bool m_journal[kJournals] = {};

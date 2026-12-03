@@ -12,12 +12,24 @@
 // A game made for a monitor on its side is shaded one of two ways (the Scanline direction feature): its picture as
 // the board makes it, the preset's drawing then turned to stand up (`turn`), so the lines run down the screen as on
 // the cabinet's turned monitor; or turned first (port/main.cpp) and shaded standing, so they run across.
+//
+// On desktop Linux all of the window's OpenGL is on a thread of its own, which alone has the context. The game's
+// picture is then shown while the game runs its next frame (ShowLater). Done on the game's thread, the wait for the GPU
+// to finish the picture, the preset's drawing and the swap come one after the other between two frames, where without
+// a shader the GPU works beside the game: on a Steam Deck that adds up to more than a frame with neither processor
+// busy. Shown as soon as drawn, as ever, and never more than one picture under way. Every other call here waits for that
+// picture first. Elsewhere all is done on the caller's thread (macOS's windows want theirs; Android's lose their surface
+// when put aside). SPELUNK_SHADE_THREAD=0: on the caller's thread too, to measure against.
 #pragma once
 
 #include <SDL3/SDL.h>
 
+#include <condition_variable>
 #include <cstdint>
+#include <functional>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace port {
@@ -42,6 +54,15 @@ public:
     // drawn larger than the game's picture) only fitted, smoothly. `turn`: quarter turns clockwise, after the preset,
     // of what it drew (`where` is the turned picture's place). `overlay`: the overlay over it (SetOverlay)
     void Show(const uint32_t *pixels, int width, int height, const SDL_FRect &where, bool shade, int turn, bool overlay);
+    // The same for the game's picture, through the preset and with the overlay, made ready by `picture`, which gives its
+    // pixels and size (nullptr: nothing is shown) and which the shader's thread calls where there is one (Threaded); this
+    // then returns at once, after any picture before it has been shown. What `picture` uses must not be touched before Wait
+    void ShowLater(std::function<const uint32_t *(int &width, int &height)> picture, const SDL_FRect &where, int turn);
+    bool Threaded() const {
+        return m_threaded;
+    }
+    // Waits until what was given to ShowLater is shown
+    void Wait();
     // What is laid over the picture's rectangle after it, not through the preset (the training tools' writing and the
     // hit boxes, port/hud.h): `width` x `height` pixels, red in the low byte, alpha in the high as how much shows,
     // stretched over `where`, unturned. None (nullptr) lays nothing.
@@ -54,17 +75,35 @@ public:
     // small passes in OpenGL, never read back. Off: none
     // `strength`: Side art blur's choice (port/backdrop.h's BackdropDivisor)
     void SetBackdrop(bool on, int strength = 0) {
+        if (on == m_backdrop && strength == m_backdropStrength) {
+            return;
+        }
+        Wait();
         m_backdrop = on;
         m_backdropStrength = strength;
     }
     // Each picture shown waits for the screen's refresh (on: full screen at an arcade monitor's mode, paced by the
     // screen, recomp-common/arcade_screen.h), or (off, as Open leaves it) is shown the moment it is done
     void SetVsync(bool on);
-    // For the checks (--window-shot): each picture shown kept, and the last one, its first row its top
+    // For the checks (--window-shot): each picture shown kept, and the last one, its first row its top (set after Wait:
+    // the shader's thread looks at it)
     bool keepLast = false;
     bool ReadBack(std::vector<uint32_t> &pixels, int &width, int &height);
 
 private:
+    // (the thread: one job at a time, `m_job` empty when there is none)
+    bool m_threaded = false, m_stop = false;
+    std::thread m_thread;
+    std::mutex m_mutex;
+    std::condition_variable m_changed;
+    std::function<void()> m_job;
+    void Run();
+    void Give(std::function<void()> job);       // (after the one before; returns at once)
+    void Do(const std::function<void()> &job);  // (done when it returns)
+    bool LoadNow(const std::string &preset, std::string &error);
+    void ShowNow(const uint32_t *pixels, int width, int height, const SDL_FRect &where, bool shade, int turn, bool overlay);
+    void TextureNow(uint32_t &texture, int &haveWidth, int &haveHeight, const uint32_t *pixels, int width, int height, int filter);
+    int m_windowWidth = 0, m_windowHeight = 0; // (the window's pixels, asked on the caller's thread for each picture)
     SDL_Window *m_window = nullptr;
     SDL_GLContext m_context = nullptr;
     bool m_vsync = false; // (SetVsync's)

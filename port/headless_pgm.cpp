@@ -46,6 +46,10 @@
 //                                      added to FILE
 //   --z80-entries-from FRAME           noted only from that frame on (a game whose board runs another driver first:
 //                                      the PGM's BIOS has one of its own; game.cfg's z80_driver_frame)
+//   --battery FILE                     the battery-backed work RAM, as the saves folder keeps it (eeprom.bin): put in at
+//                                      power on where the file is there, written at the end
+//   --scores FILE                      the score table kept, as the saves folder keeps it (scores.bin,
+//                                      runtime/score_table.h): put back where the file is there, written at the end
 //   --save-state FRAME:file   --load-state file
 //   --features NAME[=N],...            the game's features (games/<id>/src: the training features) as the game
 //                                      program's --features has them; off unless named (free play too)
@@ -67,6 +71,7 @@
 #include "../runtime/native68k.h"
 #include "../runtime/romset.h"
 #include "../runtime/state.h"
+#include "../runtime/score_table.h"
 #include "frame_dump.h"
 #include "png_write.h"
 
@@ -111,7 +116,7 @@ std::vector<uint32_t> Turned(const uint32_t *in, int w, int h, int degrees, int 
 } // namespace
 
 int main(int argc, char **argv) {
-    std::string configPath, romFolder = "rom", cpuMode = "native", z80Mode = "native", z80EntriesPath, hashLog, entriesPath, loadState, wavPath, programPath;
+    std::string configPath, romFolder = "rom", cpuMode = "native", z80Mode = "native", z80EntriesPath, hashLog, entriesPath, loadState, batteryPath, scoresPath, wavPath, programPath;
     std::vector<int16_t> wav;
     uint64_t frames = 600, autoSeed = 0, autoFrom = 400, z80EntriesFrom = 0;
     bool autoPlay = false, rawShots = false;
@@ -179,6 +184,10 @@ int main(int argc, char **argv) {
             frameAnd(saveStates);
         } else if (a == "--load-state") {
             loadState = next();
+        } else if (a == "--battery") {
+            batteryPath = next();
+        } else if (a == "--scores") {
+            scoresPath = next();
         } else if (a == "--hash-log") {
             hashLog = next();
         } else if (a == "--timing") {
@@ -348,6 +357,28 @@ int main(int argc, char **argv) {
         board->armSteps = armSteps;
     }
     board->armTimed = board->hasArm;
+    ScoreTable scores;
+    if (!scoresPath.empty()) {
+        std::vector<uint8_t> data;
+        if (!scores.Declare(config["score_table"], config["score_high"]) || !scores.Any()) {
+            fprintf(stderr, "game.cfg has no score_table that can be read\n");
+            return 1;
+        }
+        if (ReadWholeFile(scoresPath, data) && !scores.Read(data)) {
+            fprintf(stderr, "%s is not this game's score table\n", scoresPath.c_str());
+            return 1;
+        }
+    }
+    if (!batteryPath.empty()) {
+        std::vector<uint8_t> data;
+        if (ReadWholeFile(batteryPath, data)) {
+            if (data.size() != board->ram.size()) {
+                fprintf(stderr, "%s is not a battery RAM\n", batteryPath.c_str());
+                return 1;
+            }
+            std::copy(data.begin(), data.end(), board->ram.begin());
+        }
+    }
     if (!loadState.empty()) {
         std::vector<uint8_t> data;
         if (!ReadWholeFile(loadState, data)) {
@@ -513,6 +544,9 @@ int main(int argc, char **argv) {
                 fprintf(traceOut, "frame %llu %llu\n", static_cast<unsigned long long>(f), static_cast<unsigned long long>(board->cpu.cycles));
             }
         }
+        if (scores.Any()) {
+            scores.BeforeFrame(board->ram.data(), 0x800000);
+        }
         board->RunFrame();
         const uint64_t done = board->frame;
         if (withGame && ThisGame().afterFrame) {
@@ -595,6 +629,20 @@ int main(int argc, char **argv) {
                 fwrite(data.data(), 1, data.size(), out);
                 fclose(out);
             }
+        }
+    }
+    if (scores.Any() && scores.Look(board->ram.data(), 0x800000)) {
+        if (FILE *out = fopen(scoresPath.c_str(), "wb")) {
+            const std::vector<uint8_t> data = scores.File();
+            fwrite(data.data(), 1, data.size(), out);
+            fclose(out);
+            fprintf(stderr, "scores: a new table written\n");
+        }
+    }
+    if (!batteryPath.empty()) {
+        if (FILE *out = fopen(batteryPath.c_str(), "wb")) {
+            fwrite(board->ram.data(), 1, board->ram.size(), out);
+            fclose(out);
         }
     }
     if (hashes) {

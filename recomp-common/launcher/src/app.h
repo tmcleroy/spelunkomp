@@ -475,10 +475,13 @@ private:
         std::filesystem::path path;
         std::filesystem::file_time_type time{};
         SDL_Texture* texture = nullptr;
+        SDL_Texture* behind = nullptr;  // (a title's: it blurred, for the rest of the tile)
         int w = 0, h = 0;
+        bool title = false;  // (the game's title, Collection::title_picture: shown whole)
         Uint64 looked = 0;
     };
     std::map<std::string, Picture> pictures_;
+    bool title_pictures() const;
     std::filesystem::path folder_;          // the player's (a collection's: its own, with its launcher.ini)
     recomp::Ini prefs_;     // launcher.ini: where each game's file is, the Display switches
     std::filesystem::path program_folder_;  // the launcher's

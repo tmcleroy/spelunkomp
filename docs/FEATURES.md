@@ -59,7 +59,7 @@ Each needs its own arcade ROM set, one version of it: the launcher's page for th
 
 Always there: save states (F5 / F9, and the menu), pause (P) and a frame on (O; stopped, Tab or the right trigger too),
 the speed from 1/8 to 8x (the menu, - and =; not in an online match),
-the board's test switch (F2) and service (F3), full screen (F11), screenshots (F12).
+the board's test switch (F2, or the menu's Test menu: a tap is held five seconds, as the games look for it held) and service (F3), full screen (F11), screenshots (F12).
 
 ## Scene export
 
@@ -147,8 +147,25 @@ declarations: docs/TOOLKIT.md.
 
 Not yet: the later CV1000 games (Mushihimesama Futari Black Label and its Another Ver, Deathsmiles and MegaBlack
 Label, DoDonPachi Dai-Fukkatsu Ver 1.0, 1.5 and Black Label, Akai Katana, SaiDaiOuJou), which write no settings to the
-EEPROM: they keep them in the NAND flash (Deathsmiles MegaBlack Label's first power-on programs a block of it), which
-the saves folder does not keep yet.
+EEPROM: they keep them in the NAND flash (one block of it, the same in all nine). What their own test menus set is kept
+in the saves folder, as their scores are; the Board page does not have them yet.
+
+## Scores kept
+
+A game's ranking is kept from one launch to the next, in the game's saves folder:
+
+- **As the board keeps it**: the CV1000 games in the EEPROM (`eeprom.bin`) or, the later ones, the NAND flash
+  (`nand.bin`: only the block the game writes, never the ROM set's file); DoDonPachi II: Bee Storm in the battery RAM
+  (`eeprom.bin`). Pink Sweets and its Suicide Club keep theirs only with the Board page's **Ranking save** on: a new
+  board has it off. ("Today's" ranking, in the CV1000 games that have one, begins anew at power on, as on the board.)
+- **Where the game forgets it** (Cave's 68000 boards: DonPachi, DoDonPachi, Dangun Feveron, ESP Ra.De., Guwange, Air
+  Gallet, Mazinger Z, whose EEPROM has only the settings; and Cave's PGM games, Dai-Ou-Jou, its Black Label and Blue
+  Label, Ketsui and Espgaluda, which make their ranking anew at every power on): the port keeps the table
+  (`scores.bin`) and puts it back once the game has made its own. Loading a save state leaves this table as it is.
+  Delete `scores.bin` for the board's own table again. Not in an online match: both sides have the game's own table,
+  and the match's scores are not kept.
+
+Not yet: Dai-Ou-Jou Black Label's Version A (its table is not Version B's, which is the one kept).
 
 ## Alternative modes
 

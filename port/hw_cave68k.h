@@ -78,6 +78,19 @@ struct Hw {
         std::memcpy(fresh.eeprom.words, board->eeprom.words, sizeof(fresh.eeprom.words));
         fresh.eeprom.changed = board->eeprom.changed;
     }
+    // (nothing else on this board keeps what the game writes)
+    static constexpr const char *kFlashFile = nullptr;
+    std::vector<uint8_t> Flash() const {
+        return {};
+    }
+    bool PutFlash(const std::vector<uint8_t> &) {
+        return false;
+    }
+    // Work RAM, and where the 68000 has it: the game's score table is there, and lost at power off (runtime/score_table.h)
+    uint8_t *ScoreRam(uint32_t &base) {
+        base = static_cast<uint32_t>(board->map->ram) << 16;
+        return board->ram.data();
+    }
     uint32_t SampleRate() const {
         return Ymz280b::sampleRate;
     }
@@ -128,6 +141,14 @@ struct Hw {
         } else {
             board->Picture(out);
         }
+    }
+    // (GPU only) The same in two halves, for a shader's own thread (port/shading.h): asked for, with no wait; and, on
+    // that thread, waited for and given
+    void StartShadeRead() {
+        gpu.StartScreenRead(gpu.kShadeRead);
+    }
+    bool EndShadeRead(uint32_t *out) {
+        return gpu.EndScreenRead(gpu.kShadeRead, out);
     }
     // The frame the video handed on, drawn by the GPU when there is something new in it
     void Render() {

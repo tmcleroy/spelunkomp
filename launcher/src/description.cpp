@@ -210,6 +210,7 @@ const launcher::Collection &launcher::describe_collection() {
         c.bindings = c.games.front().description.bindings;
         c.file_name = "ROM set";
 #ifndef __ANDROID__
+        c.title_picture = "side-art/title.png"; // (made by Make side art, below: the Library's pictures may be the titles)
         // (the scene diorama, tools/diorama/diorama.html, cps2recomp's: shipped beside the games, opened in the browser)
         c.tools = {{"Scene diorama",
                     "Opens the scenes and clips you save in the games (Game > Scene export) in your browser as 3D cut-outs, to turn, "
@@ -219,7 +220,8 @@ const launcher::Collection &launcher::describe_collection() {
                    {"Side art",
                     "Makes every game's side art (its title, illustrations and the like, for Display > Side art and Export "
                     "pictures) from your ROM sets now, two games at a time, instead of the first time each is played. A game whose "
-                    "pictures are made already is passed over.",
+                    "pictures are made already is passed over. The titles can be the Library's pictures too: Filter & Sort > Pictures > Title "
+                    "screen.",
                     "Make side art", nullptr, {"--make-side-art-here"}, 2, 2}};
 #endif
         // (online play's lobby, every game's, and the waiting room: the service cps2recomp's ports use too, its lobby

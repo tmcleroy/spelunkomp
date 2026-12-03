@@ -107,11 +107,14 @@ protected:
     // Part of a texture brought back without waiting (the input lag readout's looks, port/main.cpp): StartRead puts the
     // copy on the GPU, into a buffer of its own (one of kReads), and returns at once; EndRead waits for it (by then, a
     // frame on, long done) and gives it. False: none started there
-    static constexpr int kReads = 2;
+    static constexpr int kReads = 3; // (two looks' and kShadeRead)
     void StartRead(int which, SDL_GPUTexture *texture, int x, int y, int w, int h, uint32_t bytes);
     bool EndRead(int which, void *out, uint32_t bytes);
 
 public:
+    // The read of the picture a shader draws on its own thread (port/shading.h's ShowLater): started by the game's
+    // thread, ended by the shader's. Its buffer and its fence are no other read's
+    static constexpr int kShadeRead = 2;
     // (whether the GPU has done that copy: EndRead would not wait)
     bool ReadDone(int which) {
         return !m_readFences[which] || SDL_QueryGPUFence(m_device, m_readFences[which]);
