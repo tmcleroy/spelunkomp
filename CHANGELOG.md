@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Replays** (Capture tab): Record replay keeps your play in one of nine replay slots of their own, Play replay plays it again, exactly,
+  with the Game page and cheats it was recorded with. Rewind and the practice point take a recording back with the
+  game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded. Playing
+  one leaves your own game as it was: it comes back when the replay ends or you quit, and the replay's scores, EEPROM and
+  flash are never saved over yours.
 - **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
   answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
   again after someone joined but couldn't connect.

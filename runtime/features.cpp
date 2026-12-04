@@ -212,6 +212,10 @@ namespace {
             // (the Scene export page's Record clip: port/scene.h, port/main.cpp's sceneClip; only what is saved here)
             {"scene_clip_length", "Scene export", "Clip length", "How long Record clip records for.", 0,
              {"3 seconds", "5 seconds", "10 seconds"}},
+            // (the Replays page's: port/main.cpp's ReplayRun; which file Record replay and Play replay use, their own
+            // slots, not the save states')
+            {"replay_slot", "Replays", "Replay slot", "Which replay Record replay records into and Play replay plays.", 0,
+             {"1", "2", "3", "4", "5", "6", "7", "8", "9"}},
         };
         return features;
     }

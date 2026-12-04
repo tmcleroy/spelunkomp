@@ -1080,6 +1080,10 @@ bool Netplay::PlayersOwn(const std::string &featureName) {
     return featureName.rfind("autofire_", 0) == 0;
 }
 
+bool Netplay::OwnFeature(const recomp::FeatureInfo &feature) {
+    return Shared(feature) == Share::Own;
+}
+
 std::string Netplay::OwnFeaturesText(NetGame &game) const {
     std::string text;
     for (size_t i = 0; i < AllFeatures().size(); i++) {
