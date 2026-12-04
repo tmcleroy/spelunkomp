@@ -110,6 +110,10 @@ public:
     const std::vector<uint8_t> &Kept() const {
         return m_kept;
     }
+    // (whether a table read from a file is this game's size, or none)
+    bool Fits(const std::vector<uint8_t> &table) const {
+        return table.empty() || table.size() == m_size;
+    }
     void Keep(std::vector<uint8_t> table) {
         m_kept = std::move(table);
     }
