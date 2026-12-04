@@ -864,6 +864,25 @@ void Pgm::Write8(uint32_t address, uint8_t value) {
 
 // ---- State ----
 
+uint64_t Pgm::StateHashPart(uint32_t part, uint32_t parts) const {
+    uint64_t h = 0xCBF29CE484222325ull;
+    auto mix = [&](const void *p, size_t size) {
+        const uint8_t *bytes = static_cast<const uint8_t *>(p);
+        for (size_t i = 0; i < size; i++) {
+            h = (h ^ bytes[i]) * 0x100000001B3ull;
+        }
+    };
+    const size_t from = ram.size() * part / parts, to = ram.size() * (part + 1) / parts;
+    mix(ram.data() + from, to - from);
+    if (part == 0) {
+        mix(cpu.d, sizeof cpu.d);
+        mix(cpu.a, sizeof cpu.a);
+        mix(&cpu.pc, sizeof cpu.pc);
+        mix(&cpu.cycles, sizeof cpu.cycles);
+    }
+    return h;
+}
+
 uint64_t Pgm::StateHash() const {
     uint64_t h = 0xCBF29CE484222325ull;
     auto mix = [&](const void *p, size_t size) {

@@ -137,6 +137,8 @@ public:
 
     // A hash of what the game can see (work RAM, the CPU's registers, the video's memory, the EEPROM), for comparing two runs
     uint64_t StateHash() const;
+    // Part `part` of `parts` of main RAM (part 0 with the CPU's registers): a replay's check, a little each frame
+    uint64_t StateHashPart(uint32_t part, uint32_t parts) const;
     // (the picture on show and the sprite chip's buffer are not part of it: both are made anew every frame. After a
     // state is read back, Redraw makes the picture of the game as it is then)
     void Serialize(Archive &ar);

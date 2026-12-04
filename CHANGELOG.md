@@ -5,11 +5,18 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
-- **Replays** (Capture tab): Record replay keeps your play in one of nine replay slots of their own, Play replay plays it again, exactly,
+- **Replays** (Capture tab): Record replay keeps your play in one of 99 replay slots of their own, Play replay plays it again, exactly,
   with the Game page and cheats it was recorded with. Rewind and the practice point take a recording back with the
   game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded. Playing
   one leaves your own game as it was: it comes back when the replay ends or you quit, and the replay's scores, EEPROM and
-  flash are never saved over yours.
+  flash are never saved over yours (taking it over makes it your game, as a state loaded does). F8 records or ends a
+  recording, Shift+F8 plays; `REC` shows while one records, and each slot says how long its replay is and
+  when it was recorded. The files are compressed. While one plays, left and right jump 10 seconds back and on, Start
+  takes over (F8: takes over and records on, the replay's part before kept), and the input display shows what was
+  pressed. **Record from power-on** starts the game again and records the whole run in a small file (about 0.3 MB on a
+  CV1000 game, not 16). **Keep replay** copies a slot's replay into the replays folder, named for the game and when it
+  was recorded. A replay is checked as it plays, a part of the game's RAM each frame: one that goes differently says
+  from when. `tools/check_replay.sh` checks a replay plays back as recorded.
 - **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
   answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
   again after someone joined but couldn't connect.
