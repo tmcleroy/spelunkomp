@@ -3005,7 +3005,7 @@ int main(int argc, char **argv) {
         ar.Vec(run.frames);
         ar.Pod(run.endHash);
         ar.Vec(run.table);
-        if (!ar.Ok() || header != replayHeader) {
+        if (!ar.Ok() || header != replayHeader || !scores.Fits(run.table)) {
             return false;
         }
         // (the player's own EEPROM, flash and scores written as they are, before the replay's are on the board)
@@ -3057,7 +3057,7 @@ int main(int argc, char **argv) {
     };
     // (recording ended and the file written, or playing ended and the player's board and features given back; `atEnd`:
     // the board is where the replay's last frame left it, so its hash is the replay's end. `home`: false where the board
-    // is no longer the replay's (a state loaded, a reset, an online match), so it stays as it is)
+    // is no longer the replay's (a state loaded), so it stays as it is. A reset or an online match ends the replay first)
     auto replayStop = [&](bool atEnd, bool home = true) {
         if (replayRun.recording) {
             replayRun.recording = false;
@@ -3176,6 +3176,9 @@ int main(int argc, char **argv) {
         if (waitingHost) {
             fprintf(stderr, "online: someone joined: the match starts from the board's reset\n");
             endAttract();
+            if (replayRun.playing) {
+                replayStop(false); // (the match is made from the player's board and features, not the replay's)
+            }
             ownFeatures = features;
             menu.Close();
             stop(false);
@@ -3939,6 +3942,10 @@ int main(int argc, char **argv) {
             commandAt = 0;
             gameCommandWanted = commandAtWhich;
         }
+        const bool attractNow = attractWanted || (attractAt && frameCount == attractAt);
+        if (replayRun.playing && !netOn && (beginWanted || gameCommandWanted >= 0 || resetWanted || attractNow)) {
+            replayStop(false); // (the new board is made from the player's, with their EEPROM, flash and features, not the replay's)
+        }
         if (beginWanted && !netOn) {
             if (ThisGame().command) {
                 ThisGame().command(-1); // (the game itself at the stage: no mode)
@@ -3961,7 +3968,7 @@ int main(int argc, char **argv) {
         if (exportAt && frameCount == exportAt && hasPictures) {
             wantExport();
         }
-        if ((attractWanted || (attractAt && frameCount == attractAt)) && !netOn) {
+        if (attractNow && !netOn) {
             // (attract mode: no other mode, the board started again with no coin in)
             if (ThisGame().command) {
                 ThisGame().command(-1);
