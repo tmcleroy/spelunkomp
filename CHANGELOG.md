@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Display: Full screen as** (launcher's Display page, not on a phone): Full screen, or a Borderless window as large as the
+  screen, for what needs the game in a window (NVIDIA RTX HDR, overlays and recorders, switching to other windows at once).
+  The launcher's Full screen, F11 and Alt+Enter go to whichever is chosen; not with the Arcade monitor's modes.
 - **Replays** (Capture tab): Record replay keeps your play in one of nine replay slots of their own, Play replay plays it again, exactly,
   with the Game page and cheats it was recorded with. Rewind and the practice point take a recording back with the
   game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded. Playing

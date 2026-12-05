@@ -25,6 +25,7 @@
 #include "../machine/read_file.h"
 #include "../machine/board.h"
 #include "../recomp-common/arcade_screen.h"
+#include "../recomp-common/borderless.h"
 #include "../recomp-common/crt_picture.h"
 #include "../recomp-common/hotkey.h"
 #include "../recomp-common/menu.h"
@@ -129,6 +130,7 @@ constexpr const char *kInLauncher[] = {
     "screen", "menu_orientation", "scanline_direction",                                  // how the monitor stands
     "slowdown", "boot", "keep_awake",                                                    // how the game starts and runs
     "scene_clip_length",                                                                 // export sizes
+    "display_borderless",                                                                // how full screen is made
 };
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
@@ -177,6 +179,12 @@ std::vector<recomp::FeatureInfo> ArcadeFeatures() {
                     std::vector<std::string>(std::begin(kCrtOutputNames), std::end(kCrtOutputNames))});
     list.push_back({"crt_display", "Arcade monitor", "CRT screen", kCrtScreenDescription, kFeatureLauncherOnly,
                     std::vector<std::string>(std::begin(kCrtScreenNames), std::end(kCrtScreenNames))});
+#ifndef __ANDROID__
+    // (the Display page's Full screen as: recomp-common/borderless.h; set on the launcher (kInLauncher), not on a phone)
+    static const std::string borderless = BorderlessDescription("F11 and Alt+Enter", true);
+    list.push_back({kBorderlessFeature, "Display", kBorderlessName, borderless.c_str(), 0,
+                    std::vector<std::string>(std::begin(kBorderlessChoices), std::end(kBorderlessChoices))});
+#endif
     return list;
 }
 
@@ -896,6 +904,27 @@ int main(int argc, char **argv) {
     // The arcade monitor (recomp-common/arcade_screen.h): the window's full screen in the board's mode, the frames
     // synced to the screen's refreshes there with a frame delay, and the desktop's mode put back at the end
     recomp::sdl::ArcadeScreen arcade(kArcadeBoard);
+    // Full screen as the Display page's "Full screen as" says: SDL's full screen, or a window with no edges as large as
+    // the screen (recomp-common/borderless.h). Never with the arcade monitor's modes, which always take the screen over
+    recomp::sdl::BorderlessWindow borderless;
+    auto isFullScreen = [&](SDL_Window *w) { return borderless.IsFullScreen(w); };
+#ifdef __ANDROID__
+    auto goFullScreen = [&](SDL_Window *, bool) {}; // (a phone: its one screen, full)
+    auto borderlessChosen = [&]() { return false; };
+#else
+    auto borderlessChosen = [&]() {
+        const size_t at = FeatureIndex(recomp::sdl::kBorderlessFeature);
+        return at < features.size() && features[at] == 1 && arcadeChoices().mode == recomp::sdl::ArcadeMode::Off;
+    };
+    // Full screen (`full`) or a window again, either way as chosen now; the arcade mode given or taken back with it
+    auto goFullScreen = [&](SDL_Window *w, bool full) {
+        borderless.Go(w, full, borderlessChosen(), recomp::sdl::BorderlessWindow::DisplayOf(w), [&](SDL_Window *at, bool entering) {
+            if (entering || recomp::sdl::SwitchresActive()) {
+                arcade.SetFullscreen(at, arcadeChoices(), entering); // (a window again: the desktop's own mode back)
+            }
+        });
+    };
+#endif
 
     // The EEPROM (the game's settings and scores): from the saves folder when there, written back when it changes
     const std::string eepromPath = savesFolder.empty() ? std::string() : savesFolder + "/eeprom.bin";
@@ -1098,9 +1127,11 @@ int main(int argc, char **argv) {
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, h);
         // (an arcade resolution: made a window, given its mode, then made full screen; with the CRT output on, always full
         // screen on it: a window there would be larger than its few lines)
+        // (a borderless window: made a window, then made to cover the screen)
         const recomp::sdl::ArcadeChoices choices = arcadeChoices();
         full = full || choices.mode != recomp::sdl::ArcadeMode::Off;
-        const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off;
+        const bool covered = full && borderlessChosen();
+        const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off && !covered;
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (fullNow ? SDL_WINDOW_FULLSCREEN : 0) |
                                   (opengl ? SDL_WINDOW_OPENGL : 0) | (getenv("SPELUNK_HIDDEN_WINDOW") || hiddenWindow ? SDL_WINDOW_HIDDEN : 0));
@@ -1109,8 +1140,15 @@ int main(int argc, char **argv) {
 #ifndef __ANDROID__
         SetWindowIcon(made); // (assets/icon: the task bar's, the dock's, a Linux desktop's)
         if (made) {
-            arcade.SetFullscreen(made, choices, full);
-            if (full && !fullNow) {
+            arcade.SetFullscreen(made, choices, full && !covered);
+            if (covered) {
+                // (made again, for or without a shader: as large as the screen again, where it was before kept)
+                if (borderless.On()) {
+                    recomp::sdl::BorderlessWindow::Cover(made, recomp::sdl::BorderlessWindow::DisplayOf(made));
+                } else {
+                    goFullScreen(made, true);
+                }
+            } else if (full && !fullNow) {
                 SDL_SetWindowFullscreen(made, true);
                 SDL_SyncWindow(made);
             }
@@ -1286,7 +1324,7 @@ int main(int argc, char **argv) {
         int x = 0, y = 0, w = 0, h = 0;
         SDL_GetWindowPosition(window, &x, &y);
         SDL_GetWindowSize(window, &w, &h);
-        const bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+        const bool full = isFullScreen(window);
         SDL_DestroyWindow(window);
         window = makeWindow(opengl, x, y, w, h, full);
         return window != nullptr;
@@ -1535,7 +1573,7 @@ int main(int argc, char **argv) {
         }
         shapeTurn = turn;
         shapeAspect = aspect;
-        if (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)) {
+        if (isFullScreen(window) || (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED)) {
             return; // (full screen: the picture placed in it anew, as large as Scaling allows)
         }
         int w = 0, h = 0, x = 0, y = 0;
@@ -3824,7 +3862,7 @@ int main(int argc, char **argv) {
                 if (shading) {
                     shading->Wait();
                 }
-                SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+                goFullScreen(window, !isFullScreen(window));
             } else if (e.type == SDL_EVENT_KEY_DOWN && keyBound(e.key.scancode)) {
                 // (a key the player has given to the game does only that)
             } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_P) {
@@ -3923,8 +3961,29 @@ int main(int argc, char **argv) {
             shaderProblem.clear();
         }
         followShape();
-        // (the Arcade monitor page's screen or resolution changed: the menu can put them back to off)
-        arcade.Follow(window, arcadeChoices());
+#ifndef __ANDROID__
+        // (the Arcade monitor page's screen or resolution, or the Display page's Full screen as, changed: the menu can put
+        // the first back to off; the window to that screen, full screen in that mode: ArcadeScreen::Follow's work, with the
+        // borderless window too)
+        {
+            static recomp::sdl::ArcadeChoices shown = arcadeChoices();
+            static bool shownBorderless = borderlessChosen();
+            const recomp::sdl::ArcadeChoices now = arcadeChoices();
+            if (now.screen != shown.screen || now.mode != shown.mode || now.switchres != shown.switchres || now.monitor != shown.monitor ||
+                borderlessChosen() != shownBorderless) {
+                const bool full = isFullScreen(window);
+                goFullScreen(window, false);
+                if (now.screen != shown.screen) {
+                    recomp::sdl::CentreOnScreen(window, now.screen);
+                }
+                arcade.SetFullscreen(window, now, false); // (the mode kept for full screen; a mode Switchres made taken back)
+                goFullScreen(window, full);
+                SDL_SyncWindow(window);
+                shown = now;
+                shownBorderless = borderlessChosen();
+            }
+        }
+#endif
         if (!running) {
             break;
         }
