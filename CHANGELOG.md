@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Display: Full screen as** (launcher's Display page, not on a phone): Full screen, or a Borderless window as large as the
+  screen, for what needs the game in a window (NVIDIA RTX HDR, overlays and recorders, switching to other windows at once).
+  The launcher's Full screen, F11 and Alt+Enter go to whichever is chosen; not with the Arcade monitor's modes.
 - **Start up** (the launcher's Settings tab): open the launcher with the computer, open it full screen, and start a game
   full screen as soon as it opens; quitting the game comes back to the launcher. With Restart and shut down on, the
   game's menu has a System tab with Restart the computer and Shut down the computer, in red, each asking for a second
