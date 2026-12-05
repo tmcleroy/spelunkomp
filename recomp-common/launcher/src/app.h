@@ -623,10 +623,10 @@ private:
 #ifdef LAUNCHER_UPDATE_REPO
     std::unique_ptr<launcher::Updater> updater_;
     bool relaunched_ = false;  // (the new version has been started: this one quits)
+#endif
     bool start_game_pending_ = false;  // (the Start up card's game, to start when the launcher opens)
     int power_armed_ = 0;              // (the Start up card's Restart (1) or Shut down (2) pressed once: they want a second)
     std::string startup_error_;        // (why the Start up card's last change did not take)
-#endif
     int selected_pad_ = 0;
     SDL_JoystickID testing_pad_ = 0;  // (testing_pad())
     Uint64 test_back_since_ = 0;      // when the tested gamepad's B went down (held a second: the test stops)
