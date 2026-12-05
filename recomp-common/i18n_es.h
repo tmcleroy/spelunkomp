@@ -616,6 +616,11 @@ inline constexpr Entry kSpanish[] = {
     {"Small", "Pequeño"},
     {"Medium", "Mediano"},
     {"Large", "Grande"},
+    // (borderless.h: the Display page's Full screen as)
+    {"Full screen as", "Pantalla completa como"},
+    {"Full screen", "Pantalla completa"},
+    {"Borderless window", "Ventana sin bordes"},
+    {"Close the launcher", "Cerrar el lanzador"},
 };
 
 } // namespace recomp::i18n
