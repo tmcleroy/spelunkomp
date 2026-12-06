@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **The launcher's Tools tab lists your scenes, clips and replays**, every game's, newest first, with a choice of one game's:
+  each scene or clip opens in the diorama in your browser (not on a phone), and each replay's **Watch** starts its game
+  and plays it from the start (`--replay FILE`), its length and when it was recorded beside it.
 - **Display: Full screen as** (launcher's Display page, not on a phone): Full screen, or a Borderless window as large as the
   screen, for what needs the game in a window (NVIDIA RTX HDR, overlays and recorders, switching to other windows at once).
   The launcher's Full screen, F11 and Alt+Enter go to whichever is chosen; not with the Arcade monitor's modes.
