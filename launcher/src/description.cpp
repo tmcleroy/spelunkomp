@@ -9,10 +9,14 @@
 #include "../../port/bindings.h"
 #include "../../port/i18n.h"
 #include "../../port/netplay.h"
+#include "../../port/replay_file.h"
 #include "../../runtime/own_shader.h"
 #include "../../runtime/romset.h"
 
 #include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
 #include <deque>
 #include <filesystem>
 #include <sstream>
@@ -21,6 +25,46 @@
 #include <vector>
 
 namespace {
+
+#ifdef LAUNCHER_COLLECTION
+// The replays a game recorded (Capture > Replays: replay1.bin to replay9.bin in its saves folder), for the Tools tab
+std::vector<launcher::SavedReplay> RecordedReplays(const std::filesystem::path &saves) {
+    std::vector<launcher::SavedReplay> list;
+    for (int slot = 1; slot <= 9; slot++) {
+        const std::filesystem::path path = saves / ("replay" + std::to_string(slot) + ".bin");
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error)) {
+            continue;
+        }
+        port::ReplayFileHead head;
+        if (!port::ReadReplayFileHead(path.string(), head)) {
+            continue;
+        }
+        launcher::SavedReplay one;
+        one.path = path;
+        const auto written = std::filesystem::last_write_time(path, error);
+        if (!error) {
+            // (C++17 has no other way from the file system's clock to the calendar's: recomp-common/scene_page.h)
+            one.when = static_cast<long long>(std::time(nullptr)) -
+                       std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - written).count();
+        }
+        const int seconds = static_cast<int>(head.seconds + 0.5);
+        char length[16];
+        std::snprintf(length, sizeof length, "%d:%02d", seconds / 60, seconds % 60);
+        char when[32] = "";
+        const std::time_t at = static_cast<std::time_t>(one.when);
+        if (const std::tm *local = one.when ? std::localtime(&at) : nullptr) {
+            std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", local);
+        }
+        one.detail = recomp::i18n::TrFormat("Replay slot {}, {} long", {std::to_string(slot), length});
+        if (*when) {
+            one.detail += std::string(" · ") + when;
+        }
+        list.push_back(std::move(one));
+    }
+    return list;
+}
+#endif
 
 // A game's description, from its game.cfg
 launcher::Description describe_game(const char *config) {
@@ -223,7 +267,15 @@ const launcher::Collection &launcher::describe_collection() {
                     "pictures are made already is passed over. The titles can be the Library's pictures too: Filter & Sort > Pictures > Title "
                     "screen.",
                     "Make side art", nullptr, {"--make-side-art-here"}, 2, 2}};
+        // (the Tools tab's list of every game's saved scenes and clips, each opened in the diorama: port/scene.h)
+        c.scene_viewer = "diorama.html";
+        c.scenes_hint = "Save one in a game: the in-game menu's Capture tab has Save scene and Record clip (or Shift+F12). They open in "
+                        "your browser as 3D cut-outs, to turn, pull apart and photograph.";
 #endif
+        // (the Tools tab's list of every game's replays, each watched in its game: --replay)
+        c.replays = RecordedReplays;
+        c.replay_argument = "--replay";
+        c.replays_hint = "Record one in a game: the in-game menu's Capture tab has Record replay, in nine replay slots of their own.";
         // (online play's lobby, every game's, and the waiting room: the service cps2recomp's ports use too, its lobby
         // and room kept apart by the protocol said, Netplay::kLobbyProtocol)
         static const std::string lobby = std::string(port::Netplay::kService) + "/v1/lobby?protocol=" + std::to_string(port::Netplay::kLobbyProtocol);

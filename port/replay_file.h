@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Tommy McLeroy. Part of spelunkomp.
+//
+// A replay file's start (port/main.cpp, Capture > Replays: replayWrite), as the launcher's Tools tab lists it: the
+// header, then the kept features, the board's state when recording began and one entry a frame of the controls. Read
+// without the state (75 MB on a CV1000), which is passed over.
+#pragma once
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+
+namespace port {
+
+inline constexpr const char *kReplayMagic = "spelunkomp replay 2 "; // (then the game's board state header)
+
+struct ReplayFileHead {
+    std::string stateHeader; // (the board state's: "spelunkomp state 5 mushisam" and the like)
+    uint64_t frames = 0;     // (the board's frames it plays)
+    double seconds = 0;      // (as long, at its board's rate)
+};
+
+// false: not a replay of this program's kind (or cut short)
+inline bool ReadReplayFileHead(const std::string &path, ReplayFileHead &head) {
+    FILE *f = fopen(path.c_str(), "rb");
+    if (!f) {
+        return false;
+    }
+    auto count = [&](uint64_t &n) { return fread(&n, sizeof n, 1, f) == 1; };
+    auto skip = [&](uint64_t n) { return n < (1ull << 40) && fseek(f, static_cast<long>(n), SEEK_CUR) == 0; };
+    bool ok = false;
+    uint64_t length = 0, text = 0, state = 0;
+    std::string header;
+    if (count(length) && length < 256) {
+        header.resize(static_cast<size_t>(length));
+        ok = fread(header.data(), 1, header.size(), f) == header.size() && header.rfind(kReplayMagic, 0) == 0 && count(text) &&
+             skip(text) && count(state) && skip(state) && count(head.frames);
+    }
+    fclose(f);
+    if (!ok) {
+        return false;
+    }
+    head.stateHeader = header.substr(std::string(kReplayMagic).size());
+    // (each board's frame: port/hw_cv1000.h, hw_cave68k.h, hw_pgm.h kFrameTime)
+    const double frame = head.stateHeader.rfind("spelunkomp 68k state", 0) == 0   ? 0.017408
+                         : head.stateHeader.rfind("spelunkomp pgm state", 0) == 0 ? 0.016896
+                                                                                  : 0.016661563;
+    head.seconds = static_cast<double>(head.frames) * frame;
+    return true;
+}
+
+} // namespace port

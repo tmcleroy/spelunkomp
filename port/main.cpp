@@ -49,6 +49,7 @@
 #include "i18n.h"
 #include "online.h"
 #include "png_write.h"
+#include "replay_file.h"
 #include "shading.h"
 #include "sound_filter.h"
 #include "gadgets.h"
@@ -541,6 +542,7 @@ int main(int argc, char **argv) {
     // or played from FRAME: checks)
     std::string replayRecordFile, replayPlayFile;
     uint64_t replayRecordAt = 0, replayPlayAt = 0;
+    bool replayAtLaunch = false; // (--replay FILE: the player has played nothing yet, so nothing of theirs is written first)
     struct Held {
         uint64_t from, count;
         uint32_t bits;
@@ -624,6 +626,10 @@ int main(int argc, char **argv) {
             inputLog = argv[++i];
         } else if (a == "--state-log" && i + 1 < argc) {
             stateLog = argv[++i];
+        } else if (a == "--replay" && i + 1 < argc) {
+            replayPlayAt = 1; // (the launcher's Tools tab, Watch: a replay file played from the start, nothing played before it)
+            replayPlayFile = argv[++i];
+            replayAtLaunch = true;
         } else if ((a == "--record-replay" || a == "--play-replay") && i + 1 < argc) {
             const std::string v = argv[++i];
             (a == "--record-replay" ? replayRecordAt : replayPlayAt) = strtoull(v.substr(0, v.find(':')).c_str(), nullptr, 0);
@@ -2960,7 +2966,7 @@ int main(int argc, char **argv) {
     };
 
     // ---- Replay files (ReplayRun): in the saves folder, a slot each as the save states have (the menu's Slot) ----
-    const std::string replayHeader = "spelunkomp replay 2 " + stateHeader; // (a board state's layout of another build: not this one's)
+    const std::string replayHeader = port::kReplayMagic + stateHeader; // (a board state's layout of another build: not this one's)
     // (a feature a replay keeps: one that changes the game, not one the player has their own, as online play has them)
     // (the tools that leave the game as it is, though not each player's own online, are not)
     auto replayKeeps = [&](size_t i) {
@@ -3046,10 +3052,14 @@ int main(int argc, char **argv) {
         if (!ar.Ok() || header != replayHeader || !scores.Fits(run.table)) {
             return false;
         }
-        // (the player's own EEPROM, flash and scores written as they are, before the replay's are on the board)
-        saveKept();
-        saveFlash(true);
-        saveScores();
+        // (the player's own EEPROM, flash and scores written as they are, before the replay's are on the board; started to
+        // watch one, --replay, nothing has been played yet, and the board's score RAM is not the game's table yet)
+        if (!replayAtLaunch) {
+            saveKept();
+            saveFlash(true);
+            saveScores();
+        }
+        replayAtLaunch = false;
         std::vector<uint8_t> before; // (kept as it is first, so a state that does not read leaves the game as it was)
         Archive keep(before, true);
         hw.BeforeSave();
