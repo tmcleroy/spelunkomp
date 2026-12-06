@@ -5,26 +5,40 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
-- **The launcher's Tools tab lists your scenes, clips and replays**, every game's, newest first, with a choice of one game's:
+## 0.9.0-beta.1
+
+Replays: your play recorded and played again exactly, and watched from the launcher's new Tools tab beside your
+saved scenes and clips; a launcher that can run a cabinet from the stick (start up straight into a game, restart or
+shut down the computer, a close button in full screen); borderless full screen; larger game cards; and online
+matches that connect whichever player hosts, with each player's version in the waiting room.
+
+- **Replays** (Capture tab): Record replay keeps your play in one of nine replay slots of their own, Play replay plays it again, exactly,
+  with the Game page and cheats it was recorded with. Rewind and the practice point take a recording back with the
+  game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded. Playing
+  one leaves your own game as it was: it comes back when the replay ends or you quit, and the replay's scores, EEPROM and
+  flash are never saved over yours. Thanks to zmnpl.
+- **A Tools tab in the launcher**, in place of the Library's Tools drawer, with the tools, Find your games, Your files, and
+  lists of your scenes, clips and replays, every game's, newest first, with a choice of one game's:
   each scene or clip opens in the diorama in your browser (not on a phone), and each replay's **Watch** starts its game
   and plays it from the start (`--replay FILE`), its length and when it was recorded beside it.
-- **Display: Full screen as** (launcher's Display page, not on a phone): Full screen, or a Borderless window as large as the
-  screen, for what needs the game in a window (NVIDIA RTX HDR, overlays and recorders, switching to other windows at once).
-  The launcher's Full screen, F11 and Alt+Enter go to whichever is chosen; not with the Arcade monitor's modes.
 - **Start up** (the launcher's Settings tab): open the launcher with the computer, open it full screen, and start a game
   full screen as soon as it opens; quitting the game comes back to the launcher. With Restart and shut down on, the
   game's menu has a System tab with Restart the computer and Shut down the computer, in red, each asking for a second
   press, and the launcher has the same buttons. While the launcher is full screen it has a close button a gamepad
   reaches (the × at the right of the tabs).
+- **Display: Full screen as** (launcher's Display page, not on a phone): Full screen, or a Borderless window as large as the
+  screen, for what needs the game in a window (NVIDIA RTX HDR, overlays and recorders, switching to other windows at once).
+  The launcher's Full screen, F11 and Alt+Enter go to whichever is chosen; not with the Arcade monitor's modes.
 - **Card size** (the Library's Filter & Sort): Small, as the game cards were, Medium or Large.
-- **Replays** (Capture tab): Record replay keeps your play in one of nine replay slots of their own, Play replay plays it again, exactly,
-  with the Game page and cheats it was recorded with. Rewind and the practice point take a recording back with the
-  game; rewind, slow motion and frame advance work while one plays. Its end says if it did not go as recorded. Playing
-  one leaves your own game as it was: it comes back when the replay ends or you quit, and the replay's scores, EEPROM and
-  flash are never saved over yours.
 - **Online: fewer matches that connect only when the other player hosts.** A player joining a host on a strict network now
   answers the address the host is really heard from. A host that has waited a while stays reachable, and its code works
   again after someone joined but couldn't connect.
+- **Waiting room: each player's version** beside their name, and the players on another version listed too, last (a
+  match needs the same version on both sides, so they can't be invited until one updates). Players no longer drop out
+  of each other's lists while their game is open or minimized.
+- **A new version shows in a pink banner** under the launcher's tabs, not only in the Library's Update drawer.
+- **Arcade sticks**: Set up buttons no longer leaves a stick with working buttons but no directions, and the Akishop
+  PS360+ on Windows has its lever (SDL's own layout for it had none).
 
 ## 0.8.0-beta.1
 
