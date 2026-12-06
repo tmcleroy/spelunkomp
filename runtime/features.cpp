@@ -36,7 +36,7 @@ namespace {
             // releases before the names, kShaderNumbered: CRT Newpixie was 13, after Your own), so the list's order
             // is free)
             {"shader", "Display", "Shader",
-             "The picture drawn through one of RetroArch's shaders. CRT: a curved arcade monitor. CRT "
+             "The picture drawn through one of RetroArch's shaders. CRT Geom: a curved arcade monitor. CRT "
              "Lottes and CRT Guest: flat monitors, sharp and bright. CRT Royale: the closest to a real "
              "monitor's glass and the slowest. CRT Light: lines and a faint mask, for a slow computer. "
              "CRT Newpixie: a light CRT look with chromatic aberration, ghosting, a little curvature and scanlines. "
@@ -47,7 +47,7 @@ namespace {
              "own. The launcher chooses which of these the menu goes through. The picture's "
              "shape and size stay as set; the shader draws its pixels in place of Scaling.",
              recomp::kFeatureMenuChoices,
-             {"Off", "CRT", "CRT Lottes", "CRT Royale", "CRT Guest", "CRT Light", "CRT Newpixie", "Scanlines: light",
+             {"Off", "CRT Geom", "CRT Lottes", "CRT Royale", "CRT Guest", "CRT Light", "CRT Newpixie", "Scanlines: light",
               "Scanlines: strong", "Scanlines: OSSC", "Scanlines: dark", "xBRZ", "ScaleFX", "Your own"},
              {kShaderIds, kShaderIds + kShaderCount},
              {kShaderNumbered, kShaderNumbered + sizeof kShaderNumbered / sizeof kShaderNumbered[0]}},
