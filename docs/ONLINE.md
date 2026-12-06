@@ -90,6 +90,9 @@ it); over the internet, the host's public address with UDP port 7845 forwarded t
   keyboard is the chat's; a gamepad still plays.
 - **Leaving**: Esc (or a gamepad's menu button, as the launcher's Menu button has it; Start and Select together
   always) asks **Leave the match?** over the game, which goes on; Enter (or A) leaves, Esc (or B) stays.
+- **Reset game**: in that same question, R (or a gamepad's X) starts the board again for both players, from the title, for a
+  game that got stuck. Either player may; the chat says who did. Both games reset a few frames on, at the same frame, so
+  a rollback never crosses it (F3 is the board's service switch here, so it is not used).
 - **Coming back after a drop**: if the other player's game closes or their connection drops, the host's game waits for
   them again with the same code; a joining player whose connection dropped is taken back to the host by itself. The
   two then begin again from the board's power-on.
