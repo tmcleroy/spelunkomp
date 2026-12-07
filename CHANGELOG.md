@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **A ROM manager's list of every set** ([`dat/spelunkomp.dat`](dat/spelunkomp.dat)): clrmamepro or ROMVault can check
+  your sets against what the games read (each file's size, CRC32 and SHA-1; clones with their parents, so split, merged
+  and non-merged sets all check) or rebuild them.
+
 ## 0.9.0-beta.1
 
 Replays: your play recorded and played again exactly, and watched from the launcher's new Tools tab beside your

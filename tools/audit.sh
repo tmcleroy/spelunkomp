@@ -31,8 +31,9 @@ check "no data recorded from a game's play" "$(grep_files -l -e '^// Made by .* 
 check "every game has its game.cfg" "$(grep -E '^games/[^/]+/' "$LIST" | cut -d/ -f2 | sort -u | while read -r g; do [ -f "games/$g/game.cfg" ] || echo "games/$g"; done)"
 # (the app's own icon, drawn from scratch by assets/icon/icon.py, and its Android forms)
 check "no pictures but the README's and the icon's, no sound or video" "$(grep -iE '\.(png|jpe?g|gif|bmp|ppm|tga|webp|mp4|mov|webm|wav|ogg|mp3|flac)$' "$LIST" | grep -vE '^docs/screenshots/([a-z0-9_]+/)?[a-z0-9_-]+\.(png|jpg|gif)$' | grep -vx 'recomp-common/launcher/flags\.png' | grep -vE '^assets/icon/png/icon-[0-9]+\.png$' | grep -vE '^android/app/src/main/res/mipmap-[a-z]+/ic_launcher(_round|_foreground)?\.png$' || true)"
-# (the hashes of the files recomp-common's copy holds, and the checksums of what the builds download, are not keys)
-check "no key-like hex strings (32 digits or more)" "$(grep_files '(^|[^0-9a-fA-F.])[0-9a-fA-F]{32,}([^0-9a-fA-F]|$)' | grep -vE 'URL_HASH SHA256=[0-9a-f]{64}|SHA256=[0-9a-f]{64}|_SHA256: [0-9a-f]{64}|_COMMIT=[0-9a-f]{40}$|^\.github/workflows/' \
+# (the hashes of the files recomp-common's copy holds, the checksums of what the builds download, and the SHA-1s in
+# dat/spelunkomp.dat, a ROM manager's list of files by name, size and checksum, are not keys)
+check "no key-like hex strings (32 digits or more)" "$(grep_files '(^|[^0-9a-fA-F.])[0-9a-fA-F]{32,}([^0-9a-fA-F]|$)' | grep -vE 'URL_HASH SHA256=[0-9a-f]{64}|SHA256=[0-9a-f]{64}|_SHA256: [0-9a-f]{64}|_COMMIT=[0-9a-f]{40}$|^\.github/workflows/|^dat/spelunkomp\.dat:[0-9]+:[[:space:]]+<rom name=\"[^\"]+\"( merge=\"[^\"]+\")? size=\"[0-9]+\" crc=\"[0-9a-f]{8}\" sha1=\"[0-9a-f]{40}\"/>$' \
     | grep -vE '^games/[^/]+/game\.cfg:[0-9]+:cipher_sha1 = [0-9a-f]{40}$' || true)"
 # (a key or a cipher's table written out as a list of numbers: 256 or more byte-sized hex numbers in one {...} or
 # [...], C's or Python's. The PGM games' tables are worked out from the player's own ROM, machine/pgm_crypt.cpp, and
