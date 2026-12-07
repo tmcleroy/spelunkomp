@@ -354,6 +354,10 @@ struct CollectionGame {
     // has the patched set's checksums, not the patch), or nullptr. Shown with it in the Library's pane.
     const char *mod_author = nullptr;
     const char *mod_url = nullptr;
+    // Its cover's file name at Collection::covers_url, without ".png" ("Final Fight (World)"; covers.h), or nullptr: none
+    // is downloaded for it. Several, apart by "||", are each downloaded, for the player to choose from in the game's pane
+    // (the first is shown until they do). A mod or a version shows its game's cover.
+    const char *cover_name = nullptr;
 };
 
 // A choice of a multi-game mode's: a row of its card on the Multi game page, kept in launcher.ini under
@@ -426,6 +430,11 @@ struct Collection {
     // has Pictures, Last screen or Title screen, and with Title screen a game's tile shows it where it is there (whole,
     // its pixels' shape from the side-art.txt beside it). nullptr: no such choice.
     const char *title_picture = nullptr;
+    // Covers (covers.h): where the games' covers are downloaded from for the player, a game's CollectionGame::cover_name
+    // and ".png" after it ("https://raw.githubusercontent.com/libretro-thumbnails/MAME/master/Named_Boxarts/"), and what
+    // the Tools tab's Covers card calls that place ("the libretro project's arcade flyers"). nullptr: the player's own alone.
+    const char *covers_url = nullptr;
+    const char *covers_from = "";
     const char *find_title = "";  // the row that looks in a folder for every game's file, and what it says
     const char *find_detail = "";
     std::vector<CollectionGame> games;

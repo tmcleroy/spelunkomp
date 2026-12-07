@@ -37,6 +37,7 @@
 #include "report.h"
 #include "run_program.h"
 #include "countries.h"
+#include "covers.h"
 #include "flags.h"
 #include "startup.h"
 #include "steam.h"
@@ -199,6 +200,7 @@ struct Target {
     std::string id, name, folder_name, exe, genre, series, released, hardware, mod_of, file_section = "game", video_section = "video"; // (folder_name: its folder's, a collection's game's)
     bool version = false;
     std::string mod_author, mod_url;
+    std::string cover_name;  // (CollectionGame::cover_name, or "")
     std::filesystem::path folder;
     bool full_screen = false;  // (the game full screen, its Display switch as it is: the Start up card's game)
 };
@@ -217,6 +219,7 @@ std::vector<Target> targets() {
             target.exe = game.exe;
             target.series = game.series ? game.series : "";
             target.genre = game.genre ? game.genre : "";
+            target.cover_name = game.cover_name ? game.cover_name : "";
             target.released = game.released ? game.released : "";
             target.hardware = game.hardware ? game.hardware : "";
             target.mod_of = game.mod_of ? game.mod_of : "";
@@ -765,6 +768,7 @@ App::App(SDL_Window* window)
         slot->exe = target.exe;
         slot->series = target.series;
         slot->genre = target.genre;
+        slot->cover_name = target.cover_name;
         slot->released = target.released;
         slot->hardware = target.hardware;
         slot->mod_of = target.mod_of;
@@ -918,6 +922,9 @@ App::~App() {
     if (beside_.joinable()) {
         beside_.join();
     }
+    if (covers_thread_.joinable()) {
+        covers_thread_.join();  // (stopping_: it stops after the game it is on)
+    }
 }
 
 bool App::busy() const {
@@ -960,6 +967,17 @@ bool App::navigation_paused() const {
         return any_running() && interactive_ && !(SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS);
     }
     return any_running();
+}
+
+// Games for a list to choose one from (the Online page's Host and Invite to): A to Z by name, whatever the
+// sidebar's order, as a long collection's sidebar order (by series) is no help in a list (cps2recomp)
+std::vector<size_t> App::by_name(std::vector<size_t> games) const {
+    const auto lower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    };
+    std::stable_sort(games.begin(), games.end(), [&](size_t a, size_t b) { return lower(slots_[a]->name) < lower(slots_[b]->name); });
+    return games;
 }
 
 std::vector<size_t> App::titled() const {
@@ -2343,6 +2361,7 @@ bool App::consume(const SDL_Event& event) {
 void App::frame() {
     saved_step();
     tool_step();  // (a Tool's job for every game, whichever page shows: tools_card)
+    covers_step();
     forget_filters();  // (a game set up or left, or launcher.ini changed, since the last frame)
     std::string picked;
     bool picked_folder = false;
@@ -4050,17 +4069,18 @@ void App::online_page(float width) {
         std::vector<std::string> names;
         int chosen = 0;
         const std::string last = prefs_.get("online", "game");
-        for (size_t n = 0; n < playable.size(); n++) {
-            names.push_back(slots_[playable[n]]->name);
-            if (slots_[playable[n]]->id == last) {
+        const std::vector<size_t> games = by_name(playable);
+        for (size_t n = 0; n < games.size(); n++) {
+            names.push_back(slots_[games[n]]->name);
+            if (slots_[games[n]]->id == last) {
                 chosen = static_cast<int>(n);
             }
         }
-        const size_t which = playable[static_cast<size_t>(chosen)];
+        const size_t which = games[static_cast<size_t>(chosen)];
         const launcher::Online& online = slots_[which]->about->online;
         row(width, "Host a match", "In the game chosen. It's listed above for others to join, under your name.", 400.0f, 36.0f, [&] {
             if (ui::dropdown("##online_game", names, chosen, 260.0f)) {
-                prefs_.set("online", "game", slots_[playable[static_cast<size_t>(chosen)]]->id);
+                prefs_.set("online", "game", slots_[games[static_cast<size_t>(chosen)]]->id);
                 prefs_.save();
             }
             ImGui::SameLine(0.0f, px(10));
@@ -4522,17 +4542,18 @@ void App::room_card(float width, const std::vector<size_t>& playable) {
         std::vector<std::string> names;
         int chosen = 0;
         const std::string last = prefs_.get("online", "invite_game").empty() ? prefs_.get("online", "game") : prefs_.get("online", "invite_game");
-        for (size_t n = 0; n < playable.size(); n++) {
-            names.push_back(slots_[playable[n]]->name);
-            if (slots_[playable[n]]->id == last) {
+        const std::vector<size_t> games = by_name(playable);
+        for (size_t n = 0; n < games.size(); n++) {
+            names.push_back(slots_[games[n]]->name);
+            if (slots_[games[n]]->id == last) {
                 chosen = static_cast<int>(n);
             }
         }
-        which = playable[static_cast<size_t>(chosen)];
+        which = games[static_cast<size_t>(chosen)];
         row(width, "Invite to", "The game a player you invite is asked to play. You host the match; they see your invitation in their launcher.",
             260.0f, 36.0f, [&] {
                 if (ui::dropdown("##invite_game", names, chosen, 260.0f)) {
-                    prefs_.set("online", "invite_game", slots_[playable[static_cast<size_t>(chosen)]]->id);
+                    prefs_.set("online", "invite_game", slots_[games[static_cast<size_t>(chosen)]]->id);
                     prefs_.save();
                 }
             });
@@ -5362,6 +5383,169 @@ void App::tools_card(float width) {
 #endif
 }
 
+// ---- Covers (covers.h) ---------------------------------------------------------------------------
+
+// Downloads every game's cover from where the collection says (Collection::covers_url) that it has none of (`again`:
+// every downloaded one again), a game at a time, on a thread of its own; the player's own covers are never fetched over
+void App::start_covers(bool again) {
+    if (covers_running_ || !collection_ || !collection_->covers_url) {
+        return;
+    }
+    if (covers_thread_.joinable()) {
+        covers_thread_.join();
+    }
+    const std::filesystem::path covers = launcher::covers_folder(folder_);
+    std::vector<std::pair<std::filesystem::path, std::string>> games;  // (where it goes, its cover's address)
+    for (const auto& one : slots_) {
+        if (one->id.empty() || !one->mod_of.empty() || one->cover_name.empty() || launcher::own_cover(covers, one->id)) {
+            continue;  // (a mod or a version shows its game's; the player's own is the one shown)
+        }
+        // (each of its covers to choose from, those not downloaded yet)
+        const std::vector<std::string> names = launcher::cover_names(one->cover_name);
+        for (size_t n = 0; n < names.size(); n++) {
+            const std::filesystem::path to = launcher::downloaded_cover(covers, one->id, static_cast<int>(n));
+            std::error_code error;
+            if (again || !std::filesystem::is_regular_file(to, error)) {
+                games.emplace_back(to, launcher::cover_url(collection_->covers_url, names[n]));
+            }
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        covers_note_.clear();
+    }
+    covers_done_ = covers_got_ = covers_missing_ = 0;
+    covers_total_ = static_cast<int>(games.size());
+    if (games.empty()) {
+        return;
+    }
+    covers_stop_ = false;
+    covers_running_ = true;
+    covers_thread_ = std::thread([this, games] {
+        std::string stopped;
+        for (const auto& game : games) {
+            if (stopping_ || covers_stop_) {
+                break;
+            }
+            std::string error;
+            const launcher::Downloaded got = launcher::download_cover(game.second, game.first, error);
+            if (got == launcher::Downloaded::Got) {
+                covers_got_++;
+            } else if (got == launcher::Downloaded::NotFound) {
+                covers_missing_++;
+            } else {
+                stopped = error;  // (no answer: the rest would be the same)
+                break;
+            }
+            covers_done_++;
+        }
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            covers_note_ = stopped;
+        }
+        covers_running_ = false;
+    });
+}
+
+// The download's thread, ended; the tiles' pictures looked for again while it downloads. The first time in a run that
+// the Library shows covers, those missing are downloaded by themselves.
+void App::covers_step() {
+#ifndef __ANDROID__
+    if (!covers_asked_ && cover_pictures() && collection_->covers_url) {
+        covers_asked_ = true;
+        start_covers(false);
+    }
+#endif
+    if (covers_done_ != covers_seen_) {
+        covers_seen_ = covers_done_;
+        for (auto& picture : pictures_) {
+            picture.second.looked = 0;
+        }
+    }
+    if (!covers_running_ && covers_thread_.joinable()) {
+        covers_thread_.join();
+        for (auto& picture : pictures_) {
+            picture.second.looked = 0;
+        }
+    }
+}
+
+// The Tools tab's Covers card: the folder of the player's own covers, and the download of the others
+void App::covers_card(float width) {
+    if (!collection_) {
+        return;
+    }
+    const ui::Palette& p = ui::palette();
+    const std::filesystem::path covers = launcher::covers_folder(folder_);
+    ui::gap(24);
+    ui::text("COVERS", Font::Semibold, ui::size::kDetail, p.secondary);
+    ui::gap(10);
+    Card card(width);
+#ifndef __ANDROID__
+    row(width, "Your own covers",
+        "A PNG named after a game (the folder's games.txt lists each one's name, as sf2.png) is its cover, in place of any other. "
+        "Tall ones look best, 2:3, as 600 x 900. Shown with Filter & Sort > Pictures > Cover.",
+        110.0f, 36.0f, [&] {
+            if (ui::button("Show", Kind::Secondary, 110.0f) && interactive_) {
+                std::error_code error;
+                std::filesystem::create_directories(covers, error);
+                std::ofstream list(covers / "games.txt");
+                list << "Each game's cover file. Shown with Filter & Sort > Pictures > Cover.\n\n";
+                for (size_t which : order_) {
+                    const Slot& one = *slots_[which];
+                    if (!one.id.empty() && one.mod_of.empty()) {
+                        list << one.id << ".png  " << one.name << "\n";
+                    }
+                }
+                SDL_OpenURL(file_url(covers).c_str());
+            }
+        });
+    if (collection_->covers_url) {
+        inset_separator(width);
+        std::string detail = TrFormat("The games' covers are downloaded from {} when the Library first shows covers. They are "
+                                      "not part of this launcher.",
+                                      {Tr(collection_->covers_from)});
+        std::string note;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            note = covers_note_;
+        }
+        if (covers_running_) {
+            detail = TrFormat("{} of {} games", {std::to_string(covers_done_.load()), std::to_string(covers_total_.load())});
+        } else if (covers_total_ > 0 || !note.empty()) {
+            detail = TrFormat("Downloaded {} covers; {} games have none there.", {std::to_string(covers_got_.load()), std::to_string(covers_missing_.load())});
+            if (!note.empty()) {
+                detail += " " + TrFormat("Stopped: {}.", {Tr(note)});
+            }
+        }
+        layout::row_more(
+            width, "Download covers", detail.c_str(), 150.0f, 36.0f,
+            [&] {
+                if (covers_running_) {
+                    if (ui::button(covers_stop_ ? "Stopping..." : "Stop", Kind::Secondary, 150.0f)) {
+                        covers_stop_ = true;  // (after the game it is on)
+                    }
+                } else if (ui::button("Download", Kind::Secondary, 150.0f) && interactive_) {
+                    start_covers(ImGui::GetIO().KeyShift);  // (with Shift: every downloaded one again)
+                }
+            },
+            [&](float text_width) {
+                if (covers_running_) {
+                    ui::gap(8);
+                    ui::progress_bar(ImHashStr("covers-progress"),
+                                     covers_total_ ? static_cast<float>(covers_done_) / static_cast<float>(covers_total_) : 0.0f,
+                                     text_width / ui::scale(), 6.0f);
+                }
+            });
+    }
+#else
+    // (no file manager: the covers folder, filled from a computer over USB)
+    std::string shown = ui::fit_start(covers.u8string(), Font::Regular, ui::size::kDetail, width - px(18 * 2));
+    row(width, "Your own covers", shown.c_str(), 0.0f, 0.0f, [] {});
+#endif
+    card.end();
+}
+
 // ---- The Tools tab -------------------------------------------------------------------------------
 
 // Every game's saved scenes and replays, looked for again every few seconds while the tab shows
@@ -5714,6 +5898,7 @@ void App::tools_page(float width) {
     }
     find_card(width);
     tools_card(width);
+    covers_card(width);
     files_card(width);
 }
 
@@ -8056,6 +8241,37 @@ bool App::title_pictures() const {
     return collection_ && collection_->title_picture && prefs_.get("games", "pictures") == "title";
 }
 
+// Filter & Sort > Pictures > Cover ([games] pictures=cover): tall tiles, each game's cover (covers.h)
+bool App::cover_pictures() const {
+    return collection_ && prefs_.get("games", "pictures") == "cover";
+}
+
+// Which of a game's downloaded covers the player chose (launcher.ini's [covers] <id>, from 1; 0 here: the first)
+int App::cover_choice(const std::string& id) const {
+    return std::max(0, std::atoi(prefs_.get("covers", id).c_str()) - 1);
+}
+
+// A game's covers to choose from in its pane: those of its downloaded covers that are there (none while the player has
+// their own, or while the Library shows other pictures)
+int App::covers_to_choose(const Slot& game) const {
+    if (!cover_pictures() || game.cover_name.empty()) {
+        return 0;
+    }
+    const std::filesystem::path covers = launcher::covers_folder(folder_);
+    if (launcher::own_cover(covers, game.id)) {
+        return 0;
+    }
+    int count = 0;
+    std::error_code error;
+    const int names = static_cast<int>(launcher::cover_names(game.cover_name).size());
+    for (int n = 0; n < names; n++) {
+        if (std::filesystem::is_regular_file(launcher::downloaded_cover(covers, game.id, n), error)) {
+            count = n + 1;
+        }
+    }
+    return count;
+}
+
 // A title picture's pixel's width over its height: the folder's side-art.txt, a line for each picture ("title.png 0.7778")
 static double title_aspect(const std::filesystem::path& picture) {
     std::ifstream in(picture.parent_path() / "side-art.txt");
@@ -8094,8 +8310,18 @@ SDL_Texture* App::tile_picture(size_t which, int& w, int& h) {
         std::error_code error;
         // (Pictures: Title screen: the title the game's side art was made with, in place of the others where it is there)
         double aspect = 1;
-        bool title = false;
-        if (title_pictures()) {
+        bool title = false, cover = false;
+        // (Pictures: Cover: the game's, else its game's (a mod's or a version's); else the others, whole)
+        if (cover_pictures()) {
+            const std::filesystem::path covers = launcher::covers_folder(folder_);
+            consider(launcher::find_cover(covers, one.id, cover_choice(one.id)));
+            const size_t base = mod_base(which);
+            if (best.empty() && base != std::string::npos) {
+                consider(launcher::find_cover(covers, slots_[base]->id, cover_choice(slots_[base]->id)));
+            }
+            cover = !best.empty();
+        }
+        if (best.empty() && (title_pictures() || (cover_pictures() && collection_->title_picture))) {
             for (const std::filesystem::path& in : {one.folder / "saves", one.folder}) {
                 consider(in / collection_->title_picture);
                 if (!best.empty()) {
@@ -8123,7 +8349,9 @@ SDL_Texture* App::tile_picture(size_t which, int& w, int& h) {
                 error.clear();
             }
         }
-        if (best != picture.path || best_time != picture.time) {
+        // (the same file shown another way, after Pictures changed: made again too)
+        const bool whole = title || (cover_pictures() && !cover);
+        if (best != picture.path || best_time != picture.time || whole != picture.whole || cover != picture.cover) {
             if (picture.texture) {
                 SDL_DestroyTexture(picture.texture);
                 picture.texture = nullptr;
@@ -8135,13 +8363,18 @@ SDL_Texture* App::tile_picture(size_t which, int& w, int& h) {
             picture.path = best;
             picture.time = best_time;
             picture.title = title;
+            picture.cover = cover;
+            picture.whole = whole;
+            picture.wide = false;
             if (!best.empty()) {
                 const auto name = best.u8string();  // (UTF-8, as SDL takes paths)
                 if (SDL_Surface* surface = SDL_LoadPNG(reinterpret_cast<const char*>(name.c_str()))) {
                     picture.texture = SDL_CreateTextureFromSurface(SDL_GetRenderer(window_), surface);
                     picture.w = std::max(1, static_cast<int>(std::lround(surface->w * aspect)));
                     picture.h = surface->h;
-                    if (title) {
+                    // (a cover far wider than 2:3, a landscape flyer: whole too, not cut)
+                    picture.wide = cover && surface->w * 10 > surface->h * 8;
+                    if (picture.whole || picture.wide) {
                         // (what is behind a title narrower or lower than its tile: itself, blurred, by halving it to a few pixels)
                         SDL_Surface* small = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
                         while (small && (small->w > 16 || small->h > 16)) {
@@ -8165,7 +8398,8 @@ SDL_Texture* App::tile_picture(size_t which, int& w, int& h) {
                     }
                     SDL_DestroySurface(surface);
                     if (picture.texture) {
-                        SDL_SetTextureScaleMode(picture.texture, SDL_SCALEMODE_NEAREST);  // (the board's pixels, sharp)
+                        // (the board's pixels, sharp; a cover, an illustration made smaller, smooth)
+                        SDL_SetTextureScaleMode(picture.texture, cover ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
                     }
                 }
             }
@@ -8617,18 +8851,28 @@ void App::library_grid(float width) {
                 }
                 ImGui::PopID();
             }
-            // Pictures: what a game's tile shows, where the ports make the games' titles (Collection::title_picture)
-            if (collection_ && collection_->title_picture) {
-                const bool titles = title_pictures();
+            // Pictures: what a game's tile shows: its last screen, its title where the port makes the games' titles
+            // (Collection::title_picture), or its cover (covers.h), on a tall tile
+            if (collection_) {
+                std::string pictures = prefs_.get("games", "pictures");
+                if (pictures == "title" && !collection_->title_picture) {
+                    pictures.clear();
+                }
                 heading("PICTURES");
-                for (const bool title : {false, true}) {
-                    if (pill(title ? "##titles" : "##last-screens", Tr(title ? "Title screen" : "Last screen"), titles == title) && titles != title) {
-                        prefs_.set("games", "pictures", title ? "title" : "");
+                static const char* const kPictures[][2] = {{"", "Last screen"}, {"title", "Title screen"}, {"cover", "Cover"}};
+                for (const auto& one : kPictures) {
+                    if (std::string(one[0]) == "title" && !collection_->title_picture) {
+                        continue;
+                    }
+                    ImGui::PushID(one[0]);
+                    if (pill("##pictures", Tr(one[1]), pictures == one[0]) && pictures != one[0]) {
+                        prefs_.set("games", "pictures", one[0]);
                         prefs_.save();
                         for (auto& picture : pictures_) {
                             picture.second.looked = 0;  // (looked for again now)
                         }
                     }
+                    ImGui::PopID();
                 }
             }
             // Card size: the games' tiles small (as they always were), medium or large ([games] card_size)
@@ -8786,10 +9030,13 @@ void App::library_grid(float width) {
         // (the narrowest a tile may be: Small, as tiles always were, then Medium and Large ([games] card_size); a Large tile
         // fills a column alone where two would not fit)
         const std::string card_size = prefs_.get("games", "card_size");
-        const float least = card_size == "large" ? px(440) : card_size == "medium" ? px(320) : px(230);
+        // (with Pictures > Cover, tall tiles: a cover's 2:3, narrower so as many show)
+        const bool covers = cover_pictures();
+        const float least = covers ? (card_size == "large" ? px(300) : card_size == "medium" ? px(220) : px(160))
+                                   : (card_size == "large" ? px(440) : card_size == "medium" ? px(320) : px(230));
         const int columns = std::max(card_size.empty() ? 2 : 1, static_cast<int>((grid - px(12) + gap) / (least + gap)));
         const float tile_w = std::floor((grid - px(12) - gap * (columns - 1)) / columns);
-        const float picture_h = std::round(tile_w * 0.58f);
+        const float picture_h = std::round(tile_w * (covers ? 1.5f : 0.58f));
         const float tile_h = picture_h + px(58);
         const ImVec2 origin = ImGui::GetCursorScreenPos() + ImVec2(px(4), px(4));
         ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -8846,7 +9093,7 @@ void App::library_grid(float width) {
             if (texture && pw > 0 && ph > 0) {
                 // (cut to the tile's shape, from the middle; a title's: whole, over that, blurred and dimmed)
                 const Picture& picture = pictures_[slots_[chosen]->id];
-                const bool title = picture.title;
+                const bool title = picture.whole || picture.wide;
                 const ImTextureRef image(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(texture)));
                 const float want = tile_w / picture_h, have = static_cast<float>(pw) / static_cast<float>(ph);
                 ImVec2 uv0(0, 0), uv1(1, 1);
@@ -9112,6 +9359,39 @@ void App::library_pane(size_t which, float width, float height) {
             set_favorite(which, !on);
         }
         ImGui::SetCursorScreenPos(ImVec2(row_at.x, row_at.y + px(40)));
+    }
+    // (Cover: which of its game's covers its tile shows, where there are several to choose from: Pictures > Cover)
+    {
+        const size_t base = mod_base(which) != std::string::npos ? mod_base(which) : which;
+        const Slot& game = *slots_[base];
+        const int count = covers_to_choose(game);
+        if (count > 1) {
+            const int chosen = std::min(cover_choice(game.id), count - 1);
+            const ImVec2 row_at = ImGui::GetCursorScreenPos();
+            ImGui::SetCursorScreenPos(row_at + ImVec2(0, px(8)));
+            ui::text("Cover", Font::Regular, ui::size::kBody, p.text);
+            const std::string shown = TrFormat("{} of {}", {std::to_string(chosen + 1), std::to_string(count)});
+            const float label_w = ui::text_size(shown.c_str(), Font::Regular, ui::size::kBody).x;
+            int to = -1;
+            ImGui::SetCursorScreenPos(row_at + ImVec2(inner - px(48 * 2 + 16) - label_w, 0));
+            if (noted(ui::button("<##cover-back", Kind::Secondary, 48.0f, true, 32.0f))) {
+                to = (chosen + count - 1) % count;
+            }
+            ImGui::SetCursorScreenPos(row_at + ImVec2(inner - px(48 + 8) - label_w, px(6)));
+            ui::text(shown.c_str(), Font::Regular, ui::size::kBody, p.secondary);
+            ImGui::SetCursorScreenPos(row_at + ImVec2(inner - px(48), 0));
+            if (noted(ui::button(">##cover-next", Kind::Secondary, 48.0f, true, 32.0f))) {
+                to = (chosen + 1) % count;
+            }
+            if (to >= 0) {
+                prefs_.set("covers", game.id, std::to_string(to + 1));
+                prefs_.save();
+                for (auto& picture : pictures_) {
+                    picture.second.looked = 0;  // (its tile, and its mods' and versions', shown again now)
+                }
+            }
+            ImGui::SetCursorScreenPos(ImVec2(row_at.x, row_at.y + px(40)));
+        }
     }
     // (its Display switches: Full screen, Widescreen)
     if (!one.about->display.empty()) {

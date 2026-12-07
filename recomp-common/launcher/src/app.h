@@ -98,6 +98,7 @@ private:
         std::string id;                  // a collection's game's (a port's: "")
         std::string name;                // its name; its player folder is named by it
         std::string genre;               // a collection's game's genre (launcher::CollectionGame::genre), or ""
+        std::string cover_name;          // (launcher::CollectionGame::cover_name, or "": its name)
         std::string series;              // a collection's game's series (launcher::CollectionGame::series), or ""
         std::string released, hardware;  // (launcher::CollectionGame's: for sorting and the hardware choice)
         std::string mod_of;              // the id of the game it is a mod or a version of (launcher::CollectionGame::mod_of,
@@ -183,6 +184,7 @@ private:
     // The collection's games that have a page of their own (their program here, their file chosen and usable), in
     // the player's order
     std::vector<size_t> titled() const;
+    std::vector<size_t> by_name(std::vector<size_t> games) const;
     // With "Only the games you have" on (launcher.ini [games] installed_only) and at least one game set up, the
     // Games, Features and Controllers pages leave out the collection's games whose file has not been chosen
     bool installed_only() const;
@@ -568,10 +570,26 @@ private:
         SDL_Texture* behind = nullptr;  // (a title's: it blurred, for the rest of the tile)
         int w = 0, h = 0;
         bool title = false;  // (the game's title, Collection::title_picture: shown whole)
+        bool whole = false;  // (shown whole on it blurred: a title, or a game's picture with Pictures > Cover and no cover)
+        bool cover = false;  // (the game's cover, covers.h)
+        bool wide = false;   // (a cover far wider than 2:3: shown whole as well)
         Uint64 looked = 0;
     };
     std::map<std::string, Picture> pictures_;
     bool title_pictures() const;
+    bool cover_pictures() const;  // (Filter & Sort > Pictures > Cover: tall tiles, covers.h)
+    int cover_choice(const std::string& id) const;  // (the game's cover chosen in its pane, from 0)
+    int covers_to_choose(const Slot& game) const;   // (how many it has to choose from: 0 or 1, no choice)
+    // Covers (covers.h): the Tools tab's card, and the download of the others (Collection::covers_url) on a thread of its own, a game at a time
+    void covers_card(float width);
+    void start_covers(bool again);
+    void covers_step();
+    std::thread covers_thread_;
+    bool covers_asked_ = false;  // (downloaded once a run by itself, the first time the Library shows covers)
+    std::atomic<bool> covers_running_{false}, covers_stop_{false};
+    int covers_seen_ = -1;  // (covers_done_ when the tiles last looked again)
+    std::atomic<int> covers_done_{0}, covers_got_{0}, covers_missing_{0}, covers_total_{0};
+    std::string covers_note_;  // (under mutex_: how the last fetch ended, or why it stopped)
     std::filesystem::path folder_;          // the player's (a collection's: its own, with its launcher.ini)
     recomp::Ini prefs_;     // launcher.ini: where each game's file is, the Display switches
     std::filesystem::path program_folder_;  // the launcher's
