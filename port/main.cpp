@@ -133,6 +133,9 @@ constexpr const char *kInLauncher[] = {
     "scene_clip_length",                                                                 // export sizes
     "display_borderless",                                                                // how full screen is made
 };
+// ... and those both have: the shader, chosen in the menu while playing and on the launcher's Settings page, where
+// Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there)
+constexpr const char *kInBoth[] = {"shader"};
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
@@ -305,11 +308,26 @@ OwnShaderFolders OwnShaderFoldersOf(const std::string &settingsPath) {
     return {recomp::shaders::GameFolder(folder), recomp::shaders::SharedFolder(folder, kLauncherName)};
 }
 
+// The port's own shaders: beside the program, or in a macOS app its Resources; SPELUNK_SHADERS for another folder
+std::filesystem::path BuiltInShaders() {
+    namespace fs = std::filesystem;
+    if (const char *folder = getenv("SPELUNK_SHADERS")) {
+        return fs::path(folder);
+    }
+    std::error_code error;
+    const char *base = SDL_GetBasePath();
+    const fs::path program = base ? fs::path(base) : fs::path(".");
+    for (const fs::path &at : {program / "shaders", program / ".." / "Resources" / "shaders"}) {
+        if (fs::is_directory(at, error)) {
+            return at;
+        }
+    }
+    return program / "shaders";
+}
+
 // The preset file the Shader feature's choice `value` names; "" for none (Off; or Your own with none, and `why`).
 // Your own: the player's preset named `own` ("": the first found), in this game's shaders folder or the shared one
 std::string ShaderPreset(int value, const std::string &settingsPath, const std::string &own, std::string &why) {
-    namespace fs = std::filesystem;
-    std::error_code error;
     why.clear();
     if (value == kYourOwnShader) {
         const OwnShaderFolders folders = OwnShaderFoldersOf(settingsPath);
@@ -324,18 +342,26 @@ std::string ShaderPreset(int value, const std::string &settingsPath, const std::
     if (value < 1 || entry >= static_cast<int>(std::size(kShaderPresets))) {
         return "";
     }
-    // (beside the program, or in a macOS app its Resources; SPELUNK_SHADERS for another folder)
-    if (const char *folder = getenv("SPELUNK_SHADERS")) {
-        return (fs::path(folder) / kShaderPresets[entry]).string();
+    return (BuiltInShaders() / kShaderPresets[entry]).string();
+}
+
+// A preset made for RetroArch's folders (a pack whose paths lead to RetroArch's shaders_slang, as Retro Crisis'),
+// drawn from where the player put it: its files looked for in the player's shaders folders, then the port's own
+// (recomp-common own_shaders.h's Resolve). `why`: the first one found nowhere.
+std::string ResolvedPreset(const std::string &file, const std::string &settingsPath, std::string &why) {
+    why.clear();
+    if (file.empty()) {
+        return file;
     }
-    const char *base = SDL_GetBasePath();
-    const fs::path program = base ? fs::path(base) : fs::path(".");
-    for (const fs::path &at : {program / "shaders", program / ".." / "Resources" / "shaders"}) {
-        if (fs::exists(at / kShaderPresets[entry], error)) {
-            return (at / kShaderPresets[entry]).string();
-        }
+    const OwnShaderFolders folders = OwnShaderFoldersOf(settingsPath);
+    std::string missing;
+    const std::filesystem::path made =
+        recomp::shaders::Resolve(recomp::shaders::PathOf(file), {folders.shared, folders.game, BuiltInShaders()}, missing);
+    if (!missing.empty()) {
+        why = recomp::i18n::TrFormat("{} wasn't found. A pack made for RetroArch needs RetroArch's slang-shaders in the shaders folder too",
+                                     {missing});
     }
-    return (program / "shaders" / kShaderPresets[entry]).string();
+    return recomp::shaders::Utf8(made);
 }
 
 // What the frontend reads the host's devices into, when the game asks
@@ -578,7 +604,8 @@ int main(int argc, char **argv) {
             // the autofire is the Controllers page's: launcher/src/description.cpp)
             std::vector<recomp::FeatureInfo> list = AllFeatures();
             for (recomp::FeatureInfo &f : list) {
-                if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; })) {
+                if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; }) ||
+                    std::any_of(std::begin(kInBoth), std::end(kInBoth), [&f](const char *name) { return f.name == name; })) {
                     f.flags |= recomp::kFeatureLauncher;
                 }
             }
@@ -1185,6 +1212,11 @@ int main(int argc, char **argv) {
             fprintf(stderr, "shader: %s; the picture is drawn without it\n", why.c_str());
             shaderProblem = recomp::i18n::TrFormat("No shader: {}", {why});
             file.clear();
+        }
+        file = ResolvedPreset(file, settingsPath, why);
+        if (!why.empty()) {
+            fprintf(stderr, "shader: %s: %s\n", file.c_str(), why.c_str());
+            shaderProblem = recomp::i18n::TrFormat("Your own shader: {}", {why});
         }
         return file;
     };
