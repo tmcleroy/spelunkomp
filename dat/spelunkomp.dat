@@ -1,0 +1,420 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE datafile PUBLIC "-//Logiqx//DTD ROM Management Datafile//EN" "http://www.logiqx.com/Dats/datafile.dtd">
+<!-- Made by tools/romdat.py from games/*/game.cfg: change those, not this. -->
+<datafile>
+	<header>
+		<name>Spelunkomp</name>
+		<description>Spelunkomp: the ROM sets its games play, and the files it reads of each</description>
+		<author>tmcleroy</author>
+		<homepage>https://github.com/tmcleroy/spelunkomp</homepage>
+		<url>https://github.com/tmcleroy/spelunkomp</url>
+	</header>
+	<game name="agallet">
+		<description>Air Gallet (Europe)</description>
+		<year>1996</year>
+		<manufacturer>Gazelle (Banpresto license)</manufacturer>
+		<rom name="bp962a.u45" size="524288" crc="24815046" sha1="f5eeae60b923ae850b335e7898a2760407631d8b"/>
+		<rom name="bp962a.u48" size="2097152" crc="ae00a1ce" sha1="5e8c74df0ac77efb3080406870856f958be14f79"/>
+		<rom name="bp962a.u47" size="2097152" crc="6d4e9737" sha1="81c7ecdfc2d38d0b35e26745866f6672f566f936"/>
+		<rom name="bp962a.u76" size="2097152" crc="858da439" sha1="33a3d2a3ec3fa3364b00e1e43b405e5030a5b2a3"/>
+		<rom name="bp962a.u77" size="2097152" crc="ea2ba35e" sha1="72487f21d44fe7be9a98068ce7f57a43c132945f"/>
+		<rom name="agallet_europe.nv" size="128" crc="ec38bf65" sha1="cb8d9eacc0cf55a0c6b187e6673e3354554314b5"/>
+		<rom name="bp962a.u53" size="2097152" crc="fcd9a107" sha1="169b94db8389e7d47d4d77f36907a62c30fea727"/>
+		<rom name="bp962a.u54" size="2097152" crc="0cfa3409" sha1="17107e26762ef7e3b902fb29a6d7bc534a4d09aa"/>
+		<rom name="bp962a.u57" size="2097152" crc="6d608957" sha1="15f6e8346f5f95eb229505b1b4666dabeb810ee8"/>
+		<rom name="bp962a.u65" size="2097152" crc="135fcf9a" sha1="2e8c89c2627bbdef160d96724d07883fb2fa1a57"/>
+		<rom name="bp962a.u9" size="524288" crc="06caddbe" sha1="6a3cc50558ba19a31b21b7f3ec6c6e2846244ff1"/>
+	</game>
+	<game name="akatana">
+		<description>Akai Katana (Japan, 2010/ 8/13 MASTER VER.)</description>
+		<year>2010</year>
+		<rom name="u4" size="4194304" crc="613fd380" sha1="6e28480eef3b483d00b42d811a9d2c7fa1097924"/>
+		<rom name="u2" size="138412032" crc="89a2e1a5" sha1="e6f4ec974406283665697fdd52bd606d0337dd11"/>
+		<rom name="u23" size="4194304" crc="34a67e24" sha1="78a7e82123b86311f1116a80c39f147b8b695549"/>
+		<rom name="u24" size="4194304" crc="10760fed" sha1="b70f4506c00f3901ff38f5efd4b897af1afc7a0c"/>
+	</game>
+	<game name="ddonpach">
+		<description>DoDonPachi (World, 1997 2/ 5 Master Ver.)</description>
+		<year>1997</year>
+		<manufacturer>Cave (Atlus license)</manufacturer>
+		<rom name="b1.u27" size="524288" crc="b5cdc8d3" sha1="58757b50e21a27e500a82c03f62cf02a85389926"/>
+		<rom name="b2.u26" size="524288" crc="6bbb063a" sha1="e5de64b9c3efc0a38a2e0e16b78ee393bff63558"/>
+		<rom name="u6.bin" size="2097152" crc="9dfdafaf" sha1="f5cb450cdc78a20c3a74c6dac05c9ac3cba08327"/>
+		<rom name="u7.bin" size="2097152" crc="795b17d5" sha1="cbfc29f1df9600c82e0fdae00edd00da5b73e14c"/>
+		<rom name="u50.bin" size="2097152" crc="14b260ec" sha1="33bda210302428d5500115d0c7a839cdfcb67d17"/>
+		<rom name="u51.bin" size="2097152" crc="e7ba8cce" sha1="ad74a6b7d53760b19587c4a6dbea937daa7e87ce"/>
+		<rom name="u52.bin" size="2097152" crc="02492ee0" sha1="64d9cc64a4ad189a8b03cf6a749ddb732b4a0014"/>
+		<rom name="u53.bin" size="2097152" crc="cb4c10f0" sha1="a622e8bd0c938b5d38b392b247400b744d8be288"/>
+		<rom name="eeprom-ddonpach.bin" size="128" crc="315fb546" sha1="7f597107d1610fc286413e0e93c794c80c0c554f"/>
+		<rom name="u60.bin" size="2097152" crc="903096a7" sha1="a243e903fef7c4a7b71383263e82e42acd869261"/>
+		<rom name="u61.bin" size="2097152" crc="d89b7631" sha1="a66bb4955ca58fab8973ca37a0f971e9a67ce017"/>
+		<rom name="u62.bin" size="2097152" crc="292bfb6b" sha1="11b385991ee990eb5ef36e136b988802b5f90fa4"/>
+	</game>
+	<game name="ddp2" romof="pgm">
+		<description>DoDonPachi II - Bee Storm (World, ver. 102)</description>
+		<year>2001</year>
+		<manufacturer>IGS</manufacturer>
+		<rom name="pgm_p02s.u20" merge="pgm_p02s.u20" size="131072" crc="78c15fa2" sha1="885a6558e022602cc6f482ac9667ba9f61e75092"/>
+		<rom name="v102.u8" size="2097152" crc="5a9ea040" sha1="51eaec46c368f7cfc5245e64896092f52b1193e0"/>
+		<rom name="pgm_t01s.rom" merge="pgm_t01s.rom" size="2097152" crc="1a7123a0" sha1="cc567f577bfbf45427b54d6695b11b74f2578af3"/>
+		<rom name="pgm_t1300.u21" size="8388608" crc="e748f0cb" sha1="5843bee3a17c33648ce904af2b98c6a90aff7393"/>
+		<rom name="pgm_a1300.u1" size="8388608" crc="fc87a405" sha1="115c21ecc56997652e527c92654076870bc9fa51"/>
+		<rom name="pgm_a1301.u2" size="8388608" crc="0c8520da" sha1="390317857ae5baa94a4cc042874b00a811f06a63"/>
+		<rom name="pgm_b1300.u7" size="8388608" crc="ef646604" sha1="d737ff513792962f18df88c2caa9dd71de449079"/>
+		<rom name="pgm_m01s.rom" merge="pgm_m01s.rom" size="2097152" crc="45ae7159" sha1="d3ed3ff3464557fd0df6b069b2e431528b0ebfa8"/>
+		<rom name="pgm_m1300.u5" size="4194304" crc="82d4015d" sha1="d4cdc1aec1c97cf23ff7a20ccaad822962e66ffa"/>
+		<rom name="ddp2_igs027a_world.bin" size="16384" crc="3654e20b" sha1="e00ef1d51efe66354e3eaf4750d9d819c74ddfbf"/>
+		<rom name="v100_210.u23" size="131072" crc="06c3dd29" sha1="20c9479f158467fc2037dcf162b6c6be18c91d46"/>
+	</game>
+	<game name="ddp3">
+		<description>DoDonPachi III (World, 2002.05.15 Master Ver)</description>
+		<year>2002</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="cave_a04401w064.u7" size="8388608" crc="ed229794" sha1="1cf1863495a18c7c7d277a9be43ec116b00960b0"/>
+		<rom name="cave_a04402w064.u8" size="8388608" crc="752167b0" sha1="c33c3398dd8e479c9d5bd348924958a6aecbf0fc"/>
+		<rom name="cave_b04401w064.u1" size="8388608" crc="17731c9d" sha1="0e0aa0ec01035323985ac8e08228a0fd6edf6689"/>
+		<rom name="cave_m04401b032.u17" size="4194304" crc="5a0dbd76" sha1="06ab202f6bd5ebfb35b9d8cc7a8fb83ec8840659"/>
+		<rom name="cave_t04401w064.u19" size="8388608" crc="3a95f19c" sha1="fd3c47cf0b8b1e20c6bec4be68a089fc8bbf4dbe"/>
+		<rom name="ddp3_bios.u37" size="524288" crc="b3cc5c8f" sha1="02d9511cf71e4a0d6ca8fd9a1ef2c79b0d001824"/>
+		<rom name="ddp3_defaults.nv" size="131072" crc="571e96c0" sha1="348940c77ca348213331b85b9b1d3aabb96a528a"/>
+		<rom name="pgm_m01s.rom" size="2097152" crc="45ae7159" sha1="d3ed3ff3464557fd0df6b069b2e431528b0ebfa8"/>
+		<rom name="pgm_t01s.rom" size="2097152" crc="1a7123a0" sha1="cc567f577bfbf45427b54d6695b11b74f2578af3"/>
+	</game>
+	<game name="ddpdfk">
+		<description>DoDonPachi Dai-Fukkatsu Ver 1.5 (Japan, 2008/06/23 MASTER VER 1.5)</description>
+		<year>2008</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="ddpdfk_u4" size="4194304" crc="9976d699" sha1="9dfe9d1daf6f638cafce8cdc5230209e2bcb7522"/>
+		<rom name="ddpdfk_u2" size="138412032" crc="84a51a4f" sha1="291a6279c0746d2eb8630e7d6d886043f0cfdd94"/>
+		<rom name="u23" size="4194304" crc="27032cde" sha1="5b58d0140d72b91db4e763ca4af93060d36ac74d"/>
+		<rom name="u24" size="4194304" crc="a6178c2c" sha1="7742ad1de2e4b0d0206ad11d467ea35da36352df"/>
+	</game>
+	<game name="ddpdfk10" cloneof="ddpdfk" romof="ddpdfk">
+		<description>DoDonPachi Dai-Fukkatsu Ver 1.0 (Japan, 2008/05/16 MASTER VER)</description>
+		<year>2008</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="ddpdfk10_u4" size="4194304" crc="a3d650b2" sha1="46a7551760e18c2cecd372c3f4be16f6600efc2c"/>
+		<rom name="ddpdfk10_u2" size="138412032" crc="d349cb2a" sha1="c364c36b69b93f8f62390f185d044f51056669ff"/>
+		<rom name="u23" merge="u23" size="4194304" crc="27032cde" sha1="5b58d0140d72b91db4e763ca4af93060d36ac74d"/>
+		<rom name="u24" merge="u24" size="4194304" crc="a6178c2c" sha1="7742ad1de2e4b0d0206ad11d467ea35da36352df"/>
+	</game>
+	<game name="ddpdoj" cloneof="ddp3" romof="ddp3">
+		<description>DoDonPachi Dai-Ou-Jou (Japan, 2002.04.05.Master Ver, 68k Label V101)</description>
+		<year>2002</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="ddp3_bios.u37" merge="ddp3_bios.u37" size="524288" crc="b3cc5c8f" sha1="02d9511cf71e4a0d6ca8fd9a1ef2c79b0d001824"/>
+		<rom name="ddp3_v101.u36" size="2097152" crc="195b5c1e" sha1="f18d791c034b0a3d85888a92fb5d326ee3deb04f"/>
+		<rom name="pgm_t01s.rom" merge="pgm_t01s.rom" size="2097152" crc="1a7123a0" sha1="cc567f577bfbf45427b54d6695b11b74f2578af3"/>
+		<rom name="cave_t04401w064.u19" merge="cave_t04401w064.u19" size="8388608" crc="3a95f19c" sha1="fd3c47cf0b8b1e20c6bec4be68a089fc8bbf4dbe"/>
+		<rom name="cave_a04401w064.u7" merge="cave_a04401w064.u7" size="8388608" crc="ed229794" sha1="1cf1863495a18c7c7d277a9be43ec116b00960b0"/>
+		<rom name="cave_a04402w064.u8" merge="cave_a04402w064.u8" size="8388608" crc="752167b0" sha1="c33c3398dd8e479c9d5bd348924958a6aecbf0fc"/>
+		<rom name="cave_b04401w064.u1" merge="cave_b04401w064.u1" size="8388608" crc="17731c9d" sha1="0e0aa0ec01035323985ac8e08228a0fd6edf6689"/>
+		<rom name="pgm_m01s.rom" merge="pgm_m01s.rom" size="2097152" crc="45ae7159" sha1="d3ed3ff3464557fd0df6b069b2e431528b0ebfa8"/>
+		<rom name="cave_m04401b032.u17" merge="cave_m04401b032.u17" size="4194304" crc="5a0dbd76" sha1="06ab202f6bd5ebfb35b9d8cc7a8fb83ec8840659"/>
+		<rom name="ddp3_defaults.nv" merge="ddp3_defaults.nv" size="131072" crc="571e96c0" sha1="348940c77ca348213331b85b9b1d3aabb96a528a"/>
+	</game>
+	<game name="ddpdojblk" cloneof="ddp3" romof="ddp3">
+		<description>DoDonPachi Dai-Ou-Jou Black Label (Japan, 2002.10.07.Black Ver, newer)</description>
+		<year>2002</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="ddp3_bios.u37" merge="ddp3_bios.u37" size="524288" crc="b3cc5c8f" sha1="02d9511cf71e4a0d6ca8fd9a1ef2c79b0d001824"/>
+		<rom name="ddb10_10_8_434f.u45" size="2097152" crc="d21561db" sha1="66a0103bc5f17b28736b562e32807271a5afa261"/>
+		<rom name="pgm_t01s.rom" merge="pgm_t01s.rom" size="2097152" crc="1a7123a0" sha1="cc567f577bfbf45427b54d6695b11b74f2578af3"/>
+		<rom name="cave_t04401w064.u19" merge="cave_t04401w064.u19" size="8388608" crc="3a95f19c" sha1="fd3c47cf0b8b1e20c6bec4be68a089fc8bbf4dbe"/>
+		<rom name="cave_a04401w064.u7" merge="cave_a04401w064.u7" size="8388608" crc="ed229794" sha1="1cf1863495a18c7c7d277a9be43ec116b00960b0"/>
+		<rom name="cave_a04402w064.u8" merge="cave_a04402w064.u8" size="8388608" crc="752167b0" sha1="c33c3398dd8e479c9d5bd348924958a6aecbf0fc"/>
+		<rom name="cave_b04401w064.u1" merge="cave_b04401w064.u1" size="8388608" crc="17731c9d" sha1="0e0aa0ec01035323985ac8e08228a0fd6edf6689"/>
+		<rom name="pgm_m01s.rom" merge="pgm_m01s.rom" size="2097152" crc="45ae7159" sha1="d3ed3ff3464557fd0df6b069b2e431528b0ebfa8"/>
+		<rom name="cave_m04401b032.u17" merge="cave_m04401b032.u17" size="4194304" crc="5a0dbd76" sha1="06ab202f6bd5ebfb35b9d8cc7a8fb83ec8840659"/>
+		<rom name="ddp3blk_defaults.nv" size="131072" crc="c2282720" sha1="80b7662a7577883dabd043b6500ae244379047c2"/>
+	</game>
+	<game name="ddpdojblue" cloneof="ddp3" romof="ddp3">
+		<description>DoDonPachi Dai-Ou-Jou Blue Label 1.0, patched from Black Label (Japan, 2002.10.07.Black Ver, newer)</description>
+		<year>2002</year>
+		<manufacturer>retromeister</manufacturer>
+		<rom name="ddp3_bios.u37" merge="ddp3_bios.u37" size="524288" crc="b3cc5c8f" sha1="02d9511cf71e4a0d6ca8fd9a1ef2c79b0d001824"/>
+		<rom name="ddb10_10_8_434f.u45" size="2097152" crc="d5d2b3a0" sha1="d7a03be8e25c3e3a5283ff6e67e6c9619c4cb2d5"/>
+		<rom name="pgm_t01s.rom" merge="pgm_t01s.rom" size="2097152" crc="1a7123a0" sha1="cc567f577bfbf45427b54d6695b11b74f2578af3"/>
+		<rom name="cave_t04401w064.u19" merge="cave_t04401w064.u19" size="8388608" crc="3a95f19c" sha1="fd3c47cf0b8b1e20c6bec4be68a089fc8bbf4dbe"/>
+		<rom name="cave_a04401w064.u7" merge="cave_a04401w064.u7" size="8388608" crc="ed229794" sha1="1cf1863495a18c7c7d277a9be43ec116b00960b0"/>
+		<rom name="cave_a04402w064.u8" size="8388608" crc="bb95a253" sha1="460e88307c93391031b462fae7884bd0893a33d2"/>
+		<rom name="cave_b04401w064.u1" size="8388608" crc="1593d263" sha1="5e45ed611d479c7d2033b7fb68eca3ef1a94e4cd"/>
+		<rom name="pgm_m01s.rom" merge="pgm_m01s.rom" size="2097152" crc="45ae7159" sha1="d3ed3ff3464557fd0df6b069b2e431528b0ebfa8"/>
+		<rom name="cave_m04401b032.u17" merge="cave_m04401b032.u17" size="4194304" crc="5a0dbd76" sha1="06ab202f6bd5ebfb35b9d8cc7a8fb83ec8840659"/>
+		<rom name="ddp3blk_defaults.nv" size="131072" crc="c2282720" sha1="80b7662a7577883dabd043b6500ae244379047c2"/>
+	</game>
+	<game name="ddpsdoj">
+		<description>DoDonPachi SaiDaiOuJou (Japan, 2012/ 4/20)</description>
+		<year>2012</year>
+		<rom name="u4" size="4194560" crc="e2a4411c" sha1="f8b2b6326dd8eeae99b8b1ab2bd5a3f0b9c7f027"/>
+		<rom name="u2" size="138412032" crc="668e4cd6" sha1="da0b10865df3a3e46cf8a109ca88a551faba4483"/>
+		<rom name="u23" size="4194560" crc="ac94801c" sha1="cbcc6d5d89860bc961967e1d3b7c329adaf200c5"/>
+		<rom name="u24" size="4194560" crc="f593045b" sha1="91b92870d0dd2a7817cb0059cc750e2393686f4c"/>
+	</game>
+	<game name="deathsml">
+		<description>Deathsmiles (Japan, 2007/10/09 MASTER VER)</description>
+		<year>2007</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="u4" size="2097152" crc="1a7b98bf" sha1="07798a4a846e5802756396b34df47d106895c1f1"/>
+		<rom name="u2" size="138412032" crc="59ef5d78" sha1="426e506b6d88948aa55aec71c0db6e91da3d490d"/>
+		<rom name="u23" size="4194304" crc="aab718c8" sha1="0e636c46d06151abd6f73232bc479dafcafe5327"/>
+		<rom name="u24" size="4194304" crc="83881d84" sha1="6e2294b247dfcbf0ced155dc45c706f29052775d"/>
+	</game>
+	<game name="dfeveron" cloneof="feversos" romof="feversos">
+		<description>Dangun Feveron (Japan, 98/09/17 VER.)</description>
+		<year>1998</year>
+		<manufacturer>Cave (Nihon System license)</manufacturer>
+		<rom name="cv01-u34.bin" size="524288" crc="be87f19d" sha1="595239245df3835cdf5a99a6c62480465558d8d3"/>
+		<rom name="cv01-u33.bin" size="524288" crc="e53a7db3" sha1="ddced29f78dc3cc89038757b6577ba2ba0d8b041"/>
+		<rom name="cv01-u19.bin" merge="cv01-u19.bin" size="4194304" crc="5f5514da" sha1="53f27364aee544572a82649c9ff29bacc642b732"/>
+		<rom name="cv01-u25.bin" merge="cv01-u25.bin" size="4194304" crc="a6f6a95d" sha1="e1eb45cb5d0e6163edfd9d830633b913fb53c6ca"/>
+		<rom name="cv01-u26.bin" merge="cv01-u26.bin" size="4194304" crc="32edb62a" sha1="3def74e1316b80cc25a8c3ac162cd7bcb8cc807c"/>
+		<rom name="eeprom-dfeveron.bin" size="128" crc="c3174959" sha1="29b5c94722756481e4f84bfd75dee15fdb5c8cf7"/>
+		<rom name="cv01-u50.bin" merge="cv01-u50.bin" size="2097152" crc="7a344417" sha1="828bd8f95d2fcc34407e17629ccafc904a4ea12d"/>
+		<rom name="cv01-u49.bin" merge="cv01-u49.bin" size="2097152" crc="d21cdda7" sha1="cace4650de580c3c4a037f1f5c32bfc1846b383c"/>
+	</game>
+	<game name="dfkbl">
+		<description>DoDonPachi Dai-Fukkatsu Black Label (Japan, 2010/1/18 BLACK LABEL)</description>
+		<year>2010</year>
+		<manufacturer>Cave</manufacturer>
+		<rom name="u4" size="4194304" crc="8092ca9d" sha1="75e16cd7c8d0f9c715115ce12da5c245fbcd2416"/>
+		<rom name="u2" size="138412032" crc="29f9d73a" sha1="ed978ab5e3ad8c05e7778a91bfb5aaa17b0f72d9"/>
+		<rom name="u23" size="4194304" crc="36d4093b" sha1="4aed7e2f7c0d2c9bceeb110a9907d8d99d55f4c3"/>
+		<rom name="u24" size="4194304" crc="31f9eb0a" sha1="322158779e969bb321241065dd49c1167b91ff6c"/>
+	</game>
+	<game name="donpachi">
+		<description>DonPachi (US)</description>
+		<year>1995</year>
+		<manufacturer>Cave (Atlus license)</manufacturer>
+		<rom name="prgu.u29" size="524288" crc="89c36802" sha1="7857c726cecca5a4fce282e0d2b873774d2c1b1d"/>
+		<rom name="atdp.u33" size="2097152" crc="d749de00" sha1="64a0acc23eb2515e7d0459f0289919e083c63afc"/>
+		<rom name="atdp.u32" size="1048576" crc="0d89fcca" sha1="e16ed15fa5e72537822f7b37e83ccfed0fa87338"/>
+		<rom name="atdp.u44" size="2097152" crc="7189e953" sha1="53adbe6ea5e01ecb48575e9db82cc3d0dc8a3726"/>
+		<rom name="atdp.u45" size="2097152" crc="6984173f" sha1="625dd6674adeb206815855b8b6a1fba79ed5c4cd"/>
+		<rom name="eeprom-donpachi.u10" size="128" crc="315fb546" sha1="7f597107d1610fc286413e0e93c794c80c0c554f"/>
+		<rom name="atdp.u54" size="1048576" crc="6bda6b66" sha1="6472e6706505bac17484fb8bf4e8922ced4adf63"/>
+		<rom name="atdp.u57" size="1048576" crc="0a0e72b9" sha1="997e8253777e7acca5a1c0c4026e78eecc122d5d"/>
+		<rom name="text.u58" size="262144" crc="5dba06e7" sha1="f9dab7f6c732a683fddb4cae090a875b3962332b"/>
+	</game>
+	<game name="donpachij" cloneof="donpachi" romof="donpachi">
+		<description>DonPachi (Japan)</description>
+		<year>1995</year>
+		<manufacturer>Cave (Atlus license)</manufacturer>
+		<rom name="prg.u29" size="524288" crc="6be14af6" sha1="5b1158071f160efeded816ae4c4edca1d00d6e05"/>
+		<rom name="atdp.u33" merge="atdp.u33" size="2097152" crc="d749de00" sha1="64a0acc23eb2515e7d0459f0289919e083c63afc"/>
+		<rom name="atdp.u32" merge="atdp.u32" size="1048576" crc="0d89fcca" sha1="e16ed15fa5e72537822f7b37e83ccfed0fa87338"/>
+		<rom name="atdp.u44" merge="atdp.u44" size="2097152" crc="7189e953" sha1="53adbe6ea5e01ecb48575e9db82cc3d0dc8a3726"/>
+		<rom name="atdp.u45" merge="atdp.u45" size="2097152" crc="6984173f" sha1="625dd6674adeb206815855b8b6a1fba79ed5c4cd"/>
+		<rom name="eeprom-donpachi.bin" merge="eeprom-donpachi.u10" size="128" crc="315fb546" sha1="7f597107d1610fc286413e0e93c794c80c0c554f"/>
+		<rom name="atdp.u54" merge="atdp.u54" size="1048576" crc="6bda6b66" sha1="6472e6706505bac17484fb8bf4e8922ced4adf63"/>
+		<rom name="atdp.u57" merge="atdp.u57" size="1048576" crc="0a0e72b9" sha1="997e8253777e7acca5a1c0c4026e78eecc122d5d"/>
+		<rom name="u58.bin" size="262144" crc="285379ff" sha1="b9552edcec29ddf4b552800b145c398b94117ab0"/>
+	</game>
+	<game name="dsmbl">
+		<description>Deathsmiles MegaBlack Label (Japan, 2008/10/06 MEGABLACK LABEL VER)</description>
+		<year>2008</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="u4" size="4194304" crc="77fc5ad1" sha1="afe044fc16e9494143c876879b033caccd08cf22"/>
+		<rom name="u2" size="138412032" crc="d6b85b7a" sha1="4674f6ad07f6a03904ca3d05060816b8fe061add"/>
+		<rom name="u23" size="4194304" crc="a9536a6a" sha1="4b9dcaf6803b1fcfdf73ae9daabc4508fec71631"/>
+		<rom name="u24" size="4194304" crc="3b673326" sha1="1ae847eb4e752fef1d72081d82344f0ad0537c31"/>
+	</game>
+	<game name="espgal">
+		<description>Espgaluda (2003/10/15 Master Ver)</description>
+		<year>2003</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="espgaluda_v100.u38" size="2097152" crc="08ecec34" sha1="bce2e7fb9105ed51603d09cbd3a9eeb5b8f47ee2"/>
+		<rom name="t01s.u18" size="2097152" crc="1a7123a0" sha1="cc567f577bfbf45427b54d6695b11b74f2578af3"/>
+		<rom name="cave_t04801w064.u19" size="8388608" crc="6021c79e" sha1="fbc340dafb18aa3094de29b881318a5a9794e4bc"/>
+		<rom name="cave_a04801w064.u7" size="8388608" crc="26dd4932" sha1="9bbabb5a53cb5ba88397cc2c258980f3b70314ce"/>
+		<rom name="cave_a04802w064.u8" size="8388608" crc="0e6bf7a9" sha1="a7541e2b5a0df2bc62a5b347e54dbc2ed1922db2"/>
+		<rom name="cave_b04801w064.u1" size="8388608" crc="98dce13a" sha1="61d48b7117459f7babc022b68231f6928177a71d"/>
+		<rom name="cave_w04801b032.u17" size="4194304" crc="60298536" sha1="6b7333f16cce778c5725dbdf75a5446f0906397a"/>
+	</game>
+	<game name="espgal2">
+		<description>Espgaluda II (Japan, 2005/11/14.MASTER VER.)</description>
+		<year>2005</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="espgal2_u4" size="2097152" crc="2cb37c03" sha1="da438efc497f72aa345d2cdb0143d269e51576d3"/>
+		<rom name="u2" size="138412032" crc="222f58c7" sha1="d47a5085a1debd9cb8c61d88cd39e4f5036d1797"/>
+		<rom name="u23" size="4194304" crc="b9a10c22" sha1="4561f95c6018c9716077224bfe9660e61fb84681"/>
+		<rom name="u24" size="4194304" crc="c76b1ec4" sha1="b98a53d41a995d968e0432ed824b0b06d93dcea8"/>
+	</game>
+	<game name="esprade">
+		<description>ESP Ra.De. (World, 1998 4/22 International Ver.)</description>
+		<year>1998</year>
+		<manufacturer>Cave (Atlus license)</manufacturer>
+		<rom name="u42.int" size="524288" crc="3b510a73" sha1="ab1666eb826cb4a71588d86831dd18a2ef1c2a33"/>
+		<rom name="u41.int" size="524288" crc="97c1b649" sha1="37a56b7b9662219a356aee3f4b5cbb774ac4950e"/>
+		<rom name="esp_u19.u19" size="4194304" crc="f54b1cab" sha1="34d70bb5798de85d892c062001d9ac1d6604fd9f"/>
+		<rom name="esp_u63.u63" size="4194304" crc="2f2fe92c" sha1="9519e365248bcec8419786eabb16fe4aae299af5"/>
+		<rom name="esp_u64.u64" size="4194304" crc="491a3da4" sha1="53549a2bd3edc7b5e73fb46e1421b156bb0c190f"/>
+		<rom name="esp_u65.u65" size="4194304" crc="06563efe" sha1="94e72da1f542b4e0525b4b43994242816b43dbdc"/>
+		<rom name="esp_u66.u66" size="4194304" crc="7bbe4cfc" sha1="e77d0ed7a11b5abca1df8a0eb20ac9360cf79e76"/>
+		<rom name="eeprom-esprade.bin" size="128" crc="315fb546" sha1="7f597107d1610fc286413e0e93c794c80c0c554f"/>
+		<rom name="esp_u54.u54" size="4194304" crc="e7ca6936" sha1="b7f5ab67071a1d9dd3d2c1cd2304d9cdad68850c"/>
+		<rom name="esp_u55.u55" size="4194304" crc="f53bd94f" sha1="d0a74fb3d36fe522ef075e5ae44a9980da8abe2f"/>
+		<rom name="esp_u52.u52" size="4194304" crc="e7abe7b4" sha1="e98da45497e1aaf0d6ab352ec3e43c7438ed792a"/>
+		<rom name="esp_u53.u53" size="4194304" crc="51a0f391" sha1="8b7355cbad119f4e1add14e5cd5e343ec6706104"/>
+		<rom name="esp_u51.u51" size="4194304" crc="0b9b875c" sha1="ef05447cd8565ae24bb71db42342724622ad1e3e"/>
+	</game>
+	<game name="feversos">
+		<description>Fever SOS (World, 98/09/25 VER)</description>
+		<year>1998</year>
+		<manufacturer>Cave (Nihon System license)</manufacturer>
+		<rom name="cv01-u19.bin" size="4194304" crc="5f5514da" sha1="53f27364aee544572a82649c9ff29bacc642b732"/>
+		<rom name="cv01-u25.bin" size="4194304" crc="a6f6a95d" sha1="e1eb45cb5d0e6163edfd9d830633b913fb53c6ca"/>
+		<rom name="cv01-u26.bin" size="4194304" crc="32edb62a" sha1="3def74e1316b80cc25a8c3ac162cd7bcb8cc807c"/>
+		<rom name="cv01-u49.bin" size="2097152" crc="d21cdda7" sha1="cace4650de580c3c4a037f1f5c32bfc1846b383c"/>
+		<rom name="cv01-u50.bin" size="2097152" crc="7a344417" sha1="828bd8f95d2fcc34407e17629ccafc904a4ea12d"/>
+	</game>
+	<game name="futari10" cloneof="futari15" romof="futari15">
+		<description>Mushihime-Sama Futari Ver 1.0 (Japan, 2006/10/23 MASTER VER.)</description>
+		<year>2006</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="futari10_u4" size="2097152" crc="b127dca7" sha1="e1f518bc72fc1cdf69aefa89eafa4edaf4e84778"/>
+		<rom name="futari10_u2" size="138412032" crc="78ffcd0c" sha1="0e2937edec15ce3f5741b72ebd3bbaaefffb556e"/>
+		<rom name="u23" merge="u23" size="4194304" crc="39f1e1f4" sha1="53d12f59a56df35c705408c76e6e02118da656f1"/>
+		<rom name="u24" merge="u24" size="4194304" crc="c631a766" sha1="8bb6934a2f5b8a9841c3dcf85192b1743773dd8b"/>
+	</game>
+	<game name="futari15">
+		<description>Mushihime-Sama Futari Ver 1.5 (Japan, 2006/12/8.MASTER VER. 1.54.)</description>
+		<year>2006</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="futari15_u4" size="2097152" crc="e8c5f128" sha1="45fb8066fdbecb83fdc2e14555c460d0c652cd5f"/>
+		<rom name="futari15_u2" size="138412032" crc="b9eae1fc" sha1="410f8e7cfcbfd271b41fb4f8d049a13a3191a1f9"/>
+		<rom name="u23" size="4194304" crc="39f1e1f4" sha1="53d12f59a56df35c705408c76e6e02118da656f1"/>
+		<rom name="u24" size="4194304" crc="c631a766" sha1="8bb6934a2f5b8a9841c3dcf85192b1743773dd8b"/>
+	</game>
+	<game name="futaribl">
+		<description>Mushihime-Sama Futari Black Label - Another Ver (World, 2009/11/27 INTERNATIONAL BL)</description>
+		<year>2007</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="futaribli_u4" size="2097152" crc="1971dd16" sha1="e75993f2978cbaaf925b4b8bb33d094a5a7cebf0"/>
+		<rom name="futariblk_u2" size="138412032" crc="08c6fd62" sha1="e1fc386b2b0e41906c724287cbf82304297e0150"/>
+		<rom name="u23" size="4194304" crc="39f1e1f4" sha1="53d12f59a56df35c705408c76e6e02118da656f1"/>
+		<rom name="u24" size="4194304" crc="c631a766" sha1="8bb6934a2f5b8a9841c3dcf85192b1743773dd8b"/>
+	</game>
+	<game name="futariblj" cloneof="futaribl" romof="futaribl">
+		<description>Mushihime-Sama Futari Black Label (Japan, 2007/12/11 BLACK LABEL VER)</description>
+		<year>2007</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="futariblk_u4" size="2097152" crc="b9467b6d" sha1="64782807fe69acb4ae028e36c5c689d8bd9b7857"/>
+		<rom name="futariblk_u2" merge="futariblk_u2" size="138412032" crc="08c6fd62" sha1="e1fc386b2b0e41906c724287cbf82304297e0150"/>
+		<rom name="u23" merge="u23" size="4194304" crc="39f1e1f4" sha1="53d12f59a56df35c705408c76e6e02118da656f1"/>
+		<rom name="u24" merge="u24" size="4194304" crc="c631a766" sha1="8bb6934a2f5b8a9841c3dcf85192b1743773dd8b"/>
+	</game>
+	<game name="guwange">
+		<description>Guwange (Japan, 1999 6/24 Master Ver 16:55)</description>
+		<year>1999</year>
+		<manufacturer>Cave (Atlus license)</manufacturer>
+		<rom name="gu-u0127.bin" size="524288" crc="f86b5293" sha1="f8b1cd77cc25328d5010889850e4b86c27d9e396"/>
+		<rom name="gu-u0129.bin" size="524288" crc="6c0e3b93" sha1="aaad6569b9a7b6f9a315062f9fedfc95851c1bc6"/>
+		<rom name="u0462.bin" size="4194304" crc="b3d75691" sha1="71d8dae92be1542a3cff50efeec0bf3c14ab59f5"/>
+		<rom name="u083.bin" size="8388608" crc="adc4b9c4" sha1="3f9fb004e19187bbfa87ddfe8cfc69740656a1bd"/>
+		<rom name="u082.bin" size="8388608" crc="3d75876c" sha1="705b8c2dbdc31e9516f429969f87988beec796d7"/>
+		<rom name="u086.bin" size="4194304" crc="188e4f81" sha1="626074d81782a6de0b52406331b4b8561d3e36f5"/>
+		<rom name="u085.bin" size="4194304" crc="a7d5659e" sha1="10abac022ebe106a3ca7186ff18ca2757f903033"/>
+		<rom name="eeprom-guwange.bin" size="128" crc="c3174959" sha1="29b5c94722756481e4f84bfd75dee15fdb5c8cf7"/>
+		<rom name="u101.bin" size="8388608" crc="0369491f" sha1="ca6b1345506f13a17c9bace01637d1f61a278644"/>
+		<rom name="u10102.bin" size="4194304" crc="e28d6855" sha1="7001a6e298c6a1fcceb79586bf5f4bf0f30027f6"/>
+		<rom name="u10103.bin" size="4194304" crc="0fe91b8e" sha1="8b71ebeef5e4d2b00fdaaab97776d74e1c96dc59"/>
+	</game>
+	<game name="ibara">
+		<description>Ibara (Japan, 2005/03/22 MASTER VER.., '06. 3. 7 ver.)</description>
+		<year>2005</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="ibara_u4" size="2097152" crc="d5fb6657" sha1="4b2c9057cc765054232f520ee1c93495bc6b301e"/>
+		<rom name="u2" size="138412032" crc="55840976" sha1="4982bdce84f9603adfed7a618f18bc80359ab81e"/>
+		<rom name="u23" size="4194304" crc="ee5e585d" sha1="7eeba4ee693060e927f8c46b16e39227c6a62392"/>
+		<rom name="u24" size="4194304" crc="f0aa3cb6" sha1="f9d137cd879e718811b2d21a0af2a9c6b7dca2f9"/>
+	</game>
+	<game name="ibarablk">
+		<description>Ibara Kuro Black Label (Japan, 2006/02/06. MASTER VER.)</description>
+		<year>2006</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="ibarablk_u4" size="2097152" crc="ee1f1f77" sha1="ac276f3955aa4dde2544af4912819a7ae6bcf8dd"/>
+		<rom name="ibarablk_u2" size="138412032" crc="5e46be44" sha1="bed5f1bf452f2cac58747ecabec3c4392566a3a7"/>
+		<rom name="u23" size="4194304" crc="a436bb22" sha1="0556e771cc02638bf8814315ba671c2d442594f1"/>
+		<rom name="u24" size="4194304" crc="d11ab6b6" sha1="2132191cbe847e2560423e4545c969f21f8ff825"/>
+	</game>
+	<game name="ket">
+		<description>Ketsui: Kizuna Jigoku Tachi (2003/01/01. Master Ver.)</description>
+		<year>2002</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="ketsui_v100.u38" size="2097152" crc="dfe62f3b" sha1="baa58d1ce47a707f84f65779ac0689894793e9d9"/>
+		<rom name="pgm_t01s.rom" size="2097152" crc="1a7123a0" sha1="cc567f577bfbf45427b54d6695b11b74f2578af3"/>
+		<rom name="cave_t04701w064.u19" size="8388608" crc="2665b041" sha1="fb1107778b66f2af0de77ac82e1ee2902f53a959"/>
+		<rom name="cave_a04701w064.u7" size="8388608" crc="5ef1b94b" sha1="f10dfa46e0a4d297c3a856aea5b49d648f98935c"/>
+		<rom name="cave_a04702w064.u8" size="8388608" crc="26d6da7f" sha1="f20e07a7994f41b5ed917f8b0119dc5542f3541c"/>
+		<rom name="cave_b04701w064.u1" size="8388608" crc="1bec008d" sha1="07d117dc2eebb35727fb18a7c563acbaf25a8d36"/>
+		<rom name="cave_m04701b032.u17" size="4194304" crc="b46e22d1" sha1="670853dc485942fb96380568494bdf3235f446ee"/>
+		<rom name="ket_defaults.nv" size="131072" crc="3ca892d8" sha1="67430df5217e453ae8140c5653deeadfad8fa684"/>
+	</game>
+	<game name="matsuri15">
+		<description>Mushihime-Sama Matsuri Ver 1.5 (Japan, 2011/5/23 CAVEMATSURI VER1.5)</description>
+		<year>2011</year>
+		<rom name="matsuri15_u4" size="2097152" crc="6af99f0e" sha1="e91b3a7c329a9ce66687b48a9f2e1a8ea7282cd5"/>
+		<rom name="matsuri15_u2" size="138412032" crc="fbc6f3c1" sha1="9967c56121a2886261026665d9f64978f2cb4dda"/>
+		<rom name="u23" size="4194304" crc="6dff634f" sha1="781042316fae904657326189b3b46e49a46ba675"/>
+		<rom name="u24" size="4194304" crc="f228b801" sha1="b9dd2a7462ccad4b20b8cd7eaefcdfd881dd413f"/>
+	</game>
+	<game name="mazinger">
+		<description>Mazinger Z (World)</description>
+		<year>1994</year>
+		<manufacturer>Banpresto / Dynamic Pl. Toei Animation</manufacturer>
+		<rom name="mzp-0.u24" size="524288" crc="43a4279f" sha1="2c17eb31040bb7f1554bc1c9a968eec5e72af097"/>
+		<rom name="mzp-1.924" size="524288" crc="db40acba" sha1="797a3046b6ab33773c5c4d6bb6d045ea60c1eb45"/>
+		<rom name="bp943a-4.u64" size="524288" crc="3fc7f29a" sha1="feb21b918243c0a03dfa4a80cc80b86be4f62680"/>
+		<rom name="bp943a-2.u56" size="2097152" crc="97e13959" sha1="c30b1093aacebafefcae701af767dd36fc55fac7"/>
+		<rom name="bp943a-3.u55" size="524288" crc="9c4957dd" sha1="e775605a01b6cadc318855ac046dad03c4fc5bb4"/>
+		<rom name="mazinger_world.nv" size="128" crc="4f6225c6" sha1="ed8e1c3ca9b961778cd317deb0dd8a0143eaab4f"/>
+		<rom name="bp943a-1.u60" size="2097152" crc="46327415" sha1="679d26caefa975569198fac550105c370e2be00d"/>
+		<rom name="bp943a-0.u63" size="2097152" crc="c1fed98a" sha1="c276505f80a49b129862966a19db507f97153e45"/>
+		<rom name="mzs.u21" size="131072" crc="c5b4f7ed" sha1="01f3cd1dd4045029260544e0e1c15dd08817012e"/>
+	</game>
+	<game name="mmpork">
+		<description>Muchi Muchi Pork! (Japan, 2007/ 4/17 MASTER VER.)</description>
+		<year>2007</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="u4" size="2097152" crc="d06cfa42" sha1="5707feb4b3e5265daf5926f38c38612b24106f1f"/>
+		<rom name="u2" size="138412032" crc="1ee961b8" sha1="81a2eba704ac1cf7fc44fa7c6a3f50e3570c104f"/>
+		<rom name="u23" size="4194304" crc="4a4b36df" sha1="5db5ce6fa47e5ca3263d4bd19315890c6d29df66"/>
+		<rom name="u24" size="4194304" crc="ce83d07b" sha1="a5947467c8f5b7c4b0ad8e32df2ee29b787e355f"/>
+	</game>
+	<game name="mushisam">
+		<description>Mushihime-Sama (Japan, 2004/10/12.MASTER VER.)</description>
+		<year>2004</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="mushisam_u4" size="2097152" crc="15321b30" sha1="d2cd714ff2299eeab6f9a7c219dfb559c8f98b45"/>
+		<rom name="mushisam_u2" size="138412032" crc="4f0a842a" sha1="33f3550ec676a7088b6348cd72c16cc6594afb84"/>
+		<rom name="u23" size="4194304" crc="138e2050" sha1="9e86489a4e65af5efb5495adf6d4b3e01d5b2816"/>
+		<rom name="u24" size="4194304" crc="e3d05c9f" sha1="130c3d62317da1729c85bd178bd51500edd73ada"/>
+	</game>
+	<game name="pgm" isbios="yes">
+		<description>PGM (Polygame Master) System BIOS</description>
+		<year>1997</year>
+		<manufacturer>IGS</manufacturer>
+		<rom name="pgm_m01s.rom" size="2097152" crc="45ae7159" sha1="d3ed3ff3464557fd0df6b069b2e431528b0ebfa8"/>
+		<rom name="pgm_p02s.u20" size="131072" crc="78c15fa2" sha1="885a6558e022602cc6f482ac9667ba9f61e75092"/>
+		<rom name="pgm_t01s.rom" size="2097152" crc="1a7123a0" sha1="cc567f577bfbf45427b54d6695b11b74f2578af3"/>
+	</game>
+	<game name="pinkswts">
+		<description>Pink Sweets: Ibara Sorekara (Japan, 2006/04/06 MASTER VER....)</description>
+		<year>2006</year>
+		<manufacturer>Cave (AMI license)</manufacturer>
+		<rom name="pinkswts_u4" size="2097152" crc="5d812c9e" sha1="db821ec3892fd150513749d64a8b60bf147f3275"/>
+		<rom name="pinkswts_u2" size="138412032" crc="a2fa5363" sha1="5be327534840871592df523ac82ee1927bd79d67"/>
+		<rom name="u23" size="4194304" crc="4b82d250" sha1="ee98dbc3f791efb6d58f3945bcb2044667ae7978"/>
+		<rom name="u24" size="4194304" crc="e93f0627" sha1="6f5ec0ade87f7fc42a58a8f125557a4d1f3f187d"/>
+	</game>
+	<game name="pinkswtssc" cloneof="pinkswts" romof="pinkswts">
+		<description>Pink Sweets: Suicide Club (2017/10/31 SUICIDECLUB VER., bootleg)</description>
+		<year>2017</year>
+		<manufacturer>bootleg (Four Horsemen)</manufacturer>
+		<rom name="suicideclub.u4" size="2097152" crc="5e03662f" sha1="b974204b8dcd55fc1b7775f7c1806150919caff3"/>
+		<rom name="suicideclub.u2" size="138412032" crc="32324608" sha1="cec1416c943520cb3f91eb295e2ba864a0db7d45"/>
+		<rom name="u23" merge="u23" size="4194304" crc="4b82d250" sha1="ee98dbc3f791efb6d58f3945bcb2044667ae7978"/>
+		<rom name="u24" merge="u24" size="4194304" crc="e93f0627" sha1="6f5ec0ade87f7fc42a58a8f125557a4d1f3f187d"/>
+	</game>
+</datafile>

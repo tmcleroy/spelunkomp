@@ -5,7 +5,7 @@ Unofficial native ports of 26 of Cave's arcade shooting games (31 versions), fro
 and Android. Each game's code is translated to C++ ahead of time and runs on the board's hardware written fresh,
 with its board's speed and slowdown, and training tools on top. You supply the games.
 
-**[Join me on Discord](https://discord.gg/FSC9GZ6nm)**
+**[Join me on Discord](https://discord.gg/cyVJBEgvbE)**
 
 <p align="center"><img src="docs/screenshots/titles.jpg" width="100%" alt="The title screens of all 26 games, as the port draws them (the other five versions share their titles): Mazinger Z, DonPachi, Air Gallet, DoDonPachi, Dangun Feveron, ESP Ra.De. and Guwange; DoDonPachi II, Dai-Ou-Jou and Black Label, Ketsui, Espgaluda, Mushihimesama and Ibara; Espgaluda II, Pink Sweets, Ibara Kuro Black Label, Futari 1.5, Muchi Muchi Pork! and Deathsmiles; Futari Black Label, Deathsmiles MegaBlack Label, Dai-Fukkatsu 1.5 and Black Label, Akai Katana and SaiDaiOuJou"></p>
 
@@ -14,7 +14,29 @@ with its board's speed and slowdown, and training tools on top. You supply the g
 > we're working on the rest. Not every game has been played through by hand, and the Android app has run only in
 > Android's emulator, not yet on a phone. Expect rough edges, and please [tell us what you find](#tell-us-what-is-different).
 
-## Accuracy at a glance
+## Slowdown accuracy
+
+Slowdown accuracy is this project's first priority. These games are played and scored with their slowdown, so every
+game runs at its board's speed, with its board's slowdown, by default; faster play is a choice in the menu. Against
+the other ways to play them today:
+
+- **The CV1000, against MAME, shmupmame and MiSTer.** On buffi's benchmark, run on a real board (below), the port's
+  mean error against the board is 0.7%: current MAME's is 7.5%, the CV1000 MiSTer core's (a test build) 9.5% and
+  shmupmame 5.4's 27.7%. The port also has the blitter's end-of-list interrupt, which the games use to decide when to
+  drop a frame; MAME's CV1000 never raises it.
+- **In play, the same scenes with the same inputs.** shmupmame is nowhere closer to a board than the port. In busy
+  play it slows down less than the boards: Mushihimesama's stage 3 is late 356 and 384 frames on two boards, 204 to
+  518 in the port (three routes) and 33 to 142 in shmupmame. With the per-game CPU settings players post for it,
+  it is late 2 to 15 times as often as the boards ([docs/BOARD-VIDEO.md](docs/BOARD-VIDEO.md#shmupmame-in-the-same-scenes-2026-11-23)).
+- **Cave's 68000 board.** The frame is the board's measured 57.44 Hz (MAME runs it at 57.55), and the 68000 runs to
+  the cycle. Run beside Cave's MiSTer core (with the sound chip timed as the core times it), DoDonPachi, Guwange,
+  ESP Ra.De. and Dangun Feveron keep every byte of memory the same at every frame compared, and drop the same frames.
+- **IGS's PGM.** The video memory's waits are within 0.5% of a real board's on 231 of 268 tests. Through each game's
+  heaviest slowdown, Ketsui, Espgaluda and Dai-Ou-Jou Black Label drop the same frames as the PGM MiSTer core.
+
+The details for every board are under [Accuracy](#accuracy).
+
+### The CV1000 benchmark
 
 buffi's [CV1000 benchmark](https://buffis.com/arcade/benchmarking-cv1000-pcb-vs-mame-and-mister/), run on a real
 board (an Ibara PCB) and in the port with its board's slowdown on, as it ships. The PCB, MiSTer and MAME columns are
@@ -73,6 +95,8 @@ The games' names are their owners' trademarks.
 - Each game's arcade ROM set, as a `.zip` or `.7z` named for the version (`mushisam.zip`, `futari15.7z`): each entry in the
   launcher takes its own version's set, which its page names. A game with several versions has an entry for each.
   MAME's split and merged sets work too: a clone's archive with its parent's (`ddpdfk.zip` for `ddpdfk10.zip`) beside it.
+  [`dat/spelunkomp.dat`](dat/spelunkomp.dat) lists every set and the files each game reads, with their sizes and checksums,
+  for a ROM manager (clrmamepro, ROMVault) to check your sets or rebuild them.
 - A keyboard, or one or two gamepads; on Android the screen's own controls until a gamepad is used: the game's
   buttons, and the ship moving as your finger moves anywhere else on the screen, from where the ship is (so it stays
   in sight), as some of Cave's own phone ports played. An on-screen stick instead is a setting away.
@@ -115,6 +139,9 @@ The games' names are their owners' trademarks.
   blitter, and the PGM's video memory, so the busy scenes slow down where a board does ([Accuracy](#accuracy)).
 - **Slow motion and frame advance** for study: down to 1/8 speed, or a frame at a time, the game's frames unchanged.
 - **Attract mode**: the game's own show on a loop, as a cabinet nobody is playing.
+- **A PC that only plays**: the launcher can open with the computer, full screen, straight into a game (or a random
+  one of your favourites), and restart or shut the computer down from the game's menu or the launcher's
+  top bar, so a stick is all it needs (the launcher's Start up card).
 - **The board's settings and autofire**: a game's own test-menu settings (difficulty, lives, extends) in a Board card on its page in the launcher,
   without the test menu, autofire for each button at 30, 20 or 15 shots a second, and a Rapid shot control with its
   pressed and let-go frames your own (the PC ports' Trigger time and Interval, for the super shot), online too.
@@ -138,7 +165,7 @@ Accuracy to the arcade board comes first, and it is on by default: each game run
 board's slowdown. Faster or smoother play is a choice in the menu. Where each board stands, measured against real
 boards and the FPGA cores made from them:
 
-- **The CV1000**: buffi's benchmark, on a real board, is under [Accuracy at a glance](#accuracy-at-a-glance): a mean
+- **The CV1000**: buffi's benchmark, on a real board, is under [The CV1000 benchmark](#the-cv1000-benchmark): a mean
   error of 0.7% against the board (current MAME's 7.5%, shmupmame 5.4's 27.7%). In play, against two Mushihimesama boards filmed at 60 pictures a second,
   stage 3 is late 303 frames on the port and 356 and 384 on the boards. A Futari Black Label board on video is late
   about 1.16 times as often as the port running the same 2007 Black Label program, on a busier route than the port's
@@ -163,7 +190,7 @@ number was measured, are in [docs/SLOWDOWN.md](docs/SLOWDOWN.md), [docs/BOARD-VI
 
 If a game feels or looks different from the board, we want to hear it, above all from strong players and from
 people who own the boards. [Open an issue](https://github.com/tmcleroy/spelunkomp/issues), or tell us on
-[Discord](https://discord.gg/FSC9GZ6nm), with:
+[Discord](https://discord.gg/cyVJBEgvbE), with:
 
 - the game, and the release version you played;
 - where: the stage, and the moment (a boss, a pattern, a stretch of slowdown);

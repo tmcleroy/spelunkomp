@@ -28,7 +28,7 @@ struct FnGame : NetGame {
     int mostAhead = Netplay::kMostAhead;
     std::function<void(std::vector<uint8_t> &)> keep;
     std::function<bool(const std::vector<uint8_t> &)> putBack;
-    std::function<void()> coming;
+    std::function<void()> coming, reset;
     std::function<void(int)> keepAt, back, drop;
     std::function<void(const uint16_t *, bool)> step;
     std::function<uint32_t()> hash;
@@ -40,6 +40,7 @@ struct FnGame : NetGame {
     void KeepState(std::vector<uint8_t> &out) override { keep(out); }
     bool PutBackState(const std::vector<uint8_t> &in) override { return putBack(in); }
     void MatchComing() override { coming(); }
+    void Reset() override { reset(); }
     int Feature(size_t index) const override { return index < features->size() ? (*features)[index] : 0; }
     void SetFeatureForNow(size_t index, int value) override {
         if (index < features->size()) {
@@ -126,6 +127,7 @@ public:
     static constexpr uint64_t kChatTicks = 6 * 60; // (how long a line of the chat stays)
 
     bool leaving = false; // (Esc in a match: "Leave the match?" over the game, which goes on)
+    bool resetAsked = false; // (... and R or a gamepad's X there: Reset game, taken by port/main.cpp, which asks Netplay::AskReset)
 
     // A key or button in a match: true if online play took it (the chat being typed, Esc's question). `leave` is set
     // when the player confirms leaving.
@@ -162,6 +164,11 @@ public:
                 leaving = false;
                 return true;
             }
+            if (code == SDL_SCANCODE_R || pad == SDL_GAMEPAD_BUTTON_WEST) {
+                resetAsked = true;
+                leaving = false;
+                return true;
+            }
             if (code == SDL_SCANCODE_ESCAPE || code == SDL_SCANCODE_BACKSPACE || pad == SDL_GAMEPAD_BUTTON_EAST ||
                 pad == SDL_GAMEPAD_BUTTON_START) {
                 leaving = false;
@@ -193,6 +200,13 @@ public:
         for (const std::string &heard : net.TakeHeard()) {
             chat.push_back({(name.empty() ? "Player " + std::to_string(2 - net.Local()) : name) + ": " + heard, tick + kChatTicks, false});
         }
+        while (chat.size() > 4) {
+            chat.erase(chat.begin());
+        }
+    }
+    // A line of the match itself in the chat's place ("Ann reset the game")
+    void Told(const std::string &text, uint64_t tick) {
+        chat.push_back({text, tick + kChatTicks, false});
         while (chat.size() > 4) {
             chat.erase(chat.begin());
         }
@@ -238,6 +252,7 @@ public:
         if (leaving) {
             hud.Text(0.5f, 0.40f, 0, "LEAVE THE MATCH?", 0xFF40FFFFu);
             hud.Text(0.5f, 0.46f, 0, "ENTER: LEAVE    ESC: STAY");
+            hud.Text(0.5f, 0.52f, 0, "R: RESET GAME (FOR BOTH)");
         }
         // (the chat: its last lines for a few seconds each, and how to chat as the match begins, or how to send)
         float y = 0.90f;

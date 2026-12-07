@@ -8,7 +8,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 
 namespace recomp {
 
@@ -16,7 +19,7 @@ using namespace text;
 
 namespace {
     // (after MenuRow's kinds, which the first page's rows keep)
-    enum { kRowSave, kRowLoad, kRowSlot, kRowSpeed, kRowAction, kRowQuit, kRowResume, kRowCommand, kRowPage, kRowFeature, kRowBack, kRowMute, kRowFavourites, kRowReset, kRowResetOptions, kRowNo, kRowYes };
+    enum { kRowSave, kRowLoad, kRowSlot, kRowSpeed, kRowAction, kRowQuit, kRowResume, kRowCommand, kRowPage, kRowFeature, kRowBack, kRowMute, kRowFavourites, kRowReset, kRowResetOptions, kRowNo, kRowYes, kRowRestart, kRowShutdown };
     constexpr unsigned kArrows = kMenuUp | kMenuDown | kMenuLeft | kMenuRight;
     enum { kValuePlain, kValueDim, kValueOn }; // (how a row's value is shown: Menu::Describe)
 } // namespace
@@ -38,6 +41,25 @@ unsigned MenuRepeat::Step(unsigned held) {
     m_held = held;
     return pressed;
 }
+
+namespace {
+    // The file the launcher reads after the game quits, to restart or shut down the computer: set by the launcher
+    // only while its Start up card offers it (else empty, and the rows are left out)
+    const char *PowerFile() {
+        const char *file = std::getenv("RECOMP_POWER_FILE");
+        return file && *file ? file : nullptr;
+    }
+
+    bool AskPower(bool restart) {
+        const char *file = PowerFile();
+        if (!file) {
+            return false;
+        }
+        std::ofstream out(std::filesystem::u8path(file), std::ios::trunc);
+        out << (restart ? "restart" : "shutdown") << "\n";
+        return static_cast<bool>(out.flush());
+    }
+} // namespace
 
 bool Menu::Favourites(size_t feature) const {
     return m_config.features[feature].favourites && !m_config.features[feature].choices.empty() && m_config.favourite &&
@@ -216,6 +238,16 @@ void Menu::Fill() {
                 case MenuRow::Resume: add({kRowResume, index, ""}); break;
                 case MenuRow::Reset: add({kRowReset, index, ""}); break;
                 case MenuRow::ResetOptions: add({kRowResetOptions, index, ""}); break;
+                case MenuRow::Restart:
+                    if (PowerFile()) {
+                        add({kRowRestart, index, ""});
+                    }
+                    break;
+                case MenuRow::Shutdown:
+                    if (PowerFile()) {
+                        add({kRowShutdown, index, ""});
+                    }
+                    break;
                 case MenuRow::Mute:
                     if (m_config.muted && m_config.setMuted) {
                         add({kRowMute, index, ""});
@@ -302,6 +334,7 @@ void Menu::Open() {
     m_listen = -1;
     m_slotEdit = false;
     m_confirm = false; // (asked again each time: never left open across a close)
+    m_powerArmed = -1;
     Fill(); // (on the page, and the row, it was closed on)
     m_open = true;
 }
@@ -314,6 +347,8 @@ Menu::Chosen Menu::Buttons(unsigned pressed) {
         return {};
     }
     m_note.clear();
+    m_powerWas = m_powerArmed; // (any other press puts Restart and Shut down down again)
+    m_powerArmed = -1;
     if (m_confirm && (pressed & (kMenuBack | kMenuLeft))) {
         EndConfirm(); // (Back and Left: No)
         return {};
@@ -428,6 +463,20 @@ Menu::Chosen Menu::RowButtons(unsigned pressed) {
     case kRowAction: return {Chosen::Action, m_first[row.index].id};
     case kRowQuit: return {Chosen::Quit, 0};
     case kRowReset: return {Chosen::Reset, 0};
+    case kRowRestart:
+    case kRowShutdown:
+        // (asked a second time, as Quit is: the game is closed, then the computer)
+        if (m_powerWas == row.kind) {
+            if (AskPower(row.kind == kRowRestart)) {
+                return {Chosen::Quit, 0};
+            }
+            m_note = Tr("The launcher could not be told. Quit the game and use the launcher's Start up card.");
+            break;
+        }
+        m_powerArmed = row.kind;
+        m_note = row.kind == kRowRestart ? i18n::TrFormat("{} again to quit the game and restart the computer.", {Tr(m_config.confirmName)})
+                                         : i18n::TrFormat("{} again to quit the game and shut down the computer.", {Tr(m_config.confirmName)});
+        break;
     case kRowResetOptions:
         // (asked first: a booby trap otherwise, next to Reset game)
         m_confirm = true;
@@ -533,6 +582,14 @@ void Menu::Describe(const Row &row, std::string &title, std::string &value, int 
     case kRowQuit:
         title = Tr("Quit game");
         rowDescription = Tr("Closes the game.");
+        break;
+    case kRowRestart:
+        title = Tr("Restart the computer");
+        rowDescription = Tr("Closes the game, then the launcher restarts the computer. Asks for a second press.");
+        break;
+    case kRowShutdown:
+        title = Tr("Shut down the computer");
+        rowDescription = Tr("Closes the game, then the launcher shuts the computer down. Asks for a second press.");
         break;
     case kRowCommand: {
         const MenuCommand &command = m_config.commands[row.index];
@@ -709,6 +766,8 @@ void Menu::Draw(uint32_t *pixels, int width, int height) const {
             canvas.Fill(x, y + (kDivider * d - d) / 2, inner, d, {255, 255, 255, 70});
             y += kDivider * d;
         }
+        // (the computer's Restart and Shut down: their words red)
+        const bool power = m_rows[i].kind == kRowRestart || m_rows[i].kind == kRowShutdown;
         if (selected) {
             canvas.Fill(px + pad / 2, y, panelWidth - pad, rowHeight, {255, 255, 255, 40});
         }
@@ -722,7 +781,7 @@ void Menu::Draw(uint32_t *pixels, int width, int height) const {
         const float ty = y + (rowHeight - (m_compact ? 8 : 7) * big) / 2;
         // (a title too long for the panel even at the smallest dot, the window very narrow: in the small letters)
         const float titleDot = TextWidth(title.c_str(), big) <= inner ? big : d;
-        canvas.Text(x, titleDot < big ? ty + 4 * d : ty, titleDot, 0, white, title.c_str());
+        canvas.Text(x, titleDot < big ? ty + 4 * d : ty, titleDot, 0, power ? Color{255, 140, 128, 255} : white, title.c_str());
         if (!value.empty()) {
             // (a value too long for the room beside the title: in the small letters, and cut short if even
             // those do not fit)
@@ -847,6 +906,8 @@ void Menu::FillTabbed() {
         case MenuRow::Pages:
             return std::any_of(m_config.commands.begin(), m_config.commands.end(), [](const MenuCommand &c) { return c.category.empty(); });
         case MenuRow::Resume: return false; // (the command row's)
+        case MenuRow::Restart:
+        case MenuRow::Shutdown: return PowerFile() != nullptr;
         default: return true;
         }
     };
@@ -909,6 +970,8 @@ void Menu::FillTabbed() {
             case MenuRow::Quit: add({kRowQuit, index, ""}); break;
             case MenuRow::Reset: add({kRowReset, index, ""}); break;
             case MenuRow::ResetOptions: add({kRowResetOptions, index, ""}); break;
+            case MenuRow::Restart: add({kRowRestart, index, ""}); break;
+            case MenuRow::Shutdown: add({kRowShutdown, index, ""}); break;
             case MenuRow::Page: add({kRowPage, index, row.title}); break;
             case MenuRow::Pages:
                 for (size_t i = 0; i < m_config.commands.size(); i++) {
@@ -1012,6 +1075,8 @@ Menu::Chosen Menu::ButtonsTabbed(unsigned pressed) {
         return {};
     }
     m_note.clear();
+    m_powerWas = m_powerArmed; // (any other press puts Restart and Shut down down again)
+    m_powerArmed = -1;
     const int armed = m_armed;
     m_armed = -1;
     // (the command row's Slot taken up, its Confirm: Left and Right go through the slots, any other button puts it down)
@@ -1804,7 +1869,9 @@ void Menu::DrawTabbed(uint32_t *pixels, int width, int height) const {
         const bool changed = isFeature && Changed(row.index);
         const bool toggle = (isFeature && m_config.features[row.index].choices.empty()) || row.kind == kRowMute;
         const bool choice = (isFeature && !toggle) || row.kind == kRowSpeed || row.kind == kRowSlot || row.kind == kRowFavourites;
-        const bool danger = row.kind == kRowResetOptions || row.kind == kRowQuit || row.kind == kRowYes;
+        // (the computer's Restart and Shut down too: their words red, as Reset all options' are)
+        const bool danger = row.kind == kRowResetOptions || row.kind == kRowQuit || row.kind == kRowYes || row.kind == kRowRestart ||
+                            row.kind == kRowShutdown;
         Color ink = danger ? look.danger : look.textColor;
         if (focused && crt) {
             canvas.Fill(listX, y, listWidth, h, look.focusFill);

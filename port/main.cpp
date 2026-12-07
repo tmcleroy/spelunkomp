@@ -25,6 +25,7 @@
 #include "../machine/read_file.h"
 #include "../machine/board.h"
 #include "../recomp-common/arcade_screen.h"
+#include "../recomp-common/borderless.h"
 #include "../recomp-common/crt_picture.h"
 #include "../recomp-common/hotkey.h"
 #include "../recomp-common/menu.h"
@@ -48,6 +49,7 @@
 #include "i18n.h"
 #include "online.h"
 #include "png_write.h"
+#include "replay_file.h"
 #include "shading.h"
 #include "sound_filter.h"
 #include "gadgets.h"
@@ -129,7 +131,11 @@ constexpr const char *kInLauncher[] = {
     "screen", "menu_orientation", "scanline_direction",                                  // how the monitor stands
     "slowdown", "boot", "keep_awake",                                                    // how the game starts and runs
     "scene_clip_length",                                                                 // export sizes
+    "display_borderless",                                                                // how full screen is made
 };
+// ... and those both have: the shader, chosen in the menu while playing and on the launcher's Settings page, where
+// Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there)
+constexpr const char *kInBoth[] = {"shader"};
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
@@ -177,6 +183,12 @@ std::vector<recomp::FeatureInfo> ArcadeFeatures() {
                     std::vector<std::string>(std::begin(kCrtOutputNames), std::end(kCrtOutputNames))});
     list.push_back({"crt_display", "Arcade monitor", "CRT screen", kCrtScreenDescription, kFeatureLauncherOnly,
                     std::vector<std::string>(std::begin(kCrtScreenNames), std::end(kCrtScreenNames))});
+#ifndef __ANDROID__
+    // (the Display page's Full screen as: recomp-common/borderless.h; set on the launcher (kInLauncher), not on a phone)
+    static const std::string borderless = BorderlessDescription("F11 and Alt+Enter", true);
+    list.push_back({kBorderlessFeature, "Display", kBorderlessName, borderless.c_str(), 0,
+                    std::vector<std::string>(std::begin(kBorderlessChoices), std::end(kBorderlessChoices))});
+#endif
     return list;
 }
 
@@ -296,11 +308,26 @@ OwnShaderFolders OwnShaderFoldersOf(const std::string &settingsPath) {
     return {recomp::shaders::GameFolder(folder), recomp::shaders::SharedFolder(folder, kLauncherName)};
 }
 
+// The port's own shaders: beside the program, or in a macOS app its Resources; SPELUNK_SHADERS for another folder
+std::filesystem::path BuiltInShaders() {
+    namespace fs = std::filesystem;
+    if (const char *folder = getenv("SPELUNK_SHADERS")) {
+        return fs::path(folder);
+    }
+    std::error_code error;
+    const char *base = SDL_GetBasePath();
+    const fs::path program = base ? fs::path(base) : fs::path(".");
+    for (const fs::path &at : {program / "shaders", program / ".." / "Resources" / "shaders"}) {
+        if (fs::is_directory(at, error)) {
+            return at;
+        }
+    }
+    return program / "shaders";
+}
+
 // The preset file the Shader feature's choice `value` names; "" for none (Off; or Your own with none, and `why`).
 // Your own: the player's preset named `own` ("": the first found), in this game's shaders folder or the shared one
 std::string ShaderPreset(int value, const std::string &settingsPath, const std::string &own, std::string &why) {
-    namespace fs = std::filesystem;
-    std::error_code error;
     why.clear();
     if (value == kYourOwnShader) {
         const OwnShaderFolders folders = OwnShaderFoldersOf(settingsPath);
@@ -315,18 +342,26 @@ std::string ShaderPreset(int value, const std::string &settingsPath, const std::
     if (value < 1 || entry >= static_cast<int>(std::size(kShaderPresets))) {
         return "";
     }
-    // (beside the program, or in a macOS app its Resources; SPELUNK_SHADERS for another folder)
-    if (const char *folder = getenv("SPELUNK_SHADERS")) {
-        return (fs::path(folder) / kShaderPresets[entry]).string();
+    return (BuiltInShaders() / kShaderPresets[entry]).string();
+}
+
+// A preset made for RetroArch's folders (a pack whose paths lead to RetroArch's shaders_slang, as Retro Crisis'),
+// drawn from where the player put it: its files looked for in the player's shaders folders, then the port's own
+// (recomp-common own_shaders.h's Resolve). `why`: the first one found nowhere.
+std::string ResolvedPreset(const std::string &file, const std::string &settingsPath, std::string &why) {
+    why.clear();
+    if (file.empty()) {
+        return file;
     }
-    const char *base = SDL_GetBasePath();
-    const fs::path program = base ? fs::path(base) : fs::path(".");
-    for (const fs::path &at : {program / "shaders", program / ".." / "Resources" / "shaders"}) {
-        if (fs::exists(at / kShaderPresets[entry], error)) {
-            return (at / kShaderPresets[entry]).string();
-        }
+    const OwnShaderFolders folders = OwnShaderFoldersOf(settingsPath);
+    std::string missing;
+    const std::filesystem::path made =
+        recomp::shaders::Resolve(recomp::shaders::PathOf(file), {folders.shared, folders.game, BuiltInShaders()}, missing);
+    if (!missing.empty()) {
+        why = recomp::i18n::TrFormat("{} wasn't found. A pack made for RetroArch needs RetroArch's slang-shaders in the shaders folder too",
+                                     {missing});
     }
-    return (program / "shaders" / kShaderPresets[entry]).string();
+    return recomp::shaders::Utf8(made);
 }
 
 // What the frontend reads the host's devices into, when the game asks
@@ -533,6 +568,7 @@ int main(int argc, char **argv) {
     // or played from FRAME: checks)
     std::string replayRecordFile, replayPlayFile;
     uint64_t replayRecordAt = 0, replayPlayAt = 0;
+    bool replayAtLaunch = false; // (--replay FILE: the player has played nothing yet, so nothing of theirs is written first)
     struct Held {
         uint64_t from, count;
         uint32_t bits;
@@ -568,7 +604,8 @@ int main(int argc, char **argv) {
             // the autofire is the Controllers page's: launcher/src/description.cpp)
             std::vector<recomp::FeatureInfo> list = AllFeatures();
             for (recomp::FeatureInfo &f : list) {
-                if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; })) {
+                if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; }) ||
+                    std::any_of(std::begin(kInBoth), std::end(kInBoth), [&f](const char *name) { return f.name == name; })) {
                     f.flags |= recomp::kFeatureLauncher;
                 }
             }
@@ -616,6 +653,10 @@ int main(int argc, char **argv) {
             inputLog = argv[++i];
         } else if (a == "--state-log" && i + 1 < argc) {
             stateLog = argv[++i];
+        } else if (a == "--replay" && i + 1 < argc) {
+            replayPlayAt = 1; // (the launcher's Tools tab, Watch: a replay file played from the start, nothing played before it)
+            replayPlayFile = argv[++i];
+            replayAtLaunch = true;
         } else if ((a == "--record-replay" || a == "--play-replay") && i + 1 < argc) {
             const std::string v = argv[++i];
             (a == "--record-replay" ? replayRecordAt : replayPlayAt) = strtoull(v.substr(0, v.find(':')).c_str(), nullptr, 0);
@@ -896,6 +937,27 @@ int main(int argc, char **argv) {
     // The arcade monitor (recomp-common/arcade_screen.h): the window's full screen in the board's mode, the frames
     // synced to the screen's refreshes there with a frame delay, and the desktop's mode put back at the end
     recomp::sdl::ArcadeScreen arcade(kArcadeBoard);
+    // Full screen as the Display page's "Full screen as" says: SDL's full screen, or a window with no edges as large as
+    // the screen (recomp-common/borderless.h). Never with the arcade monitor's modes, which always take the screen over
+    recomp::sdl::BorderlessWindow borderless;
+    auto isFullScreen = [&](SDL_Window *w) { return borderless.IsFullScreen(w); };
+#ifdef __ANDROID__
+    auto goFullScreen = [&](SDL_Window *, bool) {}; // (a phone: its one screen, full)
+    auto borderlessChosen = [&]() { return false; };
+#else
+    auto borderlessChosen = [&]() {
+        const size_t at = FeatureIndex(recomp::sdl::kBorderlessFeature);
+        return at < features.size() && features[at] == 1 && arcadeChoices().mode == recomp::sdl::ArcadeMode::Off;
+    };
+    // Full screen (`full`) or a window again, either way as chosen now; the arcade mode given or taken back with it
+    auto goFullScreen = [&](SDL_Window *w, bool full) {
+        borderless.Go(w, full, borderlessChosen(), recomp::sdl::BorderlessWindow::DisplayOf(w), [&](SDL_Window *at, bool entering) {
+            if (entering || recomp::sdl::SwitchresActive()) {
+                arcade.SetFullscreen(at, arcadeChoices(), entering); // (a window again: the desktop's own mode back)
+            }
+        });
+    };
+#endif
 
     // The EEPROM (the game's settings and scores): from the saves folder when there, written back when it changes
     const std::string eepromPath = savesFolder.empty() ? std::string() : savesFolder + "/eeprom.bin";
@@ -1098,9 +1160,11 @@ int main(int argc, char **argv) {
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, h);
         // (an arcade resolution: made a window, given its mode, then made full screen; with the CRT output on, always full
         // screen on it: a window there would be larger than its few lines)
+        // (a borderless window: made a window, then made to cover the screen)
         const recomp::sdl::ArcadeChoices choices = arcadeChoices();
         full = full || choices.mode != recomp::sdl::ArcadeMode::Off;
-        const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off;
+        const bool covered = full && borderlessChosen();
+        const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off && !covered;
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (fullNow ? SDL_WINDOW_FULLSCREEN : 0) |
                                   (opengl ? SDL_WINDOW_OPENGL : 0) | (getenv("SPELUNK_HIDDEN_WINDOW") || hiddenWindow ? SDL_WINDOW_HIDDEN : 0));
@@ -1109,8 +1173,15 @@ int main(int argc, char **argv) {
 #ifndef __ANDROID__
         SetWindowIcon(made); // (assets/icon: the task bar's, the dock's, a Linux desktop's)
         if (made) {
-            arcade.SetFullscreen(made, choices, full);
-            if (full && !fullNow) {
+            arcade.SetFullscreen(made, choices, full && !covered);
+            if (covered) {
+                // (made again, for or without a shader: as large as the screen again, where it was before kept)
+                if (borderless.On()) {
+                    recomp::sdl::BorderlessWindow::Cover(made, recomp::sdl::BorderlessWindow::DisplayOf(made));
+                } else {
+                    goFullScreen(made, true);
+                }
+            } else if (full && !fullNow) {
                 SDL_SetWindowFullscreen(made, true);
                 SDL_SyncWindow(made);
             }
@@ -1141,6 +1212,11 @@ int main(int argc, char **argv) {
             fprintf(stderr, "shader: %s; the picture is drawn without it\n", why.c_str());
             shaderProblem = recomp::i18n::TrFormat("No shader: {}", {why});
             file.clear();
+        }
+        file = ResolvedPreset(file, settingsPath, why);
+        if (!why.empty()) {
+            fprintf(stderr, "shader: %s: %s\n", file.c_str(), why.c_str());
+            shaderProblem = recomp::i18n::TrFormat("Your own shader: {}", {why});
         }
         return file;
     };
@@ -1286,7 +1362,7 @@ int main(int argc, char **argv) {
         int x = 0, y = 0, w = 0, h = 0;
         SDL_GetWindowPosition(window, &x, &y);
         SDL_GetWindowSize(window, &w, &h);
-        const bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+        const bool full = isFullScreen(window);
         SDL_DestroyWindow(window);
         window = makeWindow(opengl, x, y, w, h, full);
         return window != nullptr;
@@ -1535,7 +1611,7 @@ int main(int argc, char **argv) {
         }
         shapeTurn = turn;
         shapeAspect = aspect;
-        if (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)) {
+        if (isFullScreen(window) || (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED)) {
             return; // (full screen: the picture placed in it anew, as large as Scaling allows)
         }
         int w = 0, h = 0, x = 0, y = 0;
@@ -1809,7 +1885,7 @@ int main(int argc, char **argv) {
     };
     // A replay file: this header, when it was written, its frames and its body's size, then the body (the kept
     // features, the board's state, the frames, the end's hash, the check's blocks: kReplayBlock) compressed; the first part alone says what is in a slot
-    const std::string replayHeader = "spelunkomp replay 4 " + stateHeader; // (a board state's layout of another build: not this one's)
+    const std::string replayHeader = port::kReplayMagic + stateHeader; // (a board state's layout of another build: not this one's)
     struct ReplayInfo {
         bool ours = false; // (this game's and build's)
         int64_t when = 0;  // (time_t)
@@ -1837,9 +1913,21 @@ int main(int argc, char **argv) {
         head.resize(fread(head.data(), 1, head.size(), f));
         fclose(f);
         Archive ar(head, false);
-        const ReplayInfo info = replayInfoOf(ar);
+        ReplayInfo info = replayInfoOf(ar);
         if (!info.ours) {
-            return std::to_string(slot) + "  (another version)";
+            // (0.9.0-beta.1's, format 2, still played: its length read past its state, its time the file's own)
+            port::ReplayFileHead old;
+            if (!port::ReadReplayFileHead(replayPath(slot), old) || old.version != 2 || old.stateHeader != stateHeader) {
+                return std::to_string(slot) + "  (another version)";
+            }
+            info.frames = old.frames;
+            std::error_code error;
+            const auto written = std::filesystem::last_write_time(std::filesystem::path(std::u8string(
+                                     reinterpret_cast<const char8_t *>(replayPath(slot).data()), replayPath(slot).size())),
+                                                                  error);
+            info.when = error ? 0
+                              : static_cast<int64_t>(std::time(nullptr)) -
+                                    std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - written).count();
         }
         const int seconds = static_cast<int>(info.frames * std::chrono::duration<double>(Hw::kFrameTime).count());
         char words[64];
@@ -3136,33 +3224,55 @@ int main(int argc, char **argv) {
         }
         Archive ar(data, false);
         const ReplayInfo info = replayInfoOf(ar);
-        std::vector<uint8_t> packed;
-        ar.Vec(packed);
-        // (a body of a size no replay has, from a file damaged, say: not made room for)
-        if (!ar.Ok() || !info.ours || info.bodySize > (uint64_t(1) << 31)) {
-            return false;
-        }
-        std::vector<uint8_t> body(static_cast<size_t>(info.bodySize));
-        uLongf bodySize = static_cast<uLongf>(body.size());
-        if (uncompress(body.data(), &bodySize, packed.data(), static_cast<uLong>(packed.size())) != Z_OK || bodySize != body.size()) {
-            return false;
-        }
-        Archive bodyAr(body, false);
         ReplayRun run;
         std::vector<char> text;
-        bodyAr.Vec(text);
-        bodyAr.Vec(run.state);
-        bodyAr.Vec(run.frames);
-        bodyAr.Pod(run.endHash);
-        bodyAr.Vec(run.blocks);
-        bodyAr.Vec(run.table);
-        if (!bodyAr.Ok() || !scores.Fits(run.table)) {
-            return false;
+        if (info.ours) {
+            std::vector<uint8_t> packed;
+            ar.Vec(packed);
+            // (a body of a size no replay has, from a file damaged, say: not made room for)
+            if (!ar.Ok() || info.bodySize > (uint64_t(1) << 31)) {
+                return false;
+            }
+            std::vector<uint8_t> body(static_cast<size_t>(info.bodySize));
+            uLongf bodySize = static_cast<uLongf>(body.size());
+            if (uncompress(body.data(), &bodySize, packed.data(), static_cast<uLong>(packed.size())) != Z_OK || bodySize != body.size()) {
+                return false;
+            }
+            Archive bodyAr(body, false);
+            bodyAr.Vec(text);
+            bodyAr.Vec(run.state);
+            bodyAr.Vec(run.frames);
+            bodyAr.Pod(run.endHash);
+            bodyAr.Vec(run.blocks);
+            bodyAr.Vec(run.table);
+            if (!bodyAr.Ok() || !scores.Fits(run.table)) {
+                return false;
+            }
+        } else {
+            // (0.9.0-beta.1's, format 2: the same body uncompressed after its header, without the check's blocks, so
+            // checked only at its end, as it was then)
+            Archive old(data, false);
+            uint64_t length = 0;
+            old.Pod(length);
+            std::string header(length < 256 ? length : 0, ' ');
+            old.Bytes(header.data(), header.size());
+            old.Vec(text);
+            old.Vec(run.state);
+            old.Vec(run.frames);
+            old.Pod(run.endHash);
+            old.Vec(run.table);
+            if (!old.Ok() || header != port::kReplayMagicV2 + stateHeader || !scores.Fits(run.table)) {
+                return false;
+            }
         }
-        // (the player's own EEPROM, flash and scores written as they are, before the replay's are on the board)
-        saveKept();
-        saveFlash(true);
-        saveScores();
+        // (the player's own EEPROM, flash and scores written as they are, before the replay's are on the board; started to
+        // watch one, --replay, nothing has been played yet, and the board's score RAM is not the game's table yet)
+        if (!replayAtLaunch) {
+            saveKept();
+            saveFlash(true);
+            saveScores();
+        }
+        replayAtLaunch = false;
         std::vector<uint8_t> before; // (kept as it is first, so a state that does not read leaves the game as it was)
         Archive keep(before, true);
         hw.BeforeSave();
@@ -3296,6 +3406,7 @@ int main(int argc, char **argv) {
     uint64_t tick = 0;
     auto next = std::chrono::steady_clock::now(); // (when the next frame is due)
     bool netCoinHeld = false;
+    int netResetsSeen = 0; // (Netplay::Resets, as far as the chat has said)
     int netCoinFrames = 0;
     port::FnGame netGame;
     netGame.id = gameId;
@@ -3351,6 +3462,13 @@ int main(int argc, char **argv) {
             setHostRow(false);
         }
         resetBoard();
+    };
+    // (Reset game, either player's, from Esc's question: both sides at the same frame, from the same board made anew and
+    // run to the title as a match begins; Netplay::AskReset)
+    netGame.reset = [&]() {
+        resetBoard();
+        bootUnseen(net.get());
+        localIn = false;
     };
     netGame.keepAt = [&](int which) { hw.NetKeep(which); };
     netGame.back = [&](int which) { hw.NetBack(which); };
@@ -3916,6 +4034,10 @@ int main(int argc, char **argv) {
                 if (netOn) {
                     bool leave = false;
                     netScreen.Event(e, *net, window, tick, leave);
+                    if (netScreen.resetAsked) {
+                        netScreen.resetAsked = false;
+                        net->AskReset();
+                    }
                     if (leave && hostedFromMenu) {
                         backToSolo(false); // (a match hosted from the menu: the player's game goes on alone)
                     } else if (leave) {
@@ -3982,7 +4104,7 @@ int main(int argc, char **argv) {
                 if (shading) {
                     shading->Wait();
                 }
-                SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+                goFullScreen(window, !isFullScreen(window));
             } else if (e.type == SDL_EVENT_KEY_DOWN && keyBound(e.key.scancode)) {
                 // (a key the player has given to the game does only that)
             } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_P) {
@@ -4083,8 +4205,29 @@ int main(int argc, char **argv) {
             shaderProblem.clear();
         }
         followShape();
-        // (the Arcade monitor page's screen or resolution changed: the menu can put them back to off)
-        arcade.Follow(window, arcadeChoices());
+#ifndef __ANDROID__
+        // (the Arcade monitor page's screen or resolution, or the Display page's Full screen as, changed: the menu can put
+        // the first back to off; the window to that screen, full screen in that mode: ArcadeScreen::Follow's work, with the
+        // borderless window too)
+        {
+            static recomp::sdl::ArcadeChoices shown = arcadeChoices();
+            static bool shownBorderless = borderlessChosen();
+            const recomp::sdl::ArcadeChoices now = arcadeChoices();
+            if (now.screen != shown.screen || now.mode != shown.mode || now.switchres != shown.switchres || now.monitor != shown.monitor ||
+                borderlessChosen() != shownBorderless) {
+                const bool full = isFullScreen(window);
+                goFullScreen(window, false);
+                if (now.screen != shown.screen) {
+                    recomp::sdl::CentreOnScreen(window, now.screen);
+                }
+                arcade.SetFullscreen(window, now, false); // (the mode kept for full screen; a mode Switchres made taken back)
+                goFullScreen(window, full);
+                SDL_SyncWindow(window);
+                shown = now;
+                shownBorderless = borderlessChosen();
+            }
+        }
+#endif
         if (!running) {
             break;
         }
@@ -4187,6 +4330,7 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "online: %s\n", why.c_str());
             } else if (state > 0) {
                 netOn = true;
+                netResetsSeen = 0;
                 netGuest = !net->Hosting();
                 bootUnseen(net.get()); // (straight to the title, as the host has it: both sides alike)
                 localIn = false;
@@ -4569,6 +4713,13 @@ int main(int argc, char **argv) {
             hw.Sound().insert(hw.Sound().end(), aheadKept.took.sound.begin(), aheadKept.took.sound.end());
         } else if (netOn) {
             net->Frame(netGame, netControls()); // (online: rollback first if a guess was wrong, then the frame: netGame.step)
+            if (net->Resets() != netResetsSeen) {
+                // (Reset game was done before this frame, on both sides alike: who asked, said where the chat is)
+                netResetsSeen = net->Resets();
+                const std::string by = net->Name(net->ResetBy());
+                netScreen.Told((by.empty() ? "Player " + std::to_string(net->ResetBy() + 1) : by) + " reset the game", tick);
+                fprintf(stderr, "online: player %d reset the game\n", net->ResetBy() + 1);
+            }
             lateFrame = netLate;
         } else {
         // (a replay file begun, ended or played as asked, with the board as the game's own frame left it; then where

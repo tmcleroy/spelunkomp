@@ -9,10 +9,14 @@
 #include "../../port/bindings.h"
 #include "../../port/i18n.h"
 #include "../../port/netplay.h"
+#include "../../port/replay_file.h"
 #include "../../runtime/own_shader.h"
 #include "../../runtime/romset.h"
 
 #include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
 #include <deque>
 #include <filesystem>
 #include <sstream>
@@ -21,6 +25,59 @@
 #include <vector>
 
 namespace {
+
+#ifdef LAUNCHER_COLLECTION
+// The replays a game recorded (Capture > Replays: replay1.bin to replay99.bin in its saves folder, and those kept with
+// Keep replay in its exports/replays), for the Tools tab
+std::vector<launcher::SavedReplay> RecordedReplays(const std::filesystem::path &saves) {
+    std::vector<launcher::SavedReplay> list;
+    auto add = [&](const std::filesystem::path &path, const std::string &where) {
+        port::ReplayFileHead head;
+        if (!port::ReadReplayFileHead(path.string(), head)) {
+            return;
+        }
+        launcher::SavedReplay one;
+        one.path = path;
+        one.when = head.when;
+        std::error_code error;
+        const auto written = std::filesystem::last_write_time(path, error);
+        if (!one.when && !error) {
+            // (C++17 has no other way from the file system's clock to the calendar's: recomp-common/scene_page.h)
+            one.when = static_cast<long long>(std::time(nullptr)) -
+                       std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - written).count();
+        }
+        const int seconds = static_cast<int>(head.seconds + 0.5);
+        char length[16];
+        std::snprintf(length, sizeof length, "%d:%02d", seconds / 60, seconds % 60);
+        char when[32] = "";
+        const std::time_t at = static_cast<std::time_t>(one.when);
+        if (const std::tm *local = one.when ? std::localtime(&at) : nullptr) {
+            std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", local);
+        }
+        one.detail = recomp::i18n::TrFormat("{}, {} long", {where, length});
+        if (*when) {
+            one.detail += std::string(" · ") + when;
+        }
+        list.push_back(std::move(one));
+    };
+    std::error_code error;
+    for (int slot = 1; slot <= 99; slot++) {
+        const std::filesystem::path path = saves / ("replay" + std::to_string(slot) + ".bin");
+        if (std::filesystem::is_regular_file(path, error)) {
+            add(path, recomp::i18n::TrFormat("Replay slot {}", {std::to_string(slot)}));
+        }
+    }
+    const std::filesystem::path kept = saves / "exports" / "replays";
+    if (std::filesystem::is_directory(kept, error)) {
+        for (const auto &entry : std::filesystem::directory_iterator(kept, error)) {
+            if (entry.is_regular_file(error) && entry.path().extension() == ".bin") {
+                add(entry.path(), recomp::i18n::Tr("Kept replay"));
+            }
+        }
+    }
+    return list;
+}
+#endif
 
 // A game's description, from its game.cfg
 launcher::Description describe_game(const char *config) {
@@ -223,7 +280,15 @@ const launcher::Collection &launcher::describe_collection() {
                     "pictures are made already is passed over. The titles can be the Library's pictures too: Filter & Sort > Pictures > Title "
                     "screen.",
                     "Make side art", nullptr, {"--make-side-art-here"}, 2, 2}};
+        // (the Tools tab's list of every game's saved scenes and clips, each opened in the diorama: port/scene.h)
+        c.scene_viewer = "diorama.html";
+        c.scenes_hint = "Save one in a game: the in-game menu's Capture tab has Save scene and Record clip (or Shift+F12). They open in "
+                        "your browser as 3D cut-outs, to turn, pull apart and photograph.";
 #endif
+        // (the Tools tab's list of every game's replays, each watched in its game: --replay)
+        c.replays = RecordedReplays;
+        c.replay_argument = "--replay";
+        c.replays_hint = "Record one in a game: the in-game menu's Capture tab has Record replay (or F8), in 99 replay slots of their own; Keep replay puts one in this list for good.";
         // (online play's lobby, every game's, and the waiting room: the service cps2recomp's ports use too, its lobby
         // and room kept apart by the protocol said, Netplay::kLobbyProtocol)
         static const std::string lobby = std::string(port::Netplay::kService) + "/v1/lobby?protocol=" + std::to_string(port::Netplay::kLobbyProtocol);
@@ -238,7 +303,7 @@ const launcher::Collection &launcher::describe_collection() {
                          "any of your games for others to join, or invite someone from the waiting room. A game's own page has its Online "
                          "card too, for a match with a code only the people you give it to know.";
         // (where the players talk: the Discord, at the top of the Online page)
-        c.community_url = "https://discord.gg/FSC9GZ6nm";
+        c.community_url = "https://discord.gg/cyVJBEgvbE";
         c.community_title = "Join us on Discord";
         c.community_detail = "Find players for a match, tell us what to fix or add, and hear about new versions first.";
         c.community_button = "Open Discord";
