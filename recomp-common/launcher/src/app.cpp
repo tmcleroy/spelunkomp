@@ -7984,12 +7984,13 @@ void App::top_bar(float width) {
     }
     // (the Start up card's Restart and shut down on: Shut down here too, at the right, always to hand; a second press
     // does it, and the ring or the mouse leaving it puts it down)
-    if (prefs_.get("launcher", "power_menu") == "1") {
-        const bool armed = power_armed_ == 3;
-        const char* label = armed ? Tr("Press again: shut down") : Tr("Shut down");
-        const ImVec2 text = ui::text_size(label, Font::Semibold, ui::size::kDetail);
-        const ImVec2 size(text.x + px(48), px(36));
-        const ImVec2 at = origin + ImVec2(right - px(12) - size.x, (height - size.y) / 2);
+    // (where there's room right of the tabs: in a narrow window, the Start up card's alone)
+    const bool armed = power_armed_ == 3;
+    const char* label = armed ? Tr("Press again: shut down") : Tr("Shut down");
+    const ImVec2 text = ui::text_size(label, Font::Semibold, ui::size::kDetail);
+    const ImVec2 size(text.x + px(48), px(36));
+    const ImVec2 at = origin + ImVec2(right - px(12) - size.x, (height - size.y) / 2);
+    if (prefs_.get("launcher", "power_menu") == "1" && at.x > x + px(16)) {
         ImGui::SetCursorScreenPos(at);
         const bool pressed = ImGui::InvisibleButton("##top-shutdown", size, ImGuiButtonFlags_EnableNav);
         const bool hovered = ImGui::IsItemHovered();
