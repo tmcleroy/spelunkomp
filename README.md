@@ -139,6 +139,8 @@ The games' names are their owners' trademarks.
   blitter, and the PGM's video memory, so the busy scenes slow down where a board does ([Accuracy](#accuracy)).
 - **Slow motion and frame advance** for study: down to 1/8 speed, or a frame at a time, the game's frames unchanged.
 - **Attract mode**: the game's own show on a loop, as a cabinet nobody is playing.
+- **Covers**: the launcher's Library as tall covers, each game's arcade flyer (a choice of them where it has several),
+  downloaded for you from the libretro project's thumbnails; or your own pictures.
 - **A PC that only plays**: the launcher can open with the computer, full screen, straight into a game (or a random
   one of your favourites), and restart or shut the computer down from the game's menu or the launcher's
   top bar, so a stick is all it needs (the launcher's Start up card).

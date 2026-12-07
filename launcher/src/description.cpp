@@ -262,10 +262,15 @@ const launcher::Collection &launcher::describe_collection() {
             one.mod_of = value("mod_of");
             one.mod_author = value("mod_author");
             one.mod_url = value("mod_url");
+            one.cover_name = value("cover"); // (its flyers at covers_url, below: Pictures > Cover)
             c.games.push_back(std::move(one));
         }
         c.bindings = c.games.front().description.bindings;
         c.file_name = "ROM set";
+        // (covers, Filter & Sort > Pictures > Cover: each game's flyers, downloaded for the player from the libretro project's
+        // thumbnails, by its game.cfg's cover; none is shipped)
+        c.covers_url = "https://raw.githubusercontent.com/libretro-thumbnails/MAME/master/Named_Boxarts/";
+        c.covers_from = "the libretro project's arcade flyers";
 #ifndef __ANDROID__
         c.title_picture = "side-art/title.png"; // (made by Make side art, below: the Library's pictures may be the titles)
         // (the scene diorama, tools/diorama/diorama.html, cps2recomp's: shipped beside the games, opened in the browser)

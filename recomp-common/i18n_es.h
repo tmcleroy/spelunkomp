@@ -361,6 +361,8 @@ inline constexpr Entry kSpanish[] = {
     {"Choose", "Elegir"},
     {"Search features", "Buscar opciones"},
     {"No features match.", "Ninguna opción coincide."},
+    {"Search", "Buscar"},
+    {"No match", "Sin coincidencias"},
     {"{} of {} features", "{} de {} opciones"},
     {"A / Cross (bottom)", "A / Cruz (abajo)"},
     {"B / Circle (right)", "B / Círculo (derecha)"},
@@ -642,6 +644,19 @@ inline constexpr Entry kSpanish[] = {
     {"Its own", "Los suyos"},
     {"This game keeps these below, whatever is set for every game. Off: back to every game's.", "Este juego conserva los de abajo, se ajuste lo que se ajuste para todos. Desactivado: vuelve a los de todos los juegos."},
     {"Off: this game has every game's. Changing one below gives it its own.", "Desactivado: este juego tiene los de todos. Cambiar uno de abajo le da los suyos."},
+    {"Cover", "Portada"},
+    {"COVERS", "PORTADAS"},
+    {"Stopping...", "Deteniendo..."},
+    {"{} of {} games", "{} de {} juegos"},
+    {"Stopped: {}.", "Detenido: {}."},
+    {"Your own covers", "Tus propias portadas"},
+    {"A PNG named after a game (the folder's games.txt lists each one's name, as sf2.png) is its cover, in place of any other. Tall ones look best, 2:3, as 600 x 900. Shown with Filter & Sort > Pictures > Cover.", "Un PNG con el nombre de un juego (el games.txt de la carpeta da el de cada uno, como sf2.png) es su portada, en lugar de cualquier otra. Las altas quedan mejor, 2:3, como 600 x 900. Se muestran con Filter & Sort > Pictures > Portada."},
+    {"The games' covers are downloaded from {} when the Library first shows covers. They are not part of this launcher.", "Las portadas de los juegos se descargan de {} la primera vez que la Biblioteca muestra portadas. No forman parte de este lanzador."},
+    {"Download covers", "Descargar portadas"},
+    {"Downloaded {} covers; {} games have none there.", "{} portadas descargadas; {} juegos no tienen ninguna allí."},
+    {"no answer", "sin respuesta"},
+    {"not a PNG", "no es un PNG"},
+    {"the libretro project's arcade flyers", "los folletos de arcade del proyecto libretro"},
 };
 
 } // namespace recomp::i18n

@@ -357,6 +357,8 @@ inline constexpr Entry kPortuguese[] = {
     {"Choose", "Escolher"},
     {"Search features", "Buscar recursos"},
     {"No features match.", "Nenhum recurso corresponde."},
+    {"Search", "Buscar"},
+    {"No match", "Nenhum resultado"},
     {"{} of {} features", "{} de {} recursos"},
     {"A / Cross (bottom)", "A / Xis (baixo)"},
     {"B / Circle (right)", "B / Bola (direita)"},
@@ -638,6 +640,19 @@ inline constexpr Entry kPortuguese[] = {
     {"Its own", "Os seus"},
     {"This game keeps these below, whatever is set for every game. Off: back to every game's.", "Este jogo mantém os de baixo, seja o que for ajustado para todos. Desligado: volta aos de todos os jogos."},
     {"Off: this game has every game's. Changing one below gives it its own.", "Desligado: este jogo usa os de todos. Mudar um abaixo dá a ele os seus."},
+    {"Cover", "Capa"},
+    {"COVERS", "CAPAS"},
+    {"Stopping...", "Parando..."},
+    {"{} of {} games", "{} de {} jogos"},
+    {"Stopped: {}.", "Parado: {}."},
+    {"Your own covers", "Suas próprias capas"},
+    {"A PNG named after a game (the folder's games.txt lists each one's name, as sf2.png) is its cover, in place of any other. Tall ones look best, 2:3, as 600 x 900. Shown with Filter & Sort > Pictures > Cover.", "Um PNG com o nome de um jogo (o games.txt da pasta lista o de cada um, como sf2.png) é a capa dele, no lugar de qualquer outra. As altas ficam melhores, 2:3, como 600 x 900. Mostradas com Filter & Sort > Pictures > Capa."},
+    {"The games' covers are downloaded from {} when the Library first shows covers. They are not part of this launcher.", "As capas dos jogos são baixadas de {} na primeira vez que a Biblioteca mostra capas. Não fazem parte deste lançador."},
+    {"Download covers", "Baixar capas"},
+    {"Downloaded {} covers; {} games have none there.", "{} capas baixadas; {} jogos não têm nenhuma lá."},
+    {"no answer", "sem resposta"},
+    {"not a PNG", "não é um PNG"},
+    {"the libretro project's arcade flyers", "os folhetos de arcade do projeto libretro"},
 };
 
 } // namespace recomp::i18n
