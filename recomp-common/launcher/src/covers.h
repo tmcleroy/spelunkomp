@@ -31,7 +31,8 @@ std::string url_encoded(const std::string& text);
 
 // What downloading a game's cover came to
 enum class Downloaded { Got, NotFound, Failed };
-// Downloads a cover (a PNG) from `url` as `to` (blocks: for another thread). `error` says why, when it is not Got.
+// Downloads a cover (a PNG) from `url` as `to` (blocks: for another thread). `error` says why, when it is not Got:
+// NotFound for that cover alone (not there, or not a PNG: a JPEG named .png, as some are), Failed when no answer came.
 Downloaded download_cover(const std::string& url, const std::filesystem::path& to, std::string& error);
 
 }  // namespace launcher

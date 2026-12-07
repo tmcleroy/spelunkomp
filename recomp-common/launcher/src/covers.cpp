@@ -88,8 +88,8 @@ Downloaded download_cover(const std::string& url, const std::filesystem::path& t
     const bool png = std::memcmp(magic, "\x89PNG\r\n\x1a\n", 8) == 0;
     if (code != 0 || http != 200 || !png) {
         std::filesystem::remove(part, fs_error);
-        if (code == 0 && http == 404) {
-            error = "not there";
+        if (code == 0 && (http == 404 || (http == 200 && !png))) {
+            error = http == 404 ? "not there" : "not a PNG";  // (one game's: the others are still downloaded)
             return Downloaded::NotFound;
         }
         error = code != 0 ? "no answer" : http != 200 ? "the answer was " + std::to_string(http) : "not a PNG";

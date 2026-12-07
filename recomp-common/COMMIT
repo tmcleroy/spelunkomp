@@ -1,5 +1,5 @@
 # A copy of recomp-common's src/ and launcher/, made by tools/sync-common.sh. Do not change it here.
-commit 4df3aebdb098f575aee6c4fe3a976f8faf2c4bc6
+commit 365fb67f91f76afeecf69d8966f4128692057e27
 1643b2ddb384a04bb4f1bdeb616bf7f2c15d35a3625acdf99ab8ab72207f7f60  arcade_screen.cpp
 426a2534e7c94590e4653c2f288149074ff1849b9c48c2f8c2741905cad90a61  arcade_screen.h
 f43b3613d2ade93906cb7e9fbbbaaf12dc1c8a67f33af8c35a9da8eec8fdb525  arcade_sdl.h
@@ -29,8 +29,8 @@ c1cd1bbdf7f273b02f04bd00d2fb6d1b14d8effb3dbfba9f6b5cd40446b7e0ab  launcher/src/a
 8a33942b7ac0be9542be1c1fc5afb4c44f914649b6dd3ffa69d1c9b0c7676bfc  launcher/src/chime.cpp
 c78e65b6fccd3c1a2053191238938b1c4a384497fac1c0a0e89c59b7f0147488  launcher/src/chime.h
 6df1b5a9257d1ba675db45abca0dc1b27d986543f8d8088495a6fa5572f55484  launcher/src/countries.h
-e94eb8eca04146a06638bd4b4347453ca07b466e503a303453381bfc40e057e4  launcher/src/covers.cpp
-14470673f0aaa9ddcb6f19b19276e03e0d894506137bff397c06661ba4db620f  launcher/src/covers.h
+9695a90687078e5e4aeba7319cc66115e952d4e72c79f00f06cb1650c3cfda93  launcher/src/covers.cpp
+8fedb830c398a5f5afb96cb21646a61845cdfad93ea31a221b05dd964abfb29c  launcher/src/covers.h
 1950e887891f79e29d75be9cd42ab53dedce6de569b8d8f5cf68d13c79c5e5fa  launcher/src/embedded.h
 45206069635c0cf7a0c3757ee17e977e4f5c2e904ec460a65f49023d2bd2108f  launcher/src/flags.cpp
 5bbf8f3719b35354975b8cb681de39db1ce7f6d1e45ee76758f71377a3103c0c  launcher/src/flags.h
