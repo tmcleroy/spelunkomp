@@ -5,7 +5,7 @@ Unofficial native ports of 26 of Cave's arcade shooting games (31 versions), fro
 and Android. Each game's code is translated to C++ ahead of time and runs on the board's hardware written fresh,
 with its board's speed and slowdown, and training tools on top. You supply the games.
 
-**[Join me on Discord](https://discord.gg/FSC9GZ6nm)**
+**[Join me on Discord](https://discord.gg/cyVJBEgvbE)**
 
 <p align="center"><img src="docs/screenshots/titles.jpg" width="100%" alt="The title screens of all 26 games, as the port draws them (the other five versions share their titles): Mazinger Z, DonPachi, Air Gallet, DoDonPachi, Dangun Feveron, ESP Ra.De. and Guwange; DoDonPachi II, Dai-Ou-Jou and Black Label, Ketsui, Espgaluda, Mushihimesama and Ibara; Espgaluda II, Pink Sweets, Ibara Kuro Black Label, Futari 1.5, Muchi Muchi Pork! and Deathsmiles; Futari Black Label, Deathsmiles MegaBlack Label, Dai-Fukkatsu 1.5 and Black Label, Akai Katana and SaiDaiOuJou"></p>
 
@@ -165,7 +165,7 @@ number was measured, are in [docs/SLOWDOWN.md](docs/SLOWDOWN.md), [docs/BOARD-VI
 
 If a game feels or looks different from the board, we want to hear it, above all from strong players and from
 people who own the boards. [Open an issue](https://github.com/tmcleroy/spelunkomp/issues), or tell us on
-[Discord](https://discord.gg/FSC9GZ6nm), with:
+[Discord](https://discord.gg/cyVJBEgvbE), with:
 
 - the game, and the release version you played;
 - where: the stage, and the moment (a boss, a pattern, a stretch of slowdown);
