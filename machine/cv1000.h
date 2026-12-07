@@ -67,6 +67,8 @@ public:
 
     // A hash of what the game can see (main RAM, the CPU's registers, the EEPROM), for comparing two runs
     uint64_t StateHash() const;
+    // Part `part` of `parts` of main RAM (part 0 with the CPU's registers): a replay's check, a little each frame
+    uint64_t StateHashPart(uint32_t part, uint32_t parts) const;
     void Serialize(Archive &ar);
     // Run-ahead: the board as it is now kept (KeepNow), frames run on from there for their picture only, and the
     // board put back (PutBack). The sound chip stands still meanwhile; VRAM is kept by the rows written; nothing

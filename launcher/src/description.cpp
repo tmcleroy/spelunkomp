@@ -27,23 +27,21 @@
 namespace {
 
 #ifdef LAUNCHER_COLLECTION
-// The replays a game recorded (Capture > Replays: replay1.bin to replay9.bin in its saves folder), for the Tools tab
+// The replays a game recorded (Capture > Replays: replay1.bin to replay99.bin in its saves folder, and those kept with
+// Keep replay in its exports/replays), for the Tools tab
 std::vector<launcher::SavedReplay> RecordedReplays(const std::filesystem::path &saves) {
     std::vector<launcher::SavedReplay> list;
-    for (int slot = 1; slot <= 9; slot++) {
-        const std::filesystem::path path = saves / ("replay" + std::to_string(slot) + ".bin");
-        std::error_code error;
-        if (!std::filesystem::is_regular_file(path, error)) {
-            continue;
-        }
+    auto add = [&](const std::filesystem::path &path, const std::string &where) {
         port::ReplayFileHead head;
         if (!port::ReadReplayFileHead(path.string(), head)) {
-            continue;
+            return;
         }
         launcher::SavedReplay one;
         one.path = path;
+        one.when = head.when;
+        std::error_code error;
         const auto written = std::filesystem::last_write_time(path, error);
-        if (!error) {
+        if (!one.when && !error) {
             // (C++17 has no other way from the file system's clock to the calendar's: recomp-common/scene_page.h)
             one.when = static_cast<long long>(std::time(nullptr)) -
                        std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - written).count();
@@ -56,11 +54,26 @@ std::vector<launcher::SavedReplay> RecordedReplays(const std::filesystem::path &
         if (const std::tm *local = one.when ? std::localtime(&at) : nullptr) {
             std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", local);
         }
-        one.detail = recomp::i18n::TrFormat("Replay slot {}, {} long", {std::to_string(slot), length});
+        one.detail = recomp::i18n::TrFormat("{}, {} long", {where, length});
         if (*when) {
             one.detail += std::string(" · ") + when;
         }
         list.push_back(std::move(one));
+    };
+    std::error_code error;
+    for (int slot = 1; slot <= 99; slot++) {
+        const std::filesystem::path path = saves / ("replay" + std::to_string(slot) + ".bin");
+        if (std::filesystem::is_regular_file(path, error)) {
+            add(path, recomp::i18n::TrFormat("Replay slot {}", {std::to_string(slot)}));
+        }
+    }
+    const std::filesystem::path kept = saves / "exports" / "replays";
+    if (std::filesystem::is_directory(kept, error)) {
+        for (const auto &entry : std::filesystem::directory_iterator(kept, error)) {
+            if (entry.is_regular_file(error) && entry.path().extension() == ".bin") {
+                add(entry.path(), recomp::i18n::Tr("Kept replay"));
+            }
+        }
     }
     return list;
 }
@@ -275,7 +288,7 @@ const launcher::Collection &launcher::describe_collection() {
         // (the Tools tab's list of every game's replays, each watched in its game: --replay)
         c.replays = RecordedReplays;
         c.replay_argument = "--replay";
-        c.replays_hint = "Record one in a game: the in-game menu's Capture tab has Record replay, in nine replay slots of their own.";
+        c.replays_hint = "Record one in a game: the in-game menu's Capture tab has Record replay (or F8), in 99 replay slots of their own; Keep replay puts one in this list for good.";
         // (online play's lobby, every game's, and the waiting room: the service cps2recomp's ports use too, its lobby
         // and room kept apart by the protocol said, Netplay::kLobbyProtocol)
         static const std::string lobby = std::string(port::Netplay::kService) + "/v1/lobby?protocol=" + std::to_string(port::Netplay::kLobbyProtocol);

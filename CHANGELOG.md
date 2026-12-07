@@ -5,6 +5,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Replays, easier to live with** (Capture tab): 99 replay slots, each saying how long its replay is and when it was
+  recorded; F8 records or ends a recording and Shift+F8 plays; `REC` shows while one records. While one plays, left and
+  right jump 10 seconds back and on, Start takes over (F8: takes over and records on, the replay's part before kept),
+  and the input display shows what was pressed. **Record from power-on** starts the game again and records the whole run
+  in a small file (about 0.3 MB on a CV1000 game, not 16). **Keep replay** copies a slot's replay into the replays
+  folder, named for the game and when it was recorded; the launcher's Tools tab lists those too. A replay is checked as
+  it plays, and one that goes differently says from when. The files are compressed (a CV1000 replay about 16 MB, not
+  75); replays recorded with 0.9.0-beta.1 still play. Thanks to zmnpl.
 - **A ROM manager's list of every set** ([`dat/spelunkomp.dat`](dat/spelunkomp.dat)): clrmamepro or ROMVault can check
   your sets against what the games read (each file's size, CRC32 and SHA-1; clones with their parents, so split, merged
   and non-merged sets all check) or rebuild them.
