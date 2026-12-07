@@ -1143,6 +1143,24 @@ void Netplay::SendChat(uint64_t now) {
     saidAt = NowMs();
 }
 
+uint64_t Netplay::ResetAt() const {
+    if (mineResetAt && theirResetAt) {
+        return std::min(mineResetAt, theirResetAt);
+    }
+    return mineResetAt ? mineResetAt : theirResetAt;
+}
+
+bool Netplay::AskReset() {
+    if (!ended.empty() || ResetAt()) {
+        return false;
+    }
+    // (far enough on that the other side hasn't run to it: it is ahead of this side's controls by kMostAhead frames at
+    // most, and has them up to localUpTo; Ready makes both wait there for the other's)
+    mineResetAt = localUpTo + kMostAhead + 2;
+    SendInputs();
+    return true;
+}
+
 int Netplay::Ping() const {
     return std::max(0, static_cast<int>(std::lround(ping - frameSeconds * 1000)));
 }
@@ -1179,6 +1197,8 @@ void Netplay::SendInputs() {
     out.U32(static_cast<uint32_t>(now));
     out.U32(echo);
     out.U32(static_cast<uint32_t>(echoAt ? now - echoAt : 0));
+    out.U8(static_cast<uint8_t>(epoch));
+    out.U32(static_cast<uint32_t>(mineResetAt));
     Send(out.out);
 }
 
@@ -1227,8 +1247,15 @@ void Netplay::Take(const uint8_t *data, size_t size) {
     const uint64_t hashFrame = in.U32();
     const uint32_t hash = in.U32();
     const uint32_t sentAt = in.U32(), echoed = in.U32(), held = in.U32();
+    const uint8_t theirEpoch = in.U8();
+    const uint32_t resetAt = in.U32();
     if (!in.ok) {
         return;
+    }
+    // (a Reset game asked for in the epoch this side is in; one of another is stale, or the other side's is ahead and
+    // comes again when this side has done the one before it; it stays once it has come, until the reset is done)
+    if (resetAt && theirEpoch == static_cast<uint8_t>(epoch)) {
+        theirResetAt = resetAt;
     }
     lastHeard = NowMs();
     remoteFrame = std::max(remoteFrame, frame);
@@ -1299,6 +1326,13 @@ bool Netplay::Ready() {
     }
     // Too far ahead of the other side's controls: wait for them
     if (frame >= remoteUpTo + mostAhead) {
+        waits++;
+        SendInputs();
+        return false;
+    }
+    // At the frame a Reset game is asked for: the other side's controls for every frame before it, as the reset is
+    // done with all of them real (it is never undone by a rollback)
+    if (ResetAt() && frame >= ResetAt() && remoteUpTo < ResetAt()) {
         waits++;
         SendInputs();
         return false;
@@ -1408,6 +1442,23 @@ void Netplay::Frame(NetGame &game, uint16_t controls) {
     }
     confirmed = upTo;
     Compare();
+    // Reset game: every frame before this has both sides' real controls (Ready waited for them), so nothing is gone back
+    // to from here; the moments kept are let go, the board made anew, and kept again as the match's first was
+    if (ResetAt() && frame >= ResetAt()) {
+        resetBy = mineResetAt && (!theirResetAt || mineResetAt < theirResetAt || (mineResetAt == theirResetAt && local == 0)) ? local : remote;
+        if (nextOn) {
+            game.Drop(1 - anchorAt);
+            nextOn = false;
+        }
+        game.Drop(anchorAt);
+        mineResetAt = theirResetAt = 0;
+        epoch++;
+        game.Reset();
+        anchorAt = 0;
+        game.Keep(anchorAt);
+        anchor = frame;
+        // (the hashes before the reset are compared already; the game's own state, and so its hashes after it, begin again)
+    }
     // Before the frame itself: with every frame before it confirmed, the anchor moved on to it now and then (keeping
     // the game takes a moment); otherwise the game kept here as the next anchor, if there is none yet
     if (frame > anchor && !nextOn) {

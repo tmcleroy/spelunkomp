@@ -48,6 +48,9 @@ struct NetGame {
     virtual bool PutBackState(const std::vector<uint8_t> &in) = 0;
     // (hosting from the game's own play) the match begins from the board's reset: the board made anew
     virtual void MatchComing() = 0;
+    // Reset game (Netplay::AskReset): the board made anew and run to the title as the match begins, on both sides at the
+    // same frame, with no moment kept (the rollback's keeps are of the old board)
+    virtual void Reset() = 0;
     // The features (runtime/game.h's AllFeatures, by index): as they are now, and set for the match only
     virtual int Feature(size_t index) const = 0;
     virtual void SetFeatureForNow(size_t index, int value) = 0;
@@ -98,7 +101,7 @@ public:
     static constexpr int kDefaultPort = 7845;
     // The packets' layout (2: each player's own autofire in the hello and the welcome); two copies must have the same
     // to play, and the lobby shows only matches of this one (the launcher asks with it too)
-    static constexpr int kProtocol = 2;
+    static constexpr int kProtocol = 3; // (3: each packet of controls says the sender's Reset game, and how many have been done)
     // The number said to the introduction service for kProtocol, which lists a lobby's matches and a waiting room's
     // players by it: this toolkit's own (4000 and up; the CPS-3 toolkit's are 3000 and up, cps2recomp's under 100), so that its
     // lobby and waiting room are its games' alone, though the service is the same
@@ -220,6 +223,17 @@ public:
     static constexpr size_t kChatMost = 60;
     void Say(const std::string &text);
     std::vector<std::string> TakeHeard();
+    // Reset game, either player's (Esc's question): the board is made anew on both sides before the same frame, a few
+    // frames on, so no rollback ever crosses it; both wait there for each other's controls. False if one is already
+    // asked for (this player's or the other's: one reset does for both), or the match is over
+    bool AskReset();
+    // The resets done so far in the match, and the player who asked for the last (0: player 1)
+    int Resets() const {
+        return static_cast<int>(epoch);
+    }
+    int ResetBy() const {
+        return resetBy;
+    }
 
 private:
     Settings settings;
@@ -325,6 +339,12 @@ private:
     std::deque<Late> late;
     uint64_t random = 0x2545F4914F6CDD1Dull;
 
+    // Reset game: the frame this side asked for it to be done before, and the other side's (0: none; theirs is kept only
+    // when it was asked in the same epoch, the resets done so far), the player who asked for the one done last
+    uint32_t epoch = 0;
+    uint64_t mineResetAt = 0, theirResetAt = 0;
+    int resetBy = 0;
+    uint64_t ResetAt() const; // (the frame the next reset is before: the sooner of the two asked, 0 for none)
     std::string theirName; // (the other player's, as it came)
     std::vector<int> theirFeatures; // (PlayersOwn: the other player's, as they came)
     std::string OwnFeaturesText(NetGame &game) const;

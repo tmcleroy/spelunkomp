@@ -3186,6 +3186,7 @@ int main(int argc, char **argv) {
     uint64_t tick = 0;
     auto next = std::chrono::steady_clock::now(); // (when the next frame is due)
     bool netCoinHeld = false;
+    int netResetsSeen = 0; // (Netplay::Resets, as far as the chat has said)
     int netCoinFrames = 0;
     port::FnGame netGame;
     netGame.id = gameId;
@@ -3241,6 +3242,13 @@ int main(int argc, char **argv) {
             setHostRow(false);
         }
         resetBoard();
+    };
+    // (Reset game, either player's, from Esc's question: both sides at the same frame, from the same board made anew and
+    // run to the title as a match begins; Netplay::AskReset)
+    netGame.reset = [&]() {
+        resetBoard();
+        bootUnseen(net.get());
+        localIn = false;
     };
     netGame.keepAt = [&](int which) { hw.NetKeep(which); };
     netGame.back = [&](int which) { hw.NetBack(which); };
@@ -3806,6 +3814,10 @@ int main(int argc, char **argv) {
                 if (netOn) {
                     bool leave = false;
                     netScreen.Event(e, *net, window, tick, leave);
+                    if (netScreen.resetAsked) {
+                        netScreen.resetAsked = false;
+                        net->AskReset();
+                    }
                     if (leave && hostedFromMenu) {
                         backToSolo(false); // (a match hosted from the menu: the player's game goes on alone)
                     } else if (leave) {
@@ -4092,6 +4104,7 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "online: %s\n", why.c_str());
             } else if (state > 0) {
                 netOn = true;
+                netResetsSeen = 0;
                 netGuest = !net->Hosting();
                 bootUnseen(net.get()); // (straight to the title, as the host has it: both sides alike)
                 localIn = false;
@@ -4474,6 +4487,13 @@ int main(int argc, char **argv) {
             hw.Sound().insert(hw.Sound().end(), aheadKept.took.sound.begin(), aheadKept.took.sound.end());
         } else if (netOn) {
             net->Frame(netGame, netControls()); // (online: rollback first if a guess was wrong, then the frame: netGame.step)
+            if (net->Resets() != netResetsSeen) {
+                // (Reset game was done before this frame, on both sides alike: who asked, said where the chat is)
+                netResetsSeen = net->Resets();
+                const std::string by = net->Name(net->ResetBy());
+                netScreen.Told((by.empty() ? "Player " + std::to_string(net->ResetBy() + 1) : by) + " reset the game", tick);
+                fprintf(stderr, "online: player %d reset the game\n", net->ResetBy() + 1);
+            }
             lateFrame = netLate;
         } else {
         // (a replay file begun, ended or played as asked, with the board as the game's own frame left it; then where
