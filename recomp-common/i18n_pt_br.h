@@ -631,7 +631,7 @@ inline constexpr Entry kPortuguese[] = {
     {"Starts it full screen as soon as the launcher opens. Quitting it comes back to the launcher. Random favorite: one of the games starred in the Library (any game while none is).", "Inicia em tela cheia assim que o lançador abre. Ao sair, volta ao lançador. Favorito aleatório: um dos jogos marcados com estrela na Biblioteca (qualquer um enquanto nenhum estiver)."},
     {"Favorites", "Favoritos"},
     {"Favorite", "Favorito"},
-    {"SET FOR", "AJUSTAR PARA"},
+    {"WHICH GAMES", "QUAIS JOGOS"},
     {"Set for", "Ajustar para"},
     {"Every game, or one game that keeps its own: autofire off in one game, say, where holding the button does something of its own.", "Todos os jogos, ou um jogo com os seus próprios: o tiro automático desligado em um jogo, por exemplo, onde segurar o botão faz algo próprio."},
     {"{} (its own)", "{} (os seus)"},

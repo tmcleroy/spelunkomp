@@ -6150,7 +6150,7 @@ void App::controller_features_card(float width) {
             controls_for_ = slots_.size();
         }
         int index = static_cast<int>(std::find(games.begin(), games.end(), controls_for_) - games.begin());
-        ui::text("SET FOR", Font::Semibold, ui::size::kDetail, p.secondary);
+        ui::text("WHICH GAMES", Font::Semibold, ui::size::kDetail, p.secondary);
         ui::gap(10);
         Card card(width);
         row(width, "Set for", "Every game, or one game that keeps its own: autofire off in one game, say, where holding the button does something of its own.", 300.0f,
