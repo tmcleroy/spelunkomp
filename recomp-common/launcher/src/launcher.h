@@ -463,6 +463,11 @@ struct Collection {
     // before the path of the one its game is started with. None: no such card.
     std::function<std::vector<SavedReplay>(const std::filesystem::path &saves)> replays;
     const char *replay_argument = nullptr; // "--match-replay"
+    // ... and the one after it that makes the match into a video instead, with no window, the game's picture alone, the
+    // path of the MP4 after it (in the saves folder's videos/, named as the replay is): an Export button beside Watch.
+    // The program prints "export: FRAME/FRAMES" lines as it goes, for the button to show how far it is, and leaves no
+    // file unless the video was all made. nullptr: no such button.
+    const char *export_argument = nullptr; // "--export-video"
     const char *replays_hint = "";
     // The category of the features the Online page shows too, as the Features page does (what a match shows: the
     // ping...), or nullptr
