@@ -34,7 +34,8 @@ mkdir -p "$OUT" "$DEPS"
 # Profile-guided optimisation (clang's), in two builds of the same folder ($BUILD): PGO_GENERATE=1 builds the
 # programs instrumented, each run writing its counts as a .profraw (the system's trainer, on the device: $2 below),
 # with pgo-made.txt beside them: the commit, the games and the compiler they were built from. PGO_USE=folder builds
-# them with the counts brought back there, merged by this clang's llvm-profdata (the first on PATH); it says what
+# them with the counts brought back there, merged by this clang's llvm-profdata (the first on PATH; a .profdata there,
+# counts merged already, as by an older llvm-profdata that reads another clang's .profraw, is taken too); it says what
 # they were made from, and warns where that is not this commit or this compiler. A function the counts know from
 # other source is said (-Wprofile-instr-out-of-date); a file with no counts at all is counted for each game and
 # summed up at the end (a game whose every file has none: counts not made from it, or the wrong folder)
@@ -63,9 +64,9 @@ pgo_prepare() {
         [ "$(source_commit)" != unknown ] ||
             echo "warning: the source's commit is unknown here (a worktree's .git is not in the container): build this with all.sh, or SOURCE_COMMIT=<commit>" >&2
     elif [ -n "${PGO_USE:-}" ]; then
-        [ -d "$PGO_USE" ] || { echo "error: no folder $PGO_USE of the programs' counts (.profraw)" >&2; exit 1; }
-        runs=$(find "$PGO_USE" -name '*.profraw' | wc -l | tr -d ' ')
-        [ "$runs" -gt 0 ] || { echo "error: no counts (.profraw) in $PGO_USE: what $2 gives back, unpacked there" >&2; exit 1; }
+        [ -d "$PGO_USE" ] || { echo "error: no folder $PGO_USE of the programs' counts (.profraw, .profdata)" >&2; exit 1; }
+        runs=$(find "$PGO_USE" -name '*.profraw' -o -name '*.profdata' | wc -l | tr -d ' ')
+        [ "$runs" -gt 0 ] || { echo "error: no counts (.profraw, .profdata) in $PGO_USE: what $2 gives back, unpacked there" >&2; exit 1; }
         echo "PGO: building with the counts in $PGO_USE ($runs runs)"
         made=$(find "$PGO_USE" -name pgo-made.txt | head -1)
         if [ -z "$made" ]; then
@@ -89,7 +90,7 @@ pgo_prepare() {
         fi
         mkdir -p "$BUILD"
         rm -f "$BUILD/pgo.profdata"
-        find "$PGO_USE" -name '*.profraw' -print0 | xargs -0 llvm-profdata merge -o "$BUILD/pgo.profdata"
+        find "$PGO_USE" \( -name '*.profraw' -o -name '*.profdata' \) -print0 | xargs -0 llvm-profdata merge -o "$BUILD/pgo.profdata"
         echo "PGO: $(llvm-profdata show "$BUILD/pgo.profdata" | grep 'Total functions')"
         # (-Wprofile-instr-unprofiled, a file with no counts, on: its lines are taken out of the build's and counted)
         PGO_FLAGS="-fprofile-instr-use=$BUILD/pgo.profdata"
