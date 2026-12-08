@@ -222,6 +222,11 @@ namespace {
                  }
                  return slots;
              }()},
+            // (port/main.cpp's replayCorner: only where a replay's clock is drawn, nothing of the game)
+            {"replay_clock", "Replays", "Replay time",
+             "While a replay plays, how far into it you are and how long it is: in a box at the top in the middle, in the "
+             "top left corner, or not shown. Its keys are shown at its start either way.",
+             0, {"Top", "Corner", "Off"}},
         };
         return features;
     }

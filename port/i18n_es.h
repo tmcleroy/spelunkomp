@@ -59,6 +59,10 @@ inline constexpr recomp::i18n::Entry kSpanish[] = {
     // (the launcher's Tools tab: launcher/src/description.cpp)
     {"{}, {} long", "{}, {} de duración"},
     {"Replay slot {}", "Ranura de repetición {}"},
+    {"Replay time", "Tiempo de la repetición"},
+    {"While a replay plays, how far into it you are and how long it is: in a box at the top in the middle, in the top left corner, or not shown. Its keys are shown at its start either way.", "Mientras se reproduce una repetición, cuánto llevas de ella y cuánto dura: en un recuadro arriba en el centro, en la esquina superior izquierda, o sin mostrar. Sus teclas se muestran al empezar de todos modos."},
+    {"Top", "Arriba"},
+    {"Corner", "Esquina"},
     {"Kept replay", "Repetición guardada"},
     {"Record one in a game: the in-game menu's Capture tab has Record replay (or F8), in 99 replay slots of their own; Keep replay puts one in this list for good.", "Graba una en un juego: la pestaña Captura del menú del juego tiene Record replay (o F8), en 99 ranuras de repetición propias; Keep replay la deja en esta lista para siempre."},
     {"Save one in a game: the in-game menu's Capture tab has Save scene and Record clip (or Shift+F12). They open in your browser as 3D cut-outs, to turn, pull apart and photograph.", "Guarda una en un juego: la pestaña Captura del menú del juego tiene Guardar escena y Grabar clip (o Mayús+F12). Se abren en tu navegador como recortes en 3D, para girarlos, separarlos y fotografiarlos."},
