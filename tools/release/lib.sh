@@ -123,6 +123,16 @@ pgo_report() {
         }' "$log"
     echo "PGO: $(grep -c 'Wprofile-instr-out-of-date' "$log" || true) files with functions whose counts are from other source (-Wprofile-instr-out-of-date, $log)"
 }
+# pgo_games: the games a profile is trained on, from $GAMES: the CV1000 games only (no `hardware =` in game.cfg: the
+# Cave 68000 and PGM boards run far faster than real time, and their counts are not worth the training's time; their
+# programs build with the counts of the code they share). PGO_ALL_GAMES=1: every game in $GAMES
+pgo_games() {
+    for game in $GAMES; do
+        if [ "${PGO_ALL_GAMES:-}" = 1 ] || ! grep -q '^hardware *=' "$ROOT/games/$game/game.cfg"; then
+            printf '%s ' "$game"
+        fi
+    done
+}
 # pgo_made FILE SYSTEM: what a training build's counts are made from (PGO_USE says so, and warns where the build is
 # not that)
 pgo_made() {

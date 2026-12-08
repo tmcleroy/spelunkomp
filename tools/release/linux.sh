@@ -42,6 +42,11 @@ if [ "${PGO_GENERATE:-}" = 1 ] || [ -n "${PGO_USE:-}" ]; then
         { echo "error: PGO_GENERATE and PGO_USE are clang's profiles (LINUX_CC=gcc has none: leave LINUX_CC out)" >&2; exit 1; }
 fi
 pgo_prepare clang run-pgo-linux.sh
+# (a training build: only the games the profile is trained on, lib.sh's pgo_games)
+if [ "${PGO_GENERATE:-}" = 1 ]; then
+    GAMES=$(pgo_games)
+    echo "PGO: training build of $(echo $GAMES | wc -w | tr -d ' ') games: $GAMES"
+fi
 # (the flags given every time, empty without PGO: a build folder's cache would keep the last ones)
 build() {
     build_programs "$BUILD" -DSDL3_DIR="$DEPS/sdl-$SYSTEM/lib/cmake/SDL3" -DCMAKE_C_FLAGS="$PGO_FLAGS" \

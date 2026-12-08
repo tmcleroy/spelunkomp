@@ -6,9 +6,12 @@
 # with (PGO=1, or PGO_PROFILE=file). Each game's program is built instrumented (Apple silicon only: the profile is the
 # source's, not the processor's, and the release's Intel half is built with it too), then played with no window and
 # no sound, as fast as it goes, the ways a player's time goes:
-#   - begun at stage 1 and played there, the slowdown on, with the GPU renderer and with the software one;
+#   - begun at stage 1 and played there, the slowdown on;
 #   - the same with run-ahead (1 frame);
-#   - taken straight to stage 1's boss and played there (where the game has that), the slowdown on and off.
+#   - taken straight to stage 1's boss and played there (where the game has that).
+# Only the CV1000 games are played (lib.sh's pgo_games; PGO_ALL_GAMES=1: every game), and only those three runs
+# (PGO_ALL_RUNS=1: also the software renderer at stage 1 and the boss with the slowdown off): the CV1000 games are
+# where the time goes, and the GPU renderer with the slowdown on is how they are played.
 # Then the profiles are merged. A game not played has its own code built without a profile; the code the games share
 # (the boards, the renderers, the program) is profiled by every game played. Needs each game's translated code and its
 # ROM set (lib.sh; ROMS=folder, ../cv1k-roms by default).
@@ -45,7 +48,7 @@ shared_code() {
 }
 shared=$(shared_code)
 commit="$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff --quiet HEAD -- . ':!work' ':!build' || echo '+changes')"
-ALL_GAMES="$GAMES"
+ALL_GAMES=$(pgo_games)
 PLAY_GAMES=""
 for game in $ALL_GAMES; do
     made="$KEPT/$game.made"
@@ -88,11 +91,13 @@ for game in $GAMES; do
         fi
     }
     play gpu --features out_of_harm=1
-    play software --software --features out_of_harm=1
+    [ "${PGO_ALL_RUNS:-}" != 1 ] || play software --software --features out_of_harm=1
     play ahead --features out_of_harm=1,run_ahead=1
     if echo "$features" | grep -q '^to_boss'; then
         play boss --features to_boss=1,out_of_harm=1
-        echo "$features" | grep -q '^slowdown' && play boss-fast --features to_boss=1,out_of_harm=1,slowdown=1
+        if [ "${PGO_ALL_RUNS:-}" = 1 ] && echo "$features" | grep -q '^slowdown'; then
+            play boss-fast --features to_boss=1,out_of_harm=1,slowdown=1
+        fi
     fi
     xcrun llvm-profdata merge -o "$KEPT/$game.profdata" "$PROF/raw/$game"-*.profraw
     { own_code "$game"; echo "$shared"; date -u +%Y-%m-%dT%H:%MZ; echo "$commit"; } > "$KEPT/$game.made"

@@ -105,7 +105,7 @@ in_image() {
     image=$1 script=$2; shift 2
     set -- docker run --rm "$@" -e GAMES="${GAMES:-}" -e NO_GAME_CODE="${NO_GAME_CODE:-}" -e NO_CCACHE="${NO_CCACHE:-}" \
         -e HEADLESS="${HEADLESS:-}" -e TRANSLATED="${TRANSLATED:-}" -e SOURCE_COMMIT="$SOURCE_COMMIT" \
-        -e PGO_GENERATE="${PGO_GENERATE:-}"
+        -e PGO_GENERATE="${PGO_GENERATE:-}" -e PGO_ALL_GAMES="${PGO_ALL_GAMES:-}"
     if [ -n "${IMAGE_PGO_USE:-}" ]; then
         case "$IMAGE_PGO_USE/" in
             "$(pwd -P)"/*) set -- "$@" -e PGO_USE="/src/${IMAGE_PGO_USE#"$(pwd -P)"/}" ;;
