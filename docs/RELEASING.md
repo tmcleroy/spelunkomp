@@ -74,7 +74,7 @@ with (the script stops if there is none), the downloads, how to install on each 
    faster, and 15-18% with a profile made on a Steam Machine or Deck before the command above.
    `PGO_GENERATE=1 TARGETS=linux-x86_64 tools/release/all.sh` writes the instrumented
    `Spelunkomp-linux-x86_64-pgo-train.tar.gz`; unpacked on the device, in its game session,
-   `Spelunkomp/run-pgo-linux.sh ROMS` plays every game (about two minutes a CV1000 game) and writes
+   `Spelunkomp/run-pgo-linux.sh ROMS` plays every CV1000 game (about 1.5 minutes each, half an hour in all) and writes
    `~/spelunkomp-pgo/raw.tar.gz`: the counts, with `pgo-made.txt` (the commit, games and clang they were built from).
    Unpacked into a folder, `PGO_USE=<that folder>` added to the command above builds Linux x86_64 with them (a folder
    outside the worktree is mounted read only). The build prints `pgo-made.txt`, warns where its commit or clang is
@@ -89,14 +89,19 @@ with (the script stops if there is none), the downloads, how to install on each 
    faster than gcc with a profile made on a Windows PC. `PGO_GENERATE=1 TARGETS=windows tools/release/all.sh` writes
    the instrumented `Spelunkomp-windows-x64-pgo-train.zip`; unzipped on the PC, `Spelunkomp\run-pgo-windows.ps1 -Roms
    ROMS` (PowerShell, in the signed-in desktop session: the GPU renderer needs it, so over ssh start it with a
-   scheduled task) plays every game as the Linux one does and writes `%USERPROFILE%\spelunkomp-pgo\raw.zip`.
+   scheduled task) plays the CV1000 games as the Linux one does and writes `%USERPROFILE%\spelunkomp-pgo\raw.zip`.
    Unzipped into a folder, `PGO_USE_WINDOWS=<that folder>` added to the command above builds Windows with them, with
    the same checks and warnings as Linux's. `PGO=1` with no `PGO_USE_WINDOWS` stops before building anything;
    `PGO_WINDOWS=0` ships Windows without a profile, and says so.
 
+   Every training plays only the CV1000 games, the ones whose speed matters (the Cave 68000 and PGM games run far
+   faster than real time and build with the counts of the code they share), and only three runs of each: stage 1,
+   stage 1 with run-ahead and stage 1's boss, with the GPU renderer and the slowdown on, as they are played. `PGO_ALL_GAMES=1` (the training build) trains every game;
+   `PGO_ALL_RUNS=1` (`-AllRuns` on Windows) adds the software renderer and the boss with the slowdown off.
+
    `PGO=1` builds the macOS programs with profile-guided optimisation: `tools/release/pgo.sh` first builds every
-   game's program instrumented and plays each (stage 1 with either renderer and with run-ahead, and stage 1's boss
-   with the slowdown on and off: about three minutes a game, an hour and a half for them all on an M4), then
+   CV1000 game's program instrumented and plays each (stage 1, stage 1 with run-ahead, and stage 1's boss, the slowdown
+   on and the GPU renderer: about two minutes a game, 40 minutes for them all on an M4), then
    `macos.sh` builds with the profile (`build/pgo/spelunkomp.profdata`, and what it was made from beside it). The
    games play exactly as without it (the same hash logs and pictures); only the code is laid out for where the time
    goes. Without `PGO=1` macOS is built without a profile.
@@ -105,7 +110,7 @@ with (the script stops if there is none), the downloads, how to install on each 
    finds them) with what it was made from, and a game is played again only when its own code (its translated code,
    `games/<id>`), the compiler or the code the games share (the boards, the renderers, the program, recomp-common,
    third_party/, CMakeLists.txt, pgo.sh) changed: a release that changes a few games and nothing shared plays those,
-   minutes instead of an hour and a half. `PGO_FULL=1` plays every game again; `PGO_KEEP_SHARED=1` keeps the games'
+   minutes instead of 40. `PGO_FULL=1` plays every game again; `PGO_KEEP_SHARED=1` keeps the games'
    profiles though the shared code changed (said, and macos.sh warns for each game whose profile is from another
    commit: what changed builds without a profile); `PGO_PLAN=1` says which games would be played, and stops.
 

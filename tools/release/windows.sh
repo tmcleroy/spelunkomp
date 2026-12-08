@@ -61,6 +61,11 @@ fi
 KEEP_PATH="$PATH"
 [ "$CC_NAME" != clang ] || export PATH="$LLVM_MINGW/bin:$PATH"
 pgo_prepare x86_64-w64-mingw32-clang run-pgo-windows.ps1
+# (a training build: only the games the profile is trained on, lib.sh's pgo_games)
+if [ "${PGO_GENERATE:-}" = 1 ]; then
+    GAMES=$(pgo_games)
+    echo "PGO: training build of $(echo $GAMES | wc -w | tr -d ' ') games: $GAMES"
+fi
 SDL="$DEPS/SDL3-mingw-$SDL_VERSION"
 if [ ! -d "$SDL/x86_64-w64-mingw32" ]; then
     curl -fsSL -o "$DEPS/sdl3-mingw.tar.gz" "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-devel-$SDL_VERSION-mingw.tar.gz"

@@ -5,9 +5,11 @@
 # the programs instrumented, into Spelunkomp-windows-x64-pgo-train.zip with this script): run on a Windows PC from
 # the unpacked Spelunkomp folder, it plays each game the ways a player's time goes, as fast as it goes, with no
 # sound, as run-pgo-linux.sh does on Linux:
-#   - begun at stage 1 and played there, the slowdown on, with the GPU renderer and with the software one;
+#   - begun at stage 1 and played there, the slowdown on;
 #   - the same with run-ahead (1 frame);
-#   - taken straight to stage 1's boss and played there (where the game has that), the slowdown on and off.
+#   - taken straight to stage 1's boss and played there (where the game has that).
+# -AllRuns: also the software renderer at stage 1 and the boss with the slowdown off. (The training build holds the
+# games the profile is trained on: the CV1000 games, lib.sh's pgo_games)
 # The GPU renderer needs the desktop: run it in the signed-in player's session (a scheduled task, not over ssh).
 # Every run's counts (.profraw, clang's) are written under OUT\raw, and at the end put in OUT\raw.zip with the
 # training build's pgo-made.txt (what they were made from), for PGO_USE=<that folder, unpacked> tools/release/
@@ -20,6 +22,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Roms,
     [string]$Out = (Join-Path $env:USERPROFILE 'spelunkomp-pgo'),
     [int]$Frames = 3600,
+    [switch]$AllRuns,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Games = @()
 )
 $ErrorActionPreference = 'Stop'
@@ -50,14 +53,12 @@ foreach ($line in Get-Content $list) {
     $bad = @()
     # (each run's counts in a file of its own: the program and its process)
     $env:LLVM_PROFILE_FILE = Join-Path $raw '%m-%p.profraw'
-    $runs = @(
-        @('gpu', @('--features', 'out_of_harm=1')),
-        @('software', @('--software', '--features', 'out_of_harm=1')),
-        @('ahead', @('--features', 'out_of_harm=1,run_ahead=1'))
-    )
+    $runs = @(, @('gpu', @('--features', 'out_of_harm=1')))
+    if ($AllRuns) { $runs += , @('software', @('--software', '--features', 'out_of_harm=1')) }
+    $runs += , @('ahead', @('--features', 'out_of_harm=1,run_ahead=1'))
     if ($features | Where-Object { $_ -match '^to_boss' }) {
         $runs += , @('boss', @('--features', 'to_boss=1,out_of_harm=1'))
-        if ($features | Where-Object { $_ -match '^slowdown' }) {
+        if ($AllRuns -and ($features | Where-Object { $_ -match '^slowdown' })) {
             $runs += , @('boss-fast', @('--features', 'to_boss=1,out_of_harm=1,slowdown=1'))
         }
     }

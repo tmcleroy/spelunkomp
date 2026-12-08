@@ -6,9 +6,11 @@
 # programs instrumented, into Spelunkomp-linux-<processor>-pgo-train.tar.gz with this script): run on the machine the
 # release is for (a Steam Deck or Steam Machine for x86_64), from the unpacked Spelunkomp folder, it plays each game
 # the ways a player's time goes, as fast as it goes, with no sound:
-#   - begun at stage 1 and played there, the slowdown on, with the GPU renderer and with the software one;
+#   - begun at stage 1 and played there, the slowdown on;
 #   - the same with run-ahead (1 frame);
-#   - taken straight to stage 1's boss and played there (where the game has that), the slowdown on and off.
+#   - taken straight to stage 1's boss and played there (where the game has that).
+# PGO_ALL_RUNS=1: also the software renderer at stage 1 and the boss with the slowdown off. (The training build holds
+# the games the profile is trained on: the CV1000 games, lib.sh's pgo_games)
 # Every run's counts (.profraw, clang's) are written under OUT/raw, and at the end put in OUT/raw.tar.gz with the
 # training build's pgo-made.txt (what they were made from), for
 # PGO_USE=<that folder, unpacked> tools/release/linux.sh. Nothing is written anywhere but OUT: its own HOME, saves and
@@ -56,11 +58,13 @@ while read -r game set title; do
             "$@" > "$OUT/logs/$game-$name.log" 2>&1) || bad="$bad $name"
     }
     play gpu --features out_of_harm=1
-    play software --software --features out_of_harm=1
+    [ "${PGO_ALL_RUNS:-}" != 1 ] || play software --software --features out_of_harm=1
     play ahead --features out_of_harm=1,run_ahead=1
     if printf '%s\n' "$features" | grep -q '^to_boss'; then
         play boss --features to_boss=1,out_of_harm=1
-        printf '%s\n' "$features" | grep -q '^slowdown' && play boss-fast --features to_boss=1,out_of_harm=1,slowdown=1
+        if [ "${PGO_ALL_RUNS:-}" = 1 ] && printf '%s\n' "$features" | grep -q '^slowdown'; then
+            play boss-fast --features to_boss=1,out_of_harm=1,slowdown=1
+        fi
     fi
     played=$((played + 1))
     echo "$game: played in $(( $(date +%s) - t0 )) s${bad:+ (ended badly:$bad: $OUT/logs)}"
