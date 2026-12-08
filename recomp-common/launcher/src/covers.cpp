@@ -68,6 +68,18 @@ std::string url_encoded(const std::string& text) {
 }
 
 std::string cover_url(const std::string& place, const std::string& name) {
+    // (a cover named by its whole address, another thumbnail repository's than the collection's: that address's folder
+    // and its file's name, which is encoded as any other)
+    for (const char* scheme : {"https://", "http://", "file://"}) {
+        if (name.rfind(scheme, 0) == 0) {
+            const size_t slash = name.find_last_of('/');
+            std::string file = name.substr(slash + 1);
+            if (file.size() > 4 && file.compare(file.size() - 4, 4, ".png") == 0) {
+                file.resize(file.size() - 4);
+            }
+            return name.substr(0, slash + 1) + url_encoded(file) + ".png";
+        }
+    }
     return place + (place.empty() || place.back() == '/' ? "" : "/") + url_encoded(name) + ".png";
 }
 
