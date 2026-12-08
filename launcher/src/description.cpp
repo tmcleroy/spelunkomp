@@ -235,7 +235,7 @@ const launcher::Collection &launcher::describe_collection() {
                   "While playing, Esc or F1 on the keyboard, or Guide (or Start and Select together) on a gamepad, opens the "
                   "in-game menu.";
         c.find_title = "Look in a folder";
-        c.find_detail = "Finds each game's ROM set in a folder of them, by the set's name (mushisam.zip or mushisam.7z, say).";
+        c.find_detail = "Finds each game's ROM set in a folder of them, and in the folders inside it, by the set's name (mushisam.zip or mushisam.7z, say).";
 #endif
         static std::deque<std::string> words;
         for (const spelunk::GameEntry &game : spelunk::AllGames()) {

@@ -24,7 +24,9 @@ std::filesystem::path downloaded_cover(const std::filesystem::path& covers, cons
 bool own_cover(const std::filesystem::path& covers, const std::string& id);
 // A game's covers' names at the place (CollectionGame::cover_name), several apart by "||", the first the one shown first
 std::vector<std::string> cover_names(const std::string& list);
-// A cover's address: the place's, and the game's file name there with ".png", as a URL takes it ("Final%20Fight%20(World).png")
+// A cover's address: the place's, and the game's file name there with ".png", as a URL takes it ("Final%20Fight%20(World).png");
+// or, for a name that is a whole address (https://…/Named_Boxarts/Dolphin Blue), that one, its file's name encoded the same way
+// (a game whose cover is in another thumbnail repository than the rest of its collection's)
 std::string cover_url(const std::string& place, const std::string& name);
 // A name as a URL's path takes it
 std::string url_encoded(const std::string& text);
