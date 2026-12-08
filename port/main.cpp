@@ -1828,6 +1828,7 @@ int main(int argc, char **argv) {
 
     std::string note;
     int noteFrames = 0;
+    std::string replayCorner; // (a replay's time this frame, in the top left corner: Replay time's Corner)
     auto say = [&](const std::string &words) {
         note = words;
         noteFrames = 90;
@@ -4825,18 +4826,28 @@ int main(int argc, char **argv) {
             say(!atEnd ? "REPLAY ENDED" : exact ? "REPLAY ENDED" : "REPLAY ENDED  (NOT AS RECORDED)");
             replayStop(false);
         }
-        if (replayFrame && noteFrames <= 2) {
+        replayCorner.clear();
+        if (replayFrame) {
             const double seconds = std::chrono::duration<double>(Hw::kFrameTime).count();
             const int at = static_cast<int>((board->frame - replayRun.start) * seconds), all = static_cast<int>(replayRun.frames.size() * seconds);
+            // (Replay time: in the middle at the top as the notes are (0), in the top left corner (1), or not shown (2))
+            const size_t clockAt = FeatureIndex("replay_clock");
+            const int where = clockAt < features.size() ? features[clockAt] : 0;
             char words[64];
-            if (replayRun.hintFrames < 240) {
-                replayRun.hintFrames++; // (its first seconds: the keys it has)
-                snprintf(words, sizeof words, "REPLAY  LEFT, RIGHT: 10 S   START: TAKE OVER");
-            } else {
-                snprintf(words, sizeof words, "REPLAY  %d:%02d / %d:%02d", at / 60, at % 60, all / 60, all % 60);
+            snprintf(words, sizeof words, "REPLAY  %d:%02d / %d:%02d", at / 60, at % 60, all / 60, all % 60);
+            if (where == 1 && replayRun.hintFrames >= 240) {
+                replayCorner = words;
             }
-            note = words;
-            noteFrames = 2;
+            if (noteFrames <= 2) {
+                if (replayRun.hintFrames < 240) {
+                    replayRun.hintFrames++; // (its first seconds: the keys it has)
+                    note = "REPLAY  LEFT, RIGHT: 10 S   START: TAKE OVER";
+                    noteFrames = 2;
+                } else if (where == 0) {
+                    note = words;
+                    noteFrames = 2;
+                }
+            }
         }
         if (replayRun.recording && noteFrames <= 2) {
             // (while it records, how long so far: after the note that it began, until it ends)
@@ -5051,6 +5062,9 @@ int main(int argc, char **argv) {
             }
             if (lagOn() && !replaying && !replayRun.playing) {
                 hud.Line(lagLine(ahead, features[FeatureIndex(ToolkitFeature::RunAhead)] == spelunk::kRunAheadAuto).c_str());
+            }
+            if (replayRun.playing && !replayCorner.empty()) {
+                hud.Text(0.015f, 0.015f, -1, replayCorner); // (a replay's time, where Replay time puts it: a corner)
             }
             if (fpsAt < features.size() && features[fpsAt]) {
                 char words[16];
