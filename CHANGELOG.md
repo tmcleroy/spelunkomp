@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Ketsui IKD 2007 Special** (`ketikd`), the version director Tsuneki Ikeda tuned by hand for the 2007 Cave Matsuri
+  festival (2007/09/22 CAVEMATSURI VER.), with all of Ketsui's training features, hit boxes and readouts. In the Library it
+  is in Ketsui's tile (its Version list). MAME's `ketikd` set, or a split one beside `ket.zip`.
 - **Replays, easier to live with** (Capture tab): 99 replay slots, each saying how long its replay is and when it was
   recorded; F8 records or ends a recording and Shift+F8 plays; `REC` shows while one records. While one plays, left and
   right jump 10 seconds back and on, Start takes over (F8: takes over and records on, the replay's part before kept),
