@@ -136,7 +136,9 @@ The games' names are their owners' trademarks.
   to the screen with a frame delay; on Windows the mode made with Switchres as it starts, as GroovyMAME does, with
   nothing to install, and the picture's size and place set on the CRT itself.
 - **The board's slowdown**, on unless you turn it off: the CPU's time to the cycle, the CV1000's cache, bus and
-  blitter, and the PGM's video memory, so the busy scenes slow down where a board does ([Accuracy](#accuracy)).
+  blitter, and the PGM's video memory, so the busy scenes slow down where a board does ([Accuracy](#accuracy)). For a
+  Steam Deck or an older PC, the CV1000 has Light and Lighter: the same cache followed, the rest averaged, within 2-4.5%
+  of a board on its benchmark for about half the processor time.
 - **Slow motion and frame advance** for study: down to 1/8 speed, or a frame at a time, the game's frames unchanged.
 - **Attract mode**: the game's own show on a loop, as a cabinet nobody is playing.
 - **Covers**: the launcher's Library as tall covers, each game's arcade flyer (a choice of them where it has several),

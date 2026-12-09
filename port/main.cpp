@@ -3214,7 +3214,7 @@ int main(int argc, char **argv) {
     // (the Slowdown feature as it is now: before each frame, and again where a replay sets the features or gives them back)
     auto setTiming = [&]() {
         const size_t at = FeatureIndex(ToolkitFeature::Slowdown);
-        hw.SetTiming(at < features.size() && features[at] == 0); // (0: on)
+        hw.SetTiming(at < features.size() ? features[at] : 1); // (0: as the board, 1: off, 2: light, 3: lighter)
     };
     // (the board as the replay began, its features set, played from its first frame; false: no replay there, or one of
     // another build or game, and the game as it was. The player's board is kept, and what it holds written out first)

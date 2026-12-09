@@ -141,6 +141,30 @@ SH3::SH3() {
     Sh3Timing::opCycles = s_cycles;
     SHADOW_TIMING_ALSO(ref::Sh3Timing::opCycles = s_cycles);
     pollSkip = getenv("SPELUNK_NO_POLL_SKIP") == nullptr;
+    lite = liteForced = getenv("SPELUNK_LITE") != nullptr;
+    static const bool liteTables = (Sh3Timing::LiteTables(), true);
+    (void)liteTables;
+    if (const char *path = getenv("SPELUNK_LITE_STATS")) {
+        liteStats = fopen(path, "w");
+    }
+    if (const char *mul = getenv("SPELUNK_LITE_MUL")) {
+        Sh3Timing::liteMul = static_cast<int32_t>(strtol(mul, nullptr, 0));
+    }
+    Sh3Timing::liteFast = getenv("SPELUNK_LITE_FAST") != nullptr;
+    if (const char *scale = getenv("SPELUNK_TIMING_SCALE")) {
+        timingScale = static_cast<uint32>(strtod(scale, nullptr) * 65536.0 + 0.5);
+    }
+    if (const char *fit = getenv("SPELUNK_LITE_FIT")) { // (a0,b0,a1,b1,...: Sh3Timing::liteA, liteB in 256ths; fast's)
+        int32_t *a = Sh3Timing::liteFast ? Sh3Timing::liteFastA : Sh3Timing::liteA;
+        int32_t *b = Sh3Timing::liteFast ? Sh3Timing::liteFastB : Sh3Timing::liteB;
+        for (int k = 0; k < 5 && *fit; k++) {
+            char *end;
+            a[k] = static_cast<int32_t>(strtol(fit, &end, 0));
+            fit = *end == ',' ? end + 1 : end;
+            b[k] = static_cast<int32_t>(strtol(fit, &end, 0));
+            fit = *end == ',' ? end + 1 : end;
+        }
+    }
     if (const char *w = getenv("SPELUNK_WATCH")) {
         sscanf(w, "%x-%x", &watchLo, &watchHi);
         watching = watchHi != 0;
@@ -260,6 +284,9 @@ void SH3::TakeInterrupt() {
     cycles += 5;
     if (timing) {
         memoryTiming.Redirect(PC, cycles);
+        if (liteStats) {
+            liteShadow.Redirect(PC, cycles);
+        }
         PollForget();
 #ifdef SPELUNK_SHADOW_TIMING
         refTiming.Redirect(PC, cycles);
@@ -786,6 +813,9 @@ void SH3::WriteSlow(uint32 a, uint32 v, unsigned size) {
         } else if ((a & 0xFF000000u) == 0xF0000000u) {
             // (the cache's address array: a dirty line is written back)
             const uint32 cost = memoryTiming.ArrayWrite(a & 0x00FFFFFFu, v, cycles);
+            if (liteStats) {
+                liteShadow.ArrayWrite(a & 0x00FFFFFFu, v, cycles);
+            }
 #ifdef SPELUNK_SHADOW_TIMING
             ShadowEvent('A', at, a, 4, cost, refTiming.ArrayWrite(a & 0x00FFFFFFu, v, cycles));
             ShadowCheckWhole("cache array write");
@@ -875,6 +905,7 @@ void SH3::WriteRegister(uint32 a, uint32 v, unsigned size) {
                 cycles += Sh3Timing::kFlushCost;
             }
             memoryTiming.Flush();
+            liteShadow.Flush();
 #ifdef SPELUNK_SHADOW_TIMING
             refTiming.Flush();
 #endif

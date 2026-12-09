@@ -40,9 +40,11 @@ run() { # name [--timing]
 }
 name=off; run &
 name=on; run --timing &
+name=light; SPELUNK_LITE=1 run --timing &
+name=fast; SPELUNK_LITE=1 SPELUNK_LITE_FAST=1 run --timing &
 wait
 # The results screen's lines are kept in main RAM as text, 16 characters of name and 16 of value each
-python3 -I - "$OUT/off.ram" "$OUT/on.ram" <<'EOF'
+python3 -I - "$OUT/off.ram" "$OUT/on.ram" "$OUT/light.ram" "$OUT/fast.ram" <<'EOF'
 import re, sys
 board = {  # buffi's: PCB, MiSTer (ikacore_CV1k), MAME
     "RAMP 8X8 SPR": (4800, 5650, 4875), "RAMP 8X8 STILL": (9085, 9085, 9123), "RAMP 32X32 SPR": (1170, 1170, 1175),
@@ -65,9 +67,15 @@ def results(path):
         value = rec[16:].split(b"\0")[0].decode().strip()
         got[name] = (float(re.match(r"[0-9.]+", value).group()), value)
     return got
-off, on = results(sys.argv[1]), results(sys.argv[2])
-print("%-15s %8s %8s %8s %8s %8s %8s  %s" % ("test", "PCB", "on", "off", "MiSTer", "MAME", "on/PCB", "unit"))
+off, on, light, fast = (results(a) for a in sys.argv[1:5])
+print("%-15s %8s %8s %8s %8s %8s %8s %8s %8s %8s %8s  %s" % ("test", "PCB", "on", "light", "fast", "off", "MiSTer", "MAME",
+                                                             "on/PCB", "light/PCB", "fast/PCB", "unit"))
+err = {"on": [], "light": [], "fast": [], "off": [], "MAME": []}
 for name, (pcb, mister, mame) in board.items():
-    print("%-15s %8g %8g %8g %8g %8g %+7.1f%%  %s" % (name, pcb, on[name][0], off[name][0], mister, mame,
-          100.0 * (on[name][0] / pcb - 1), on[name][1].split(" ", 1)[1]))
+    print("%-15s %8g %8g %8g %8g %8g %8g %8g %+7.1f%% %+7.1f%% %+7.1f%%  %s" % (name, pcb, on[name][0], light[name][0],
+          fast[name][0], off[name][0], mister, mame, 100.0 * (on[name][0] / pcb - 1), 100.0 * (light[name][0] / pcb - 1),
+          100.0 * (fast[name][0] / pcb - 1), on[name][1].split(" ", 1)[1]))
+    for key, v in (("on", on[name][0]), ("light", light[name][0]), ("fast", fast[name][0]), ("off", off[name][0]), ("MAME", mame)):
+        err[key].append(abs(v / pcb - 1))
+print("mean error against the PCB: " + ", ".join("%s %.1f%%" % (k, 100.0 * sum(v) / len(v)) for k, v in err.items()))
 EOF

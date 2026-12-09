@@ -97,7 +97,7 @@ struct Hw {
     std::vector<int16_t> &Sound() {
         return board->SoundOut();
     }
-    void SetTiming(bool) {}
+    void SetTiming(int) {}
 
     // The picture: the native renderer, or (softwareOnly, or no GPU that will do) the software model's through SDL's
     // renderer

@@ -161,9 +161,12 @@ namespace {
              "The board's CPU waits on its memory when a busy scene touches more than its small cache holds, and the game "
              "slows down: the slowdown these games are played and scored with. On: that waiting is worked out (the "
              "SH7709S's cache, bus and pipeline, within 1.5% of a near cycle-accurate model of the chip) and the games slow "
-             "where a board does. Off: the CPU never waits and busy scenes run at full speed, harder than the real thing; "
-             "it takes less of the processor, for a slow device.",
-             0, {"On", "Off"}},
+             "where a board does. Light: the same cache and bus, the pipeline's part an average learned from On, so busy "
+             "scenes slow down nearly as on a board (within about 2% of a board on a benchmark of it, MAME about 7.5%), "
+             "for a little over half the processor time. Lighter: only the data's place in the cache followed, the rest "
+             "averaged (about 4.5% from the board), for about 40%: for a Steam Deck, a phone or an older PC. Off: the CPU "
+             "never waits and busy scenes run at full speed, harder than the real thing.",
+             0, {"On", "Off", "Light", "Lighter"}},
 #elif defined(SPELUNK_PGM)
             {"slowdown", "Game", "Slowdown as the board",
              "The board's CPU waits on the video chip's memory: a little at every touch, and much longer when it touches it "
