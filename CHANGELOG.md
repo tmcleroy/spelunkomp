@@ -5,6 +5,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.10.0-beta.1
+
+Ketsui IKD 2007 Special; Light and Lighter slowdown for the Steam Deck, phones and older PCs; replays with 99 slots,
+seeking, takeover and whole runs from power-on; favourites and a random game at start-up; covers from each game's
+arcade flyers; a ROM manager's list of every set; a reset both players agree on in online matches; and faster Linux
+and Windows downloads, built with profiles made on a Steam Machine and a Windows PC.
+
 - **The launcher says whose a setting is**: a game's pane in the Library has a THIS GAME ONLY box (Favorite, Cover,
   Full screen, ROM set, board and more), and the Settings page says at the top that it is for every game.
 - **Ketsui IKD 2007 Special** (`ketikd`), the version director Tsuneki Ikeda tuned by hand for the 2007 Cave Matsuri
@@ -21,6 +28,28 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **A ROM manager's list of every set** ([`dat/spelunkomp.dat`](dat/spelunkomp.dat)): clrmamepro or ROMVault can check
   your sets against what the games read (each file's size, CRC32 and SHA-1; clones with their parents, so split, merged
   and non-merged sets all check) or rebuild them.
+- **Slowdown as the board: Light and Lighter** (CV1000), for devices that can't spare the full model's time: the
+  Steam Deck, phones, older PCs. Both keep the cache and the bus exact, so save states, run-ahead, rewind, replays and
+  online play work as with On; the rest is an average fitted to the full model.
+- **Favourites and a random game**: a Favorite switch in a game's pane (a star on its tile), a Favorites pill in Filter &
+  Sort, and Settings > Start up > Start a game: Random game or Random favorite.
+- **Covers** (Filter & Sort > Pictures > Cover): tall tiles with each game's arcade flyer, downloaded the first time
+  (no art in the downloads); where a game has several, its pane has a choice. Your own `covers/<id>.png` wins.
+- **Autofire for one game** (Controllers: Set for every game or one game), as Guwange's summon wants.
+- **Shader on the launcher's Settings page** again, beside the in-game menu's; RetroArch preset packs such as Retro
+  Crisis's, whose passes are named from RetroArch's own folders, now find their files in the shaders folders.
+- **Online: Reset game** (Esc's Leave the match?, R or gamepad X) for a game that got stuck: both games start the board
+  again at the same frame, and the chat says who did it. Online refresh: Off, 3, 5 or 10 seconds (Off shows a Refresh
+  link).
+- **Look in a folder** also looks in the folders inside it (three levels down), for sets sorted into folders.
+- **Replay time** at the top, in a corner or off (Replays page).
+- **Shut down** at the right of the launcher's top bar, with Restart and shut down on (two presses).
+- The launcher rests instead of drawing at the screen rate while a game runs and while idle (a player saw it take a
+  third of the GPU on Windows); the Settings search is at the top, and Buttons comes right after Connected.
+- The plain CRT shader is named **CRT Geom**, for the shader it is (saved settings keep it).
+- Linux and Windows downloads are built with profiles (PGO) made on a Steam Machine and a Windows PC: faster in the
+  CV1000 games' heavy scenes, the same frames.
+- The Discord invite link is a new one; the old one had expired.
 
 ## 0.9.0-beta.1
 
