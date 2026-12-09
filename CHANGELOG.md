@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.10.4-beta.1
+
+Muchi Muchi Pork! runs at full speed on phones and handhelds whose GPU slowed it down.
+
 ### Fixed
 
 - **Muchi Muchi Pork! slowed down on phones** (a Retroid Pocket Flip 2, and a Pixel 9 at its bosses: 42 to 58 frames
