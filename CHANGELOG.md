@@ -5,6 +5,16 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.10.2-beta.1
+
+Android only: the PGM games (Dai-Ou-Jou, its Black Label and Blue versions, Ketsui, Ketsui IKD 2007 Special,
+Espgaluda, DoDonPachi II) have their Slowdown again. The macOS, Linux and Windows downloads are still 0.10.0-beta.1's.
+
+### Fixed
+
+- **The PGM games ran without their board's slowdown in 0.10.1-beta.1**, and had no Slowdown setting: the one
+  Slowdown row of that release was left out of their programs.
+
 ## 0.10.1-beta.1
 
 Android only: its launcher's Settings page shows the settings set before a game starts (Slowdown among them),

@@ -154,7 +154,9 @@ namespace {
              "frame over the last second, in milliseconds. A board's frame is about 16.7 ms: a machine near or over that "
              "is too slow for the game, whose slowdown is then the machine's and not the board's.",
              0, {"Off", "On", "On, with the host's time"}},
-#ifndef SPELUNK_CAVE68K
+#if !defined(SPELUNK_CAVE68K) || defined(SPELUNK_PGM)
+            // (the PGM's programs are built with SPELUNK_CAVE68K too, a 68000 board: 0.10.1-beta.1 had this as #ifndef
+            // SPELUNK_CAVE68K alone, and the PGM games had no Slowdown, so they ran without the board's waits)
             // (value 0 is Arcade perfect: the default, as the board is. The name was "board_slowdown" when it was off
             // unless chosen; a file that kept that one's 0 is not read as off now. The CV1000's and the PGM's are one
             // row, the same words and choices, so a collection's launcher shows one (recomp-common merges rows that
