@@ -5,6 +5,28 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.10.3-beta.1
+
+Every system: Slowdown is one row (Arcade perfect, None, Light, Lighter) and is in the in-game menu too, where it
+takes effect at once; the launcher shows the icon; and on Android the covers download and the launcher's Settings
+page has every setting. 0.10.1-beta.1 and 0.10.2-beta.1 were Android only; this brings their changes to macOS,
+Linux and Windows.
+
+### Fixed
+
+- **Covers on Android**: Filter & Sort > Pictures > Cover downloaded nothing there, and the Tools tab's Covers card
+  had no Download (recomp-common #177).
+
+### Changed
+
+- **Slowdown is one row** for the CV1000 and the PGM games alike, Arcade perfect, None, Light or Lighter (the PGM
+  plays Light and Lighter as Arcade perfect), and it is in the in-game menu as well as the launcher, taking effect
+  at once (from 0.10.1-beta.1 on Android).
+- **The launcher shows the icon** beside the name in the top bar.
+- Online, the in-game menu leaves the match's own settings (free play, the slowdown, the board's) as they are for
+  the match: changed on one side, the two games came apart.
+- recomp-common synced to #177 (with #175's button panel layouts, which this port doesn't use).
+
 ## 0.10.2-beta.1
 
 Android only: the PGM games (Dai-Ou-Jou, its Black Label and Blue versions, Ketsui, Ketsui IKD 2007 Special,
