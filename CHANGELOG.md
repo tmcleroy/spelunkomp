@@ -5,6 +5,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## 0.10.1-beta.1
+
+Android only: its launcher's Settings page shows the settings set before a game starts (Slowdown among them),
+Slowdown is one row for every game and is in the in-game menu too, and the launcher shows the icon. The macOS,
+Linux and Windows downloads are 0.10.0-beta.1's; those changes come to them with the next release.
+
 ### Fixed
 
 - **Android's launcher showed none of the settings that are set before a game starts** (Slowdown, Start, the
