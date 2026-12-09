@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **The launcher says whose a setting is**: a game's pane in the Library has a THIS GAME ONLY box (Favorite, Cover,
+  Full screen, ROM set, board and more), and the Settings page says at the top that it is for every game.
 - **Ketsui IKD 2007 Special** (`ketikd`), the version director Tsuneki Ikeda tuned by hand for the 2007 Cave Matsuri
   festival (2007/09/22 CAVEMATSURI VER.), with all of Ketsui's training features, hit boxes and readouts. In the Library it
   is in Ketsui's tile (its Version list). MAME's `ketikd` set, or a split one beside `ket.zip`.
