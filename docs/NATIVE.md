@@ -12,8 +12,12 @@ A port whose game code still drives a register-level model of the board is mostl
     draws into 16 x 16 pixel tiles over the area they cover; one pass draws that area, and for each pixel the shader
     walks its tile's draws in the game's order, doing the board's own 5-bit integer sums on the pixel as it goes.
     That is exact, keeps overlap and order, needs no reading of the target being drawn, and works on every SDL_GPU
-    backend. A run ends where a draw reads from the area the run has written (it must see those pixels); the games
-    do that a few times a frame at most (SaiDaiOuJou the most: 69 passes in its busiest frame of the check).
+    backend. A pass reads VRAM as it was before it, so a draw that reads what an earlier one wrote goes in a later
+    pass: each draw takes the earliest pass that allows (`Gpu::Schedule`, by cells of 16 x 16), so a frame has as many
+    passes as its longest chain of such reads, not as many as the times the list turns to them (most games 1 or 2;
+    Muchi Muchi Pork's screen effects, up to about 100, from 149 in the list's order). A pass over a small area is
+    drawn into a texture of its own size and copied into VRAM: a phone's tile-based GPU goes over every tile of a
+    pass's target, and VRAM's 8192 x 4096 for each of Pork's passes held a Pixel 9 to 42-58 frames a second (now 60).
   - The screen is drawn straight from VRAM at the scroll position, turned and scaled by the shader.
   - Save states bring VRAM back from the GPU and send it again; run-ahead keeps the areas written in a second
     texture and copies them back.

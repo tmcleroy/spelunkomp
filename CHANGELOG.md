@@ -5,6 +5,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- **Muchi Muchi Pork! slowed down on phones** (a Retroid Pocket Flip 2, and a Pixel 9 at its bosses: 42 to 58 frames
+  a second, falling as it went on), whatever the Slowdown setting: its screen effects draw a frame in up to 150 steps,
+  each of which went over all of the board's video memory on a phone's GPU. The steps now go over only what they
+  draw, and as many run at once as can: Pork's boss on the Pixel 9 is a steady 60. The picture is the same, pixel
+  for pixel (the renderer's check, on six games).
+
 ## 0.10.3-beta.1
 
 Every system: Slowdown is one row (Arcade perfect, None, Light, Lighter) and is in the in-game menu too, where it
