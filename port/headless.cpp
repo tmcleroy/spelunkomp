@@ -626,5 +626,6 @@ int main(int argc, char **argv) {
     if (const char *path = getenv("SPELUNK_INTERPRETED")) {
         board->cpu.SaveInterpreted(path);
     }
+    board->cpu.LiteReport();
     return 0;
 }

@@ -104,14 +104,21 @@ struct Hw {
     std::vector<int16_t> &Sound() {
         return board->sound.out;
     }
-    void SetTiming(bool on) {
-        if (on && !board->cpu.timing) {
-            board->cpu.timingPaths.Forget(); // (the code may have been written while it was off)
+    // The Slowdown feature's choice: 0 as the board (the full model), 1 off, 2 light, 3 lighter (Sh3Timing::AccessLite,
+    // liteFast)
+    void SetTiming(int choice) {
+        const bool on = choice != 1, lite = choice == 2 || choice == 3 || board->cpu.liteForced;
+        if (!board->cpu.liteForced) {
+            Sh3Timing::liteFast = choice == 3;
+        }
+        if (on && (!board->cpu.timing || board->cpu.lite)) {
+            board->cpu.timingPaths.Forget(); // (the code may have been written while it was off, or light: neither notes it)
 #ifdef SPELUNK_SHADOW_TIMING
             board->cpu.refPaths.Forget();
 #endif
         }
         board->cpu.timing = on;
+        board->cpu.lite = on && lite;
     }
 
     // The picture: the native renderer, or (softwareOnly, or no GPU that will do) the software blitter's through

@@ -100,8 +100,8 @@ struct Hw {
     std::vector<int16_t> &Sound() {
         return board->sound.out;
     }
-    void SetTiming(bool on) {
-        board->SetBoardTiming(on);
+    void SetTiming(int choice) { // (the Slowdown feature's: 0 on, 1 off; the PGM has no light model)
+        board->SetBoardTiming(choice != 1);
     }
 
     // The picture: the native renderer, or (softwareOnly, or no GPU that will do) the software model's through SDL's

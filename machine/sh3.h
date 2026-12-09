@@ -147,6 +147,53 @@ public:
     Sh3Timing memoryTiming;
     Sh3Paths timingPaths; // (not part of the state: forgotten when one is loaded)
     uint32 at = 0;
+    // The light model (Sh3Timing::AccessLite; SPELUNK_LITE=1), and its counts beside the full model's
+    // (SPELUNK_LITE_STATS=FILE: the full model runs the game, the light one runs beside it on its own state, and each
+    // event's cycles in both are tallied by kind and run length, for tools/litefit.py)
+    bool lite = false;
+    bool liteForced = false; // (SPELUNK_LITE: light whenever the model is on)
+    FILE *liteStats = nullptr;
+    Sh3Timing liteShadow;
+    struct LiteTally {
+        uint64 events = 0, full = 0, light = 0, fullSq = 0;
+    } liteTally[5][34][4] = {};
+    void LiteShadow(int branch, uint32 insn, uint32 a, uint32 bytes, bool write, uint64 now, uint32 full) {
+        liteShadow.bcr2 = memoryTiming.bcr2;
+        liteShadow.wcr1 = memoryTiming.wcr1;
+        liteShadow.wcr2 = memoryTiming.wcr2;
+        liteShadow.mcr = memoryTiming.mcr;
+        liteShadow.ccr = memoryTiming.ccr;
+        auto code = [this](uint32 p) -> uint16 { return TimingCode(p); };
+        uint32 light;
+        uint32 kind = 0;
+        if (branch) {
+            kind = 1 + static_cast<uint32>(Sh3Timing::BranchKind(TimingCode(insn)));
+            light = liteShadow.TakenLite(insn, a, now, code);
+        } else {
+            light = liteShadow.AccessLite(insn, a, bytes, write, now, code);
+        }
+        LiteTally &t = liteTally[kind][Sh3Timing::liteN > 33 ? 33 : Sh3Timing::liteN][Sh3Timing::liteM > 3 ? 3 : Sh3Timing::liteM];
+        t.events++;
+        t.full += full;
+        t.light += light;
+        t.fullSq += static_cast<uint64>(full) * full;
+    }
+    void LiteReport() {
+        if (!liteStats) {
+            return;
+        }
+        for (int k = 0; k < 5; k++) {
+            for (int n = 0; n < 34 * 4; n++) {
+                const LiteTally &t = liteTally[k][n / 4][n % 4];
+                if (t.events) {
+                    fprintf(liteStats, "%d %d %d %llu %llu %llu %llu\n", k, n / 4, n % 4, static_cast<unsigned long long>(t.events),
+                            static_cast<unsigned long long>(t.full), static_cast<unsigned long long>(t.light),
+                            static_cast<unsigned long long>(t.fullSq));
+                }
+            }
+        }
+        fflush(liteStats);
+    }
     uint16 TimingCode(uint32 p) const {
         if (!IsRam(p)) {
             return 0;
@@ -154,6 +201,28 @@ public:
         uint16 op;
         std::memcpy(&op, ram + (p & (kRamSize - 2)), 2);
         return __builtin_bswap16(op);
+    }
+    // (the full model's, out of line: so the light model's path stays small where it is inlined. [[likely]] on the
+    // light one only orders the code: a branch on `lite`, which a run does not change, predicts either way)
+    // (SPELUNK_TIMING_SCALE=F: the full model's extra cycles times F, dithered by the cycle count: how far the late
+    // frames move for a small change of the model, the band the light model is judged against, docs/SLOWDOWN.md)
+    uint32 timingScale = 0; // (in 1/65536ths; 0: as it is)
+    uint32 Scaled(uint32 extra) const {
+        return timingScale ? static_cast<uint32>((static_cast<uint64>(extra) * timingScale + (cycles & 0xFFFF)) >> 16) : extra;
+    }
+    __attribute__((noinline)) void TimeAccessFull(uint32 a, uint32 bytes, bool write) {
+        const uint64 now = cycles;
+        cycles += Scaled(memoryTiming.Access(timingPaths, at, a, bytes, write, inSlot, cycles, [this](uint32 p) -> uint16 { return TimingCode(p); }));
+        if (liteStats) [[unlikely]] {
+            LiteShadow(0, at, a, bytes, write, now, static_cast<uint32>(cycles - now));
+        }
+    }
+    __attribute__((noinline)) void TimeBranchFull(uint32 branch, uint32 target) {
+        const uint64 now = cycles;
+        cycles += Scaled(memoryTiming.Taken(timingPaths, branch, target, cycles, [this](uint32 p) -> uint16 { return TimingCode(p); }));
+        if (liteStats) [[unlikely]] {
+            LiteShadow(1, branch, target, 0, false, now, static_cast<uint32>(cycles - now));
+        }
     }
     void TimeAccess(uint32 a, uint32 bytes, bool write) {
 #ifdef SPELUNK_SHADOW_TIMING
@@ -163,8 +232,11 @@ public:
         ShadowEvent(write ? 'W' : 'R', at, a, bytes, got, want);
         cycles += got;
 #else
-        cycles += memoryTiming.Access(timingPaths, at, a, bytes, write, inSlot, cycles,
-                                      [this](uint32 p) -> uint16 { return TimingCode(p); });
+        if (lite) [[likely]] {
+            cycles += memoryTiming.AccessLite(at, a, bytes, write, cycles, [this](uint32 p) -> uint16 { return TimingCode(p); });
+        } else {
+            TimeAccessFull(a, bytes, write);
+        }
 #endif
         if (at == poll.reader) [[unlikely]] {
             poll.read = cycles; // (the poll loop's read: when it is made, after what the model charged)
@@ -179,7 +251,11 @@ public:
         ShadowEvent('B', branch, target, 0, got, want);
         cycles += got;
 #else
-        cycles += memoryTiming.Taken(timingPaths, branch, target, cycles, [this](uint32 p) -> uint16 { return TimingCode(p); });
+        if (lite) [[likely]] {
+            cycles += memoryTiming.TakenLite(branch, target, cycles, [this](uint32 p) -> uint16 { return TimingCode(p); });
+        } else {
+            TimeBranchFull(branch, target);
+        }
 #endif
         if (branch == target + 4) [[unlikely]] {
             PollTurn(target);

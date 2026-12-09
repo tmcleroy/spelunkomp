@@ -729,6 +729,172 @@ struct Sh3Timing {
         w.dirty = w.line != kNoLine && (data & 2) ? 1 : 0;
         return cost;
     }
+
+    // --- the light model (docs/SLOWDOWN.md, "Light"): the same cache and bus as above, the same state, but the
+    // pipeline is not stepped. The code run since the last event is taken as the straight run of addresses from
+    // `from` to the event's instruction: its lines are looked up (no instruction is read to find them), a load's result
+    // used by the first of them waits as above, and in place of the port's, the fetches' and the multiplier's cycles an
+    // average fitted to the full model is added, by the run's length and its multiplier instructions (LiteRun). Its
+    // counts are not the full model's; it is for machines too slow for that one. It adds nothing to the state ---
+    static constexpr uint32_t kLiteSpan = 4 * kLineBytes; // (a run longer than this: only the event's own line)
+    // The extra cycles for a run of `n` instructions (the event's included) ending in an access (kind 0) or a branch
+    // taken of each Branch kind (1 + kind), in 256ths, fitted to the full model (tools/litefit.py): a + b n
+    // (fitted 2026-12-08 on 1,800 frames from the bosses of SaiDaiOuJou, Muchi Muchi Pork, Deathsmiles and Akai Katana's
+    // stage 1: SPELUNK_LITE_FIT and SPELUNK_LITE_MUL replace them, for a new fit)
+    static inline int32_t liteA[5] = {60, 0, 265, 311, 76}, liteB[5] = {19, 0, 42, 30, 23};
+    // (the fraction is dithered by the instruction's address: the same at every turn of a loop, and right on average
+    // over the many places a frame runs)
+    static uint32_t LiteFudge(uint32_t kind, uint32_t n, uint32_t insn) {
+        const int32_t v = liteA[kind] + liteB[kind] * static_cast<int32_t>(n) + static_cast<int32_t>((insn * 0x9E3779B1u) >> 24);
+        return v > 0 ? static_cast<uint32_t>(v) >> 8 : 0;
+    }
+    static uint32_t LiteFastFudge(uint32_t kind, uint32_t insn) {
+        const int32_t v = liteFastA[kind] + static_cast<int32_t>((insn * 0x9E3779B1u) >> 24);
+        return v > 0 ? static_cast<uint32_t>(v) >> 8 : 0;
+    }
+    uint32_t LiteStart(uint32_t to) const {
+        const uint32_t start = from & ~1u;
+        return start == 0 || to < start || to - start > kLiteSpan ? to : start;
+    }
+    // The run's code from `start` to `to`, fetched: its lines looked up and filled (past the cache: its pairs read)
+    SPELUNK_TIMING_HOT uint32_t LiteCode(uint32_t start, uint32_t to, uint64_t t) {
+        const uint32_t last = Physical(to) / kLineBytes;
+        if (last == lastFetchLine && Physical(start) / kLineBytes == last) [[likely]] {
+            return 0; // (still in the line fetched last: most events)
+        }
+        if (!Cached(to)) [[unlikely]] {
+            uint32_t cost = 0;
+            for (uint32_t p = start & ~3u; p <= to; p += 4) {
+                cost += Single(to, 4, false, t + cost) + kUncachedFetch;
+            }
+            return cost;
+        }
+        uint32_t cost = 0;
+        for (uint32_t line = Physical(start) / kLineBytes; line <= last; line++) {
+            if (line == lastFetchLine) {
+                continue;
+            }
+            lastFetchLine = line;
+            if (const int w = Find(line); w >= 0) {
+                Touch(line % kSets, static_cast<uint32_t>(w));
+            } else {
+                cost += Fill(line * kLineBytes, t + cost, false);
+            }
+        }
+        return cost;
+    }
+    // (the multiplier's instructions in the run: each holds the cache's port and makes what reads MACH/MACL wait, an
+    // average fitted to the full model, liteMul, in 256ths)
+    static inline int32_t liteMul = 700;
+    // (each instruction's part in it, worked out once for all 65,536: bit 7 a multiplier's instruction, bits 0-4 the
+    // register it loads, plus one (LoadTarget); and the registers it reads, a bit each, PR's bit 16 (Reads))
+    static inline uint8_t liteOp[65536];
+    static inline uint32_t liteReads[65536];
+    static void LiteTables() {
+        for (uint32_t op = 0; op < 65536; op++) {
+            const int load = LoadTarget(static_cast<uint16_t>(op));
+            liteOp[op] = static_cast<uint8_t>((MultiplierFlags(static_cast<uint16_t>(op)) ? 0x80 : 0) | (load + 1));
+            uint32_t mask = 0;
+            for (int r = 0; r < 16; r++) {
+                mask |= Reads(static_cast<uint16_t>(op), r) ? 1u << r : 0;
+            }
+            mask |= Reads(static_cast<uint16_t>(op), kPrLoaded) ? 1u << 16 : 0;
+            liteReads[op] = mask;
+        }
+    }
+    static int LiteLoad(uint16_t op) {
+        return (liteOp[op] & 0x1F) - 1;
+    }
+    // Faster still (liteFast, SPELUNK_LITE_FAST): the code's lines, the load's wait and the multiplier left to the
+    // average too, so nothing but the data's line is looked up and no instruction is read. Its own fit (liteFastA, B)
+    static inline bool liteFast = false;
+    static inline int32_t liteFastA[5] = {101, 0, 457, 276, 114}, liteFastB[5] = {81, 0, 76, 98, 81}; // (fitted as liteA)
+    template <typename Code>
+    SPELUNK_TIMING_HOT uint32_t LiteRun(uint32_t to, uint32_t kind, uint64_t now, Code code) {
+        const uint32_t start = LiteStart(to);
+        if (liteFast) {
+            liteN = (to - start) / 2 + 1;
+            liteM = 0;
+            // (code run past the cache, as the games' cache flush is, still read a pair at a time: rare, and not average)
+            const uint32_t uncached = Cached(to) ? 0 : LiteCode(start, to, now);
+            const int32_t v = liteFastA[kind] + liteFastB[kind] * static_cast<int32_t>(liteN) +
+                              static_cast<int32_t>((to * 0x9E3779B1u) >> 24);
+            return uncached + (v > 0 ? static_cast<uint32_t>(v) >> 8 : 0);
+        }
+        uint32_t extra = LiteCode(start, to, now);
+        const uint16_t first = code(start);
+        if (lastLoad >= 0 && (liteReads[first] >> (lastLoad >= kPrLoaded ? 16 : lastLoad) & 1)) {
+            extra += UseWait(lastLoad);
+        }
+        liteN = (to - start) / 2 + 1;
+        uint32_t muls = liteOp[first] >> 7;
+        for (uint32_t p = start + 2; p <= to; p += 2) {
+            muls += liteOp[code(p)] >> 7;
+        }
+        liteM = muls;
+        const int32_t v = liteA[kind] + liteB[kind] * static_cast<int32_t>(liteN) + liteMul * static_cast<int32_t>(muls) +
+                          static_cast<int32_t>((to * 0x9E3779B1u) >> 24);
+        return extra + (v > 0 ? static_cast<uint32_t>(v) >> 8 : 0);
+    }
+    // (the last run's length and multiplier instructions: for tools/litefit.py's counts. Static, not the state's: the
+    // state is saved as it lies in memory, ar.Pod, and keeps its layout)
+    static inline uint32_t liteN = 0, liteM = 0;
+    template <typename Code>
+    SPELUNK_TIMING_HOT uint32_t AccessLite(uint32_t insn, uint32_t address, uint32_t bytes, bool write, uint64_t now, Code code) {
+        uint32_t extra = 0;
+        const bool streamed = insn != lastInsn || now != lastTime;
+        if (streamed) {
+            extra += LiteRun(insn, 0, now, code);
+        } else {
+            liteN = liteM = 0;
+        }
+        const uint64_t t = now + extra;
+        if (!Cached(address)) {
+            extra += Single(address, bytes, write, t);
+        } else {
+            const uint32_t line = Physical(address) / kLineBytes;
+            const uint32_t set = line % kSets;
+            Way &recent = ways[set][order[set][0]];
+            if (recent.line == line && !(write && WriteThrough(address))) [[likely]] {
+                recent.dirty |= write; // (its set's most recent way already: no lookup, no reordering)
+            } else if (const int w = Find(line); w >= 0) {
+                Touch(set, static_cast<uint32_t>(w));
+                if (write) {
+                    if (WriteThrough(address)) {
+                        extra += PostedWrite(now + extra);
+                    } else {
+                        ways[set][w].dirty = 1;
+                    }
+                }
+            } else if (write && WriteThrough(address)) {
+                extra += Area(address) == 3 ? PostedWrite(t) : Single(address, bytes, true, t);
+            } else {
+                extra += Fill(address, t, write);
+            }
+        }
+        lastInsn = insn;
+        lastTime = now + extra;
+        from = insn + 2;
+        lastLoad = write || liteFast ? -1 : static_cast<int8_t>(LiteLoad(code(insn)));
+        return extra;
+    }
+    template <typename Code>
+    SPELUNK_TIMING_HOT uint32_t TakenLite(uint32_t branch, uint32_t target, uint64_t now, Code code) {
+        const uint16_t op = code(branch);
+        const uint32_t kind = 1 + static_cast<uint32_t>(BranchKind(op));
+        uint32_t extra = 0;
+        if (lastInsn == branch + 2 && from == branch + 4) {
+            liteN = liteM = 0; // (its slot made the last access: the run was counted then)
+            extra = liteFast ? LiteFastFudge(kind, branch) : LiteFudge(kind, 0, branch);
+        } else {
+            extra = LiteRun(IsDelayed(op) ? branch + 2 : branch, kind, now, code);
+        }
+        from = target | 1;
+        lastInsn = 0;
+        lastTime = now + extra;
+        lastLoad = (op & 0xF000) == 0xB000 || (op & 0xF0FF) == 0x400B || (op & 0xF0FF) == 0x0003 ? kPrLinked : -1;
+        return extra;
+    }
 };
 
 // The paths Sh3Timing::Stream has found, kept: a loop takes the same path every turn, and finding it is most of the

@@ -459,16 +459,113 @@ frame. Whether the board is late in the same frames has not been compared. It co
 ## The setting
 
 **Slowdown as the board** is on unless turned off, on the CV1000 and PGM games' Game page, in the launcher and the
-in-game menu, on every system: these games are played and scored with their slowdown. Off is for a device too slow for
-it. In settings.ini it is `slowdown` under `[features]`, a choice: 0 (or nothing) on, 1 off. It was `board_slowdown`,
+in-game menu, on every system: these games are played and scored with their slowdown. On the CV1000, Light and
+Lighter are for a device too slow for it ([below](#light-and-lighter)), and Off for one too slow for those. In
+settings.ini it is `slowdown` under `[features]`, a choice: 0 (or nothing) on, 1 off, 2 light, 3 lighter (the PGM
+has 0 and 1). It was `board_slowdown`,
 1 for on, when it was off unless chosen; the launcher writes every feature down once one is changed, so many files
 have `board_slowdown = 0` from that time, which only said what the default was. That name is no longer read, so those
 files come to the new default too; a player who wants it off turns it off again. Online, the guest takes the host's
 setting (docs/ONLINE.md): the host sends `slowdown=1` when it is off, and nothing, read as on, when it is on.
 
-The headless runners (`spelunk-headless`) leave it off unless given `--timing`: they are the checks' runs of the board
+The headless runners (`spelunk-headless`) leave it off unless given `--timing` (with `SPELUNK_LITE=1`: Light;
+`SPELUNK_LITE=1 SPELUNK_LITE_FAST=1`: Lighter): they are the checks' runs of the board
 alone, and the numbers here and in docs/PGM.md were taken that way. The game program follows the setting
 (`--features slowdown=1` turns it off for a run).
+
+## Light and Lighter
+
+The model above is most of a busy frame's processor time (75% on a Steam Deck), and nothing found since has made it
+much cheaper while keeping its counts (docs/plans/PERF-NEXT.md). Light and Lighter are two other choices of the
+setting, for devices that cannot spare that time: they give up the exact count for an average where the board's time
+depends least on the scene, and keep exact what decides a busy scene, which lines the cache holds.
+
+- **Light** (machine/bus_timing.h, `Sh3Timing::AccessLite` and `TakenLite`) keeps the same cache (its ways, its use
+  order, its fills and write-backs) and the same bus (posted and uncached writes, the devices' waits, the SDRAM busy
+  after a fill), in the same state, so save states, run-ahead, rewind and replays work unchanged. What it leaves out is
+  the pipeline: it does not find or step the path between two events. The code run since the last event is taken as
+  the straight run of addresses up to the event's instruction: its lines are looked up and filled (no instruction is
+  read to find them), a load's result used by the first of them waits as in the model, and the multiplier's
+  instructions in it are counted. In place of the fetches' turns at the cache's port, the bubbles and the multiplier's
+  holds, it adds an average: a + b n for a run of n instructions, by the event's kind (a data access, bt/bf, bt/s
+  bf/s, a delayed branch), and c for each multiplier instruction.
+- **Lighter** keeps only the data's lines and the bus: the code's lines, the load's wait and the multiplier go into
+  its average too, so an event reads no instruction and looks up one line. Code run past the cache (the games' cache
+  flush, from P2) is still read a pair at a time, as in Light.
+
+The averages are fitted to the full model (`SPELUNK_LITE_STATS=FILE`: the full model runs the game and the light one
+runs beside it on its own state, and each event's cycles in both are tallied by kind, run length and multiplier
+instructions; `tools/litefit.py` fits them by least squares). The fit in bus_timing.h is from 1,800 frames from the
+bosses of SaiDaiOuJou, Muchi Muchi Pork and Deathsmiles and from Akai Katana's stage 1: 1.1 billion events, whose total
+it matches within 0.1% (Light) and 0.04% (Lighter). The fraction of a cycle is dithered by the instruction's address,
+so each place costs the same at every turn of a loop (the poll loop's skip still works) and the average comes out
+right over the many places a frame runs. Translated code and the interpreter charge alike (`TIMING=1 SPELUNK_LITE=1
+tools/check.sh`, with `SPELUNK_LITE_FAST=1` for Lighter).
+
+### Against the board
+
+buffi's benchmark on the Ibara PCB (`tools/cv1kbench.sh`, which runs all four): the mean error over its 20 tests.
+
+| | mean error | worst test |
+|---|---|---|
+| On (the model) | 0.7% | CPU QUICKSORT +6.4% |
+| **Light** | **1.8%** | CPU CACHE HIT +20% (as HS3 and the MiSTer core) |
+| **Lighter** | **4.4%** | CPU QUICKSORT −15.7%, CPU DIVIDE −15.1% |
+| MAME (current) | 7.5% | |
+| Off | 36.6% | |
+
+Light is within 4% of the board on 19 of the 20. Lighter is slow on the benchmark's small loops (division, sort,
+memory copy, list build: 10-16%), whose code never leaves the cache: its average carries the games' code misses into
+code that has none. The blitter's tests are the same in all four (its time does not depend on the CPU's model).
+
+### Against the model, in the games
+
+The frames late (no draw list started) in 1,800 frames held on fire, out of harm, from the same state: each game's
+boss (Akai Katana, Mushihimesama, Espgaluda II and Futari 1.5: stage 1 at frame 12,000). The band is the model's own
+spread with its extra cycles scaled by 0.99 and 1.01 (`SPELUNK_TIMING_SCALE`): how far the count moves for a 1%
+change of the model alone. Mushihimesama, Espgaluda II and Futari 1.5 were not in the fit.
+
+| game | On | its band (±1%) | Light | Lighter | Off |
+|---|---|---|---|---|---|
+| SaiDaiOuJou (boss) | 31 | 31-31 | 31 | 31 | 7 |
+| Muchi Muchi Pork (boss) | 2 | 2-2 | 7 | 10 | 0 |
+| Akai Katana (stage 1) | 125 | 125-127 | 114 | 124 | 0 |
+| Deathsmiles (boss) | 0 | 0-0 | 0 | 0 | 0 |
+| Mushihimesama (stage 1) | 66 | 66-66 | 66 | 66 | 0 |
+| Espgaluda II (stage 1) | 203 | 203-203 | 202 | 200 | 163 |
+| Futari 1.5 (stage 1) | 115 | 115-115 | 115 | 116 | 110 |
+
+Both are within a few frames of the model in five of the seven. Muchi Muchi Pork's boss is slower in both (5 and 8
+frames more) and Akai Katana's stage 1 faster in Light (11 fewer), outside the model's band: where they differ from
+the board is where the pipeline's part, which they average, matters most. Off shows what is at stake: most of these
+frames are the slowdown.
+
+### What they cost
+
+Processor cycles for those 1,800 frames, the headless runner (`--no-raster`), the same states. Steam Deck (Zen 2):
+`perf stat`, the median of two or three rounds (all within 1%); a frame is the run's time over 1,800. Mac mini (M4):
+`/usr/bin/time -l`, one round, with other work on the machine (about ±5%).
+
+| Steam Deck | On | Light | Lighter | Off |
+|---|---|---|---|---|
+| SaiDaiOuJou | 8.1 ms a frame | 4.8 ms (0.60) | **3.4 ms (0.45)** | 2.3 ms |
+| Akai Katana | 12.9 ms | 7.2 ms (0.57) | **5.0 ms (0.40)** | 2.2 ms |
+| Futari 1.5 | 5.5 ms | 3.4 ms (0.64) | **2.4 ms (0.46)** | 1.4 ms |
+| Mushihimesama | 4.1 ms | 2.5 ms (0.64) | **1.8 ms (0.46)** | 1.6 ms |
+
+| Mac mini (M4), G cycles | On | Light | Lighter |
+|---|---|---|---|
+| SaiDaiOuJou | 18.0 | 12.4 (0.69) | 8.8 (0.49) |
+| Muchi Muchi Pork | 11.6 | 9.1 (0.79) | 6.2 (0.54) |
+| Akai Katana | 30.6 | 19.3 (0.63) | 13.2 (0.43) |
+| Deathsmiles | 14.6 | 13.6 (0.93) | 7.2 (0.49) |
+| Mushihimesama | 13.1 | 7.4 (0.56) | 5.1 (0.39) |
+| Espgaluda II | 18.0 | 13.5 (0.75) | 8.4 (0.47) |
+| Futari 1.5 | 12.5 | 9.3 (0.75) | 6.5 (0.52) |
+
+(The ratio to On in brackets.) The full model's cost is mostly finding and stepping paths, kept in a 2 MB table: on
+the Deck's 512 KB L2 that table misses, so Light saves more there than on the M4, whose L2 holds it. Lighter's cost is
+the cache's own lookups, near the floor for any model that follows the cache.
 
 ## What it costs
 
