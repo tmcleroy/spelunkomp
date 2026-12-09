@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Full screen is one setting for every game** in the collection: switched on for one game, every game starts
+  full screen. It starts as the game played last had it.
+
 ## 0.10.0-beta.1
 
 Ketsui IKD 2007 Special; Light and Lighter slowdown for the Steam Deck, phones and older PCs; replays with 99 slots,
