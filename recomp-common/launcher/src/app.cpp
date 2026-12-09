@@ -5469,12 +5469,11 @@ void App::start_covers(bool again) {
 // The download's thread, ended; the tiles' pictures looked for again while it downloads. The first time in a run that
 // the Library shows covers, those missing are downloaded by themselves.
 void App::covers_step() {
-#ifndef __ANDROID__
+    // (Android too: its curl is the app's, Curl.java, which -o and -w as this asks for)
     if (!covers_asked_ && cover_pictures() && collection_->covers_url) {
         covers_asked_ = true;
         start_covers(false);
     }
-#endif
     if (covers_done_ != covers_seen_) {
         covers_seen_ = covers_done_;
         for (auto& picture : pictures_) {
@@ -5519,6 +5518,11 @@ void App::covers_card(float width) {
                 SDL_OpenURL(file_url(covers).c_str());
             }
         });
+#else
+    // (no file manager: the covers folder, filled from a computer over USB)
+    std::string shown = ui::fit_start(covers.u8string(), Font::Regular, ui::size::kDetail, width - px(18 * 2));
+    row(width, "Your own covers", shown.c_str(), 0.0f, 0.0f, [] {});
+#endif
     if (collection_->covers_url) {
         inset_separator(width);
         std::string detail = TrFormat("The games' covers are downloaded from {} when the Library first shows covers. They are "
@@ -5557,11 +5561,6 @@ void App::covers_card(float width) {
                 }
             });
     }
-#else
-    // (no file manager: the covers folder, filled from a computer over USB)
-    std::string shown = ui::fit_start(covers.u8string(), Font::Regular, ui::size::kDetail, width - px(18 * 2));
-    row(width, "Your own covers", shown.c_str(), 0.0f, 0.0f, [] {});
-#endif
     card.end();
 }
 
