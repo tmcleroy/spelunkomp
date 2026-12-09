@@ -5,6 +5,20 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Fixed
+
+- **Android's launcher showed none of the settings that are set before a game starts** (Slowdown, Start, the
+  renderer and the others on the launcher's Settings page): its list from the game's library had none of them marked
+  as the launcher's.
+
+### Changed
+
+- **Slowdown is one row**, Arcade perfect, None, Light or Lighter, for the CV1000 and the PGM games alike (the PGM
+  plays Light and Lighter as Arcade perfect), and it is in the in-game menu too: it takes effect at once.
+- **The launcher shows the icon** beside the name in the top bar.
+- Online, the in-game menu leaves the match's own settings (free play, the slowdown, the board's) as they are for
+  the match: changed on one side, the two games came apart.
+
 ## 0.10.0-beta.1
 
 Ketsui IKD 2007 Special; Light and Lighter slowdown for the Steam Deck, phones and older PCs; replays with 99 slots,

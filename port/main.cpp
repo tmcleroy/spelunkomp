@@ -606,14 +606,7 @@ int main(int argc, char **argv) {
             // (what the launcher shows, all else being the in-game menu's alone: what has to be set before the game starts,
             // recomp-common settings.h's kFeatureLauncher. The board's own settings are a card on the game's page, and
             // the autofire is the Controllers page's: launcher/src/description.cpp)
-            std::vector<recomp::FeatureInfo> list = AllFeatures();
-            for (recomp::FeatureInfo &f : list) {
-                if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; }) ||
-                    std::any_of(std::begin(kInBoth), std::end(kInBoth), [&f](const char *name) { return f.name == name; })) {
-                    f.flags |= recomp::kFeatureLauncher;
-                }
-            }
-            fputs(port::FeatureListFor(list).c_str(), stdout); // (the launcher's Settings page, and its note)
+            fputs(port::LauncherFeatureList().c_str(), stdout); // (the launcher's Settings page, and its note)
             return 0;
         }
         if (a == "--game" && i + 1 < argc) {
@@ -5521,4 +5514,18 @@ int main(int argc, char **argv) {
         fprintf(stderr, "input: %llu reads in %llu frames\n", static_cast<unsigned long long>(controls.reads), static_cast<unsigned long long>(frameCount));
     }
     return result;
+}
+
+// The features as the launcher has them (--list-features here, RecompListFeatures on Android: port/android.cpp), those
+// it shows marked: kInLauncher's and kInBoth's. (Android's list once had none marked, so its launcher showed none of
+// them, Slowdown among them: the user's testers, 2026-12-09)
+std::string port::LauncherFeatureList() {
+    std::vector<recomp::FeatureInfo> list = AllFeatures();
+    for (recomp::FeatureInfo &f : list) {
+        if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; }) ||
+            std::any_of(std::begin(kInBoth), std::end(kInBoth), [&f](const char *name) { return f.name == name; })) {
+            f.flags |= recomp::kFeatureLauncher;
+        }
+    }
+    return FeatureListFor(list);
 }
