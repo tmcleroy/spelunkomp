@@ -5,6 +5,7 @@
 // the words for its ROM set, the check of the player's (read and checked by checksum, as the game does), and what the
 // game is started with; and, built as the collection (LAUNCHER_COLLECTION), every game in games/ under one launcher.
 #include "launcher.h"
+#include "../../assets/icon/icon_png.h"
 
 #include "../../port/bindings.h"
 #include "../../port/i18n.h"
@@ -103,6 +104,8 @@ launcher::Description describe_game(const char *config) {
     const std::string how = get("rom_how").empty() ? std::string() : " " + get("rom_how");
     launcher::Description d;
     d.original = "in the arcade";
+    d.icon_png = kIconPng; // (assets/icon: the window's, and beside the name in the top bar)
+    d.icon_png_size = kIconPngSize;
     // (the launcher shows only what is set before a game starts: port/main.cpp's --list-features marks them; the board's
     // own settings are a card on each game's page, the rest is the in-game menu's)
     d.launcher_features_only = true;

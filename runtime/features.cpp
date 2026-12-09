@@ -70,7 +70,7 @@ namespace {
              "the port runs the game that many frames further each frame, unseen, and shows that picture, so the screen answers "
              "sooner. The game plays exactly the same (the same frames, scores and slowdown); only the picture is ahead. "
              "Too many frames shows a jump when you press; the right number is the game's own lag. Costs processor time, on "
-             "the CV1000 with Slowdown as the board a lot: on a Steam Deck 2 frames drops frames and sound, and Auto mostly stays at "
+             "the CV1000 with Slowdown on Arcade perfect a lot: on a Steam Deck 2 frames drops frames and sound, and Auto mostly stays at "
              "0; a Steam Machine takes 1 frame (some frames "
              "late in Deathsmiles and SDOJ, many in Akai Katana). Cave's 68000 board and the PGM take any. Auto: as many as "
              "this machine has time for, from none to 2: fewer as soon as frames start coming late, more again once a few "
@@ -155,25 +155,17 @@ namespace {
              "is too slow for the game, whose slowdown is then the machine's and not the board's.",
              0, {"Off", "On", "On, with the host's time"}},
 #ifndef SPELUNK_CAVE68K
-            // (value 0 is on: the default, as the board is. The name was "board_slowdown" when it was off unless chosen;
-            // a file that kept that one's 0 is not read as off now)
-            {"slowdown", "Game", "Slowdown as the board",
-             "The board's CPU waits on its memory when a busy scene touches more than its small cache holds, and the game "
-             "slows down: the slowdown these games are played and scored with. On: that waiting is worked out (the "
-             "SH7709S's cache, bus and pipeline, within 1.5% of a near cycle-accurate model of the chip) and the games slow "
-             "where a board does. Light: the same cache and bus, the pipeline's part an average learned from On, so busy "
-             "scenes slow down nearly as on a board (within about 2% of a board on a benchmark of it, MAME about 7.5%), "
-             "for a little over half the processor time. Lighter: only the data's place in the cache followed, the rest "
-             "averaged (about 4.5% from the board), for about 40%: for a Steam Deck, a phone or an older PC. Off: the CPU "
-             "never waits and busy scenes run at full speed, harder than the real thing.",
-             0, {"On", "Off", "Light", "Lighter"}},
-#elif defined(SPELUNK_PGM)
-            {"slowdown", "Game", "Slowdown as the board",
-             "The board's CPU waits on the video chip's memory: a little at every touch, and much longer when it touches it "
-             "while the chip is reading the text layer for the next line of the picture. Busy scenes take longer and the game "
-             "slows where it does on a board. On: those waits are worked out (as the PGM core for MiSTer describes the chip). "
-             "Off: the CPU never waits. Not yet compared with a board or that core running.",
-             0, {"On", "Off"}},
+            // (value 0 is Arcade perfect: the default, as the board is. The name was "board_slowdown" when it was off
+            // unless chosen; a file that kept that one's 0 is not read as off now. The CV1000's and the PGM's are one
+            // row, the same words and choices, so a collection's launcher shows one (recomp-common merges rows that
+            // match); the PGM plays Light and Lighter as Arcade perfect, its waits costing little: port/hw_pgm.h)
+            {"slowdown", "Game", "Slowdown",
+             "Arcade perfect: the board's processor waits on its memory as on the board, so busy scenes slow down where "
+             "and as much as on a board. Light and Lighter (the CV1000 games): nearly the same slowdown (within about 2% "
+             "and 4.5% of a board) for a little over half and about 40% of the processor time, for a Steam Deck, a phone "
+             "or an older PC; the PGM games play them as Arcade perfect. None: busy scenes run at full speed, faster than "
+             "the board. Takes effect at once.",
+             0, {"Arcade perfect", "None", "Light", "Lighter"}},
 #endif
             {"online_ping", "Online", "Ping",
              "In an online match, at the bottom of the picture: the time a packet takes to the other player's machine and back.",

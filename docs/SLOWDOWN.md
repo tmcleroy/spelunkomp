@@ -10,8 +10,8 @@ it, and both are modelled (the 68000 boards: [below](#caves-68000-board-and-igss
   out of one 16 KB cache (4 ways of 256 lines of 16 bytes) that holds code and data together. A busy frame touches
   more than that; every line the cache has to fetch stalls the CPU for the SDRAM's cycles, a dirty line pushed out is
   written back first, uncached and write-through writes go out to the bus, and the cache's one port is shared by the
-  data accesses and the instruction fetches. It is the **Slowdown as the board** feature (Game page), on unless
-  turned off ([the setting](#the-setting)).
+  data accesses and the instruction fetches. It is the **Slowdown** feature (Game page), Arcade perfect unless
+  changed ([the setting](#the-setting)).
 
 ## The CPU's model
 
@@ -458,11 +458,12 @@ frame. Whether the board is late in the same frames has not been compared. It co
 
 ## The setting
 
-**Slowdown as the board** is on unless turned off, on the CV1000 and PGM games' Game page, in the launcher and the
-in-game menu, on every system: these games are played and scored with their slowdown. On the CV1000, Light and
-Lighter are for a device too slow for it ([below](#light-and-lighter)), and Off for one too slow for those. In
-settings.ini it is `slowdown` under `[features]`, a choice: 0 (or nothing) on, 1 off, 2 light, 3 lighter (the PGM
-has 0 and 1). It was `board_slowdown`,
+**Slowdown** is Arcade perfect unless changed, on the CV1000 and PGM games' Game page, one row for both boards in the
+launcher and in the in-game menu (it takes effect on the next frame; online it is the host's and fixed for the
+match), on every system: these games are played and scored with their slowdown. On the CV1000, Light and Lighter
+are for a device too slow for it ([below](#light-and-lighter)), and None for one too slow for those. In
+settings.ini it is `slowdown` under `[features]`, a choice: 0 (or nothing) Arcade perfect, 1 none, 2 light, 3 lighter (the PGM
+reads 2 and 3 as 0). It was `board_slowdown`,
 1 for on, when it was off unless chosen; the launcher writes every feature down once one is changed, so many files
 have `board_slowdown = 0` from that time, which only said what the default was. That name is no longer read, so those
 files come to the new default too; a player who wants it off turns it off again. Online, the guest takes the host's
@@ -741,7 +742,7 @@ counts it, and the translator, asked with `--access-times`, on by itself for the
 place as `c.At(n)`), so the two count alike. A read-modify-write instruction's write comes after the prefetch it makes
 between its read and its write (`nr np nw`: 4 cycles more); a MOVE writes straight after its read. (The PGM's chip fetches come every 64 cycles, so the instruction's start
 was not near enough: a video-memory clear came out 1,300 cycles a frame slower than the core.)
-It is the **Slowdown as the board** feature on the PGM games' Game page, on unless turned off ([the
+It is the **Slowdown** feature on the PGM games' Game page, Arcade perfect unless changed ([the
 setting](#the-setting); `--timing` on the headless runner). Off, no board is asked and nothing is charged: the games
 run exactly as before.
 
