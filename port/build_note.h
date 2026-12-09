@@ -30,5 +30,7 @@ inline std::string FeatureListFor(const std::vector<recomp::FeatureInfo> &featur
     }
     return text;
 }
+// ... the game's, with those the launcher shows marked (port/main.cpp): --list-features's, and Android's RecompListFeatures
+std::string LauncherFeatureList();
 
 } // namespace port

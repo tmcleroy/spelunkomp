@@ -129,13 +129,16 @@ constexpr const char *kInLauncher[] = {
     "crt_output", "crt_display",                                                         // the arcade monitor's mode
     "online_ping", "online_delay", "online_hide_names",                                  // how a match shows
     "screen", "menu_orientation", "scanline_direction",                                  // how the monitor stands
-    "slowdown", "boot", "keep_awake",                                                    // how the game starts and runs
+    "boot", "keep_awake",                                                                // how the game starts and runs
     "scene_clip_length",                                                                 // export sizes
     "display_borderless",                                                                // how full screen is made
 };
 // ... and those both have: the shader, chosen in the menu while playing and on the launcher's Settings page, where
-// Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there)
-constexpr const char *kInBoth[] = {"shader"};
+// Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there); and
+// the slowdown, which takes effect on the next frame (setTiming, before each one), so a slow device can try Light or
+// Lighter in a busy scene (the user, 2026-12-09). Online it is the host's, and fixed for the match
+// (fixedForMatch)
+constexpr const char *kInBoth[] = {"shader", "slowdown"};
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
@@ -146,7 +149,8 @@ bool InGameMenu(const recomp::FeatureInfo &feature) {
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
-        "free_play", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
+        "free_play", "slowdown", "run_ahead",                                                        // Game
+        "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6",
         "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag",                // Display
         "sound_filter",                                                                              // Sound
         "start_stage", "to_boss", "out_of_harm", "endless_ships", "endless_bombs", "practice_point", "rewind", "fast_forward",
@@ -602,14 +606,7 @@ int main(int argc, char **argv) {
             // (what the launcher shows, all else being the in-game menu's alone: what has to be set before the game starts,
             // recomp-common settings.h's kFeatureLauncher. The board's own settings are a card on the game's page, and
             // the autofire is the Controllers page's: launcher/src/description.cpp)
-            std::vector<recomp::FeatureInfo> list = AllFeatures();
-            for (recomp::FeatureInfo &f : list) {
-                if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; }) ||
-                    std::any_of(std::begin(kInBoth), std::end(kInBoth), [&f](const char *name) { return f.name == name; })) {
-                    f.flags |= recomp::kFeatureLauncher;
-                }
-            }
-            fputs(port::FeatureListFor(list).c_str(), stdout); // (the launcher's Settings page, and its note)
+            fputs(port::LauncherFeatureList().c_str(), stdout); // (the launcher's Settings page, and its note)
             return 0;
         }
         if (a == "--game" && i + 1 < argc) {
@@ -2189,6 +2186,9 @@ int main(int argc, char **argv) {
             }
         }
     };
+    // (online: whether a feature is fixed for the match, as both sides have it: the Game page's, the host's, and the ones
+    // turned off for it. Set where `net` is: changed in the menu mid-match, the two games would come apart)
+    std::function<bool(size_t)> fixedForMatch = [](size_t) { return false; };
     {
         recomp::MenuConfig &mc = menuConfig;
         for (const size_t i : rowFeature) {
@@ -2202,6 +2202,10 @@ int main(int argc, char **argv) {
         ownMenuRow();
         // (in attract mode, the features it turns off are shown and set as the player's, for after it)
         auto setFeature = [&](size_t i, int v) {
+            if (fixedForMatch(i)) {
+                say("NOT IN AN ONLINE MATCH");
+                return;
+            }
             (attract && attractOff(i) ? attractOwn[i] : features[i]) = v;
             if (!settingsPath.empty()) {
                 recomp::Ini ini(settingsPath);
@@ -3393,6 +3397,7 @@ int main(int argc, char **argv) {
 
     // ---- Online play (port/netplay.h, port/online.h): Netplay runs the match's frames through netGame ----
     std::unique_ptr<port::Netplay> net;
+    fixedForMatch = [&net](size_t i) { return net && i < AllFeatures().size() && !port::Netplay::OwnFeature(AllFeatures()[i]); };
     // (hosting from the in-game menu: the match waited for while the game is the player's own, offline; when someone
     // comes it becomes `net`, and after the match the player's game goes on alone, their features as they were)
     std::unique_ptr<port::Netplay> waitingHost;
@@ -5509,4 +5514,18 @@ int main(int argc, char **argv) {
         fprintf(stderr, "input: %llu reads in %llu frames\n", static_cast<unsigned long long>(controls.reads), static_cast<unsigned long long>(frameCount));
     }
     return result;
+}
+
+// The features as the launcher has them (--list-features here, RecompListFeatures on Android: port/android.cpp), those
+// it shows marked: kInLauncher's and kInBoth's. (Android's list once had none marked, so its launcher showed none of
+// them, Slowdown among them: the user's testers, 2026-12-09)
+std::string port::LauncherFeatureList() {
+    std::vector<recomp::FeatureInfo> list = AllFeatures();
+    for (recomp::FeatureInfo &f : list) {
+        if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; }) ||
+            std::any_of(std::begin(kInBoth), std::end(kInBoth), [&f](const char *name) { return f.name == name; })) {
+            f.flags |= recomp::kFeatureLauncher;
+        }
+    }
+    return FeatureListFor(list);
 }

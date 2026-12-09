@@ -100,7 +100,9 @@ struct Hw {
     std::vector<int16_t> &Sound() {
         return board->sound.out;
     }
-    void SetTiming(int choice) { // (the Slowdown feature's: 0 on, 1 off; the PGM has no light model)
+    // The Slowdown feature's choice: 1 none; 0 Arcade perfect, and the CV1000's Light and Lighter (2, 3) the same: the
+    // PGM has no light model, and its waits cost little
+    void SetTiming(int choice) {
         board->SetBoardTiming(choice != 1);
     }
 

@@ -79,5 +79,5 @@ void StartOnAndroid() {
 // For the launcher, which has no game program to run with --list-features: it opens the game's library and asks
 // it (recomp-common/launcher/src/game_process.cpp). The text is the caller's to free.
 extern "C" __attribute__((visibility("default"))) char *RecompListFeatures() {
-    return strdup(port::FeatureListFor(spelunk::AllFeatures()).c_str());
+    return strdup(port::LauncherFeatureList().c_str()); // (port/main.cpp: with the launcher's marked, as --list-features)
 }
