@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- **Recording time** at the top, in a corner or off (Replays page), for the REC clock while a replay records.
+
 ## 0.10.4-beta.1
 
 Muchi Muchi Pork! runs at full speed on phones and handhelds whose GPU slowed it down.
