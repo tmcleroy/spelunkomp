@@ -13,13 +13,16 @@
 // the board makes it, the preset's drawing then turned to stand up (`turn`), so the lines run down the screen as on
 // the cabinet's turned monitor; or turned first (port/main.cpp) and shaded standing, so they run across.
 //
-// On desktop Linux all of the window's OpenGL is on a thread of its own, which alone has the context. The game's
+// On Linux and Android all of the window's OpenGL is on a thread of its own, which alone has the context. The game's
 // picture is then shown while the game runs its next frame (ShowLater). Done on the game's thread, the wait for the GPU
 // to finish the picture, the preset's drawing and the swap come one after the other between two frames, where without
 // a shader the GPU works beside the game: on a Steam Deck that adds up to more than a frame with neither processor
-// busy. Shown as soon as drawn, as ever, and never more than one picture under way. Every other call here waits for that
-// picture first. Elsewhere all is done on the caller's thread (macOS's windows want theirs; Android's lose their surface
-// when put aside). SPELUNK_SHADE_THREAD=0: on the caller's thread too, to measure against.
+// busy (on a phone, Muchi Muchi Pork's many GPU passes made that wait alone most of a frame: 322 frames late a minute on a
+// Pixel 9). Shown as soon as drawn, as ever, and never more than one picture under way. Every other call here waits for
+// that picture first. An Android app put aside loses its window's surface: the picture under way is finished before it
+// goes (the app's WILL_ENTER_BACKGROUND, which SDL gives before the surface is let go), and none is shown until it is
+// back. Elsewhere all is done on the caller's thread (macOS's windows want theirs; Windows' not tried).
+// SPELUNK_SHADE_THREAD=0: on the caller's thread too, to measure against.
 #pragma once
 
 #include <SDL3/SDL.h>
@@ -93,6 +96,9 @@ public:
 private:
     // (the thread: one job at a time, `m_job` empty when there is none)
     bool m_threaded = false, m_stop = false;
+    bool m_away = false; // (an Android app put aside, until it is back: no picture is shown)
+    static bool SDLCALL AppEvent(void *self, SDL_Event *event);
+    bool Away();
     std::thread m_thread;
     std::mutex m_mutex;
     std::condition_variable m_changed;

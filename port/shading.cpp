@@ -329,11 +329,15 @@ bool Shading::Open(SDL_Window *window, std::string &error) {
     const bool loaded = gl.Load();
     SDL_GL_SetSwapInterval(0); // (a frame is shown when it is done, not held for the display: docs/LAG.md)
     m_vsync = false;
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__) // (Android's too)
     const char *threaded = getenv("SPELUNK_SHADE_THREAD");
     m_threaded = !threaded || atoi(threaded) != 0;
     if (m_threaded) {
         SDL_GL_MakeCurrent(window, nullptr); // (the thread's from here: a context is current on one thread at a time)
+#ifdef __ANDROID__
+        m_away = false;
+        SDL_AddEventWatch(AppEvent, this);
+#endif
     }
 #endif
     if (!loaded) {
@@ -355,7 +359,28 @@ void Shading::SetVsync(bool on) {
     });
 }
 
+bool SDLCALL Shading::AppEvent(void *self, SDL_Event *event) {
+    // (on the system's thread, as the app is put aside or comes back: port/shading.h)
+    Shading &shading = *static_cast<Shading *>(self);
+    if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND) {
+        {
+            std::lock_guard<std::mutex> hold(shading.m_mutex);
+            shading.m_away = true;
+        }
+        shading.Wait();
+    } else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+        std::lock_guard<std::mutex> hold(shading.m_mutex);
+        shading.m_away = false;
+    }
+    return true;
+}
+
 void Shading::Close() {
+#ifdef __ANDROID__
+    if (m_threaded) {
+        SDL_RemoveEventWatch(AppEvent, this);
+    }
+#endif
     if (m_context) {
         Do([&] {
             SDL_GL_MakeCurrent(m_window, m_context);
@@ -455,14 +480,25 @@ bool Shading::LoadNow(const std::string &preset, std::string &error) {
     return true;
 }
 
+bool Shading::Away() {
+    std::lock_guard<std::mutex> hold(m_mutex);
+    return m_away;
+}
+
 void Shading::Show(const uint32_t *pixels, int width, int height, const SDL_FRect &where, bool shade, int turn, bool overlay) {
     Wait();
+    if (Away()) {
+        return;
+    }
     SDL_GetWindowSizeInPixels(m_window, &m_windowWidth, &m_windowHeight);
     Do([&] { ShowNow(pixels, width, height, where, shade, turn, overlay); });
 }
 
 void Shading::ShowLater(std::function<const uint32_t *(int &, int &)> picture, const SDL_FRect &where, int turn) {
     Wait();
+    if (Away()) {
+        return;
+    }
     SDL_GetWindowSizeInPixels(m_window, &m_windowWidth, &m_windowHeight);
     Give([this, picture = std::move(picture), where, turn] {
         int width = 0, height = 0;
