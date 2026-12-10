@@ -482,13 +482,10 @@ def _decode(insn, dec, op):
                 "c.a[7] = c.a[%d];" % reg, "c.a[%d] = R32(c, c.a[7]);" % reg, "c.a[7] += 4;", cyc(12)]
             return
         if (op & 0xFFF0) == 0x4E60:
+            # (privileged: in user mode the interpreter takes the privilege violation)
             if op & 8:
-                insn.text = "move usp,a%d" % reg
-                insn.emit = lambda live: ["c.a[%d] = c.otherSP;" % reg, cyc(4)]
-            else:
-                insn.text = "move a%d,usp" % reg
-                insn.emit = lambda live: ["c.otherSP = c.a[%d];" % reg, cyc(4)]
-            return
+                return by_interpreter(insn, dec, "move usp,a%d" % reg)
+            return by_interpreter(insn, dec, "move a%d,usp" % reg)
         if (op & 0xFF80) == 0x4E80:
             if JUMP_CYCLES[mi] == 0:
                 raise NotCode()
@@ -648,6 +645,8 @@ def _decode(insn, dec, op):
             return
         if top == 0x4A00:
             if size == 3:
+                if mode == 1 or (mode == 7 and reg > 1):
+                    raise NotCode()  # (4AFC is ILLEGAL: the interpreter takes the exception)
                 ea = dec.ea(mode, reg, 0)
                 return by_interpreter(insn, dec, "tas %s" % ea.text, length=dec.pos - insn.addr)
             ea = dec.ea(mode, reg, size)
