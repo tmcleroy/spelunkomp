@@ -958,12 +958,20 @@ int main(int argc, char **argv) {
 
     // The EEPROM (the game's settings and scores): from the saves folder when there, written back when it changes
     const std::string eepromPath = savesFolder.empty() ? std::string() : savesFolder + "/eeprom.bin";
+    // A board with no EEPROM kept yet: the game writes its settings into it as new on its first boot, a piece at a time
+    // (Espgaluda II from about frame 1000 to 1800 of it). Nothing is written to the saves folder until the board is
+    // past that, at game.cfg's title_frame: closed or crashed in the middle, a file of the header alone would be kept,
+    // which the game then trusts on every boot (its coin mode 0xFF: no coin and no Start ever counted). Not kept, the
+    // next boot makes it whole again
+    bool eepromKept = false;
+    const uint64_t eepromWhole = config.count("title_frame") ? strtoull(config["title_frame"].c_str(), nullptr, 0) : 3600;
     if (!eepromPath.empty()) {
         std::vector<uint8_t> data;
         size_t size = 0;
         uint8_t *saved = hw.Saved(size);
         if (ReadWholeFile(eepromPath, data) && data.size() == size) {
             std::memcpy(saved, data.data(), size);
+            eepromKept = true;
         }
     }
     // ... and the CV1000's NAND flash, the blocks the game has written (nand.bin)
@@ -1091,6 +1099,9 @@ int main(int argc, char **argv) {
         if (eepromPath.empty() || !hw.SavedChanged() || netGuest || replayShown) {
             return;
         }
+        if (!eepromKept && board->frame < eepromWhole) {
+            return; // (the game's first boot not yet past its making of the EEPROM)
+        }
         const std::string temp = eepromPath + ".new";
         if (FILE *f = fopen(temp.c_str(), "wb")) {
             size_t size = 0;
@@ -1101,6 +1112,7 @@ int main(int argc, char **argv) {
             fclose(f);
             if (wrote && std::rename(temp.c_str(), eepromPath.c_str()) == 0) {
                 hw.SavedChanged() = false;
+                eepromKept = true;
             }
         }
     };
