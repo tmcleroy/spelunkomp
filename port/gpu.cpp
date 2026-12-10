@@ -28,6 +28,12 @@ void Gpu::Shutdown() {
     }
     SDL_WaitForGPUIdle(m_device);
     DropVramAside();
+    for (SDL_GPUTexture *&t : m_scratch) {
+        if (t) {
+            SDL_ReleaseGPUTexture(m_device, t);
+            t = nullptr;
+        }
+    }
     for (SDL_GPUTexture *t : {m_vram, m_work, m_backup, m_backup2, m_draws, m_tiles, m_lists}) {
         if (t) {
             SDL_ReleaseGPUTexture(m_device, t);
@@ -376,7 +382,7 @@ void Gpu::Stale(const Rect &area) {
         return;
     }
     // (a few areas, else the one around them all)
-    if (m_stale.size() >= 8) {
+    if (m_stale.size() >= kAreasMost) {
         Rect all = area;
         for (const Rect &r : m_stale) {
             all = {std::min(all.x0, r.x0), std::min(all.y0, r.y0), std::max(all.x1, r.x1), std::max(all.y1, r.y1)};
@@ -389,7 +395,7 @@ void Gpu::Stale(const Rect &area) {
 
 // A run of draws none of which reads what another of them writes: binned into tiles over the area they cover, the
 // pass that draws them planned (Flush records it)
-void Gpu::PlanDraws(SDL_GPUCommandBuffer *cmd, const NativeDraw *draws, uint32_t count) {
+void Gpu::PlanDraws(SDL_GPUCommandBuffer *cmd, const NativeDraw *draws, uint32_t count, bool join) {
     Rect area{kW, kH, -1, -1};
     for (uint32_t i = 0; i < count; i++) {
         area.x0 = std::min(area.x0, draws[i].x0);
@@ -435,6 +441,7 @@ void Gpu::PlanDraws(SDL_GPUCommandBuffer *cmd, const NativeDraw *draws, uint32_t
     // (no room left in this batch: the passes so far recorded, and a batch begun anew)
     if (m_planDraws.size() + count > room.draws || m_planLists.size() + total > room.lists || m_planTiles.size() / 2 + tiles > room.tiles) {
         Flush(cmd);
+        join = false; // (a batch begins with a pass of its own)
     }
     const size_t drawAt = m_planDraws.size(), listAt = m_planLists.size(), tileAt = m_planTiles.size() / 2;
     m_planDraws.insert(m_planDraws.end(), draws, draws + count);
@@ -452,8 +459,8 @@ void Gpu::PlanDraws(SDL_GPUCommandBuffer *cmd, const NativeDraw *draws, uint32_t
             m_planLists[static_cast<size_t>(m_planTiles[(tileAt + tile) * 2]) + m_counts[tile]++] = static_cast<int32_t>(drawAt + i);
         });
     }
-    m_steps.push_back({false, area, tilesW, static_cast<uint32_t>(tileAt), 0});
-    passes++;
+    m_steps.push_back({false, area, tilesW, static_cast<uint32_t>(tileAt), 0, join});
+    passes += join ? 0 : 1;
     drawsRun += count;
 }
 
@@ -495,7 +502,8 @@ void Gpu::Flush(SDL_GPUCommandBuffer *cmd) {
         }
         SDL_EndGPUCopyPass(copy);
     }
-    for (const Step &step : m_steps) {
+    for (size_t s = 0; s < m_steps.size(); s++) {
+        const Step &step = m_steps[s];
         const Rect &a = step.area;
         const int w = a.x1 - a.x0 + 1, h = a.y1 - a.y0 + 1;
         if (step.upload) {
@@ -506,8 +514,41 @@ void Gpu::Flush(SDL_GPUCommandBuffer *cmd) {
             Stale(a);
             continue;
         }
-        Keep(cmd, a);
-        if (m_staleAll) {
+        // (the pass's areas: this step's and those joined to it)
+        size_t end = s + 1;
+        while (end < m_steps.size() && !m_steps[end].upload && m_steps[end].join) {
+            end++;
+        }
+        for (size_t k = s; k < end; k++) {
+            Keep(cmd, m_steps[k].area);
+        }
+        // A pass over a small area (the areas' corners within a scratch texture's size): drawn into a texture of
+        // that size and copied into VRAM. A phone's GPU goes over the whole of a pass's target, each of its tiles,
+        // however little is drawn: VRAM's 8192 x 4096 a pass cost Muchi Muchi Pork's 50 to 150 passes a frame most
+        // of a phone's frame (2026-12-09, Pixel 9: 42 to 58 frames a second; the CV1000's other games, 1 to 4 passes)
+        Rect all = m_steps[s].area;
+        for (size_t k = s + 1; k < end; k++) {
+            const Rect &r = m_steps[k].area;
+            all = {std::min(all.x0, r.x0), std::min(all.y0, r.y0), std::max(all.x1, r.x1), std::max(all.y1, r.y1)};
+        }
+        const int allW = all.x1 - all.x0 + 1, allH = all.y1 - all.y0 + 1;
+        int scratch = 0;
+        while (scratch < kScratches && (allW > kScratchSize[scratch] || allH > kScratchSize[scratch])) {
+            scratch++;
+        }
+        static const bool noScratch = getenv("SPELUNK_GPU_NO_SCRATCH") != nullptr; // (the measure of the difference)
+        if (noScratch) {
+            scratch = kScratches;
+        }
+        if (scratch < kScratches && !m_scratch[scratch]) {
+            m_scratch[scratch] = MakeTexture(SDL_GPU_TEXTUREFORMAT_R16_UINT, kScratchSize[scratch], kScratchSize[scratch],
+                                             SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+            if (!m_scratch[scratch]) {
+                scratch = kScratches; // (none: as a large pass)
+            }
+        }
+        const bool small = scratch < kScratches;
+        if (!small && m_staleAll) {
             // (the other texture behind VRAM in more than a few areas: all of it brought at once)
             SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
             CopyArea(copy, m_vram, m_work, 0, 0, kW, kH);
@@ -517,38 +558,246 @@ void Gpu::Flush(SDL_GPUCommandBuffer *cmd) {
         }
         SDL_assert(m_work != m_vram);
         SDL_GPUColorTargetInfo target{};
-        target.texture = m_work;
-        target.load_op = SDL_GPU_LOADOP_LOAD; // (it becomes VRAM: all of it kept, not only the area)
+        target.texture = small ? m_scratch[scratch] : m_work;
+        // (the other VRAM texture becomes VRAM: all of it kept, not only the area; a scratch texture's areas are all
+        // drawn, and nothing else of it is used)
+        target.load_op = small ? SDL_GPU_LOADOP_DONT_CARE : SDL_GPU_LOADOP_LOAD;
         target.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &target, 1, nullptr);
         SDL_BindGPUGraphicsPipeline(pass, m_listPipeline);
-        // (VRAM read, the other written: never the texture drawn into, SDL_assert above)
+        // (VRAM read, another written: never the texture drawn into, SDL_assert above)
         const SDL_GPUTextureSamplerBinding bindings[4] = {{m_vram, m_nearest}, {m_draws, m_nearest}, {m_tiles, m_nearest}, {m_lists, m_nearest}};
         SDL_BindGPUFragmentSamplers(pass, 0, bindings, 4);
+        const int shiftX = small ? all.x0 : 0, shiftY = small ? all.y0 : 0;
         auto draw = [&](const Rect &r, int32_t tileAt, int32_t tilesW) {
             const int rw = r.x1 - r.x0 + 1, rh = r.y1 - r.y0 + 1;
-            const SDL_GPUViewport viewport{static_cast<float>(r.x0), static_cast<float>(r.y0), static_cast<float>(rw), static_cast<float>(rh), 0, 1};
+            const SDL_GPUViewport viewport{static_cast<float>(r.x0 - shiftX), static_cast<float>(r.y0 - shiftY), static_cast<float>(rw),
+                                           static_cast<float>(rh), 0, 1};
             SDL_SetGPUViewport(pass, &viewport);
-            const SDL_Rect scissor{r.x0, r.y0, rw, rh};
+            const SDL_Rect scissor{r.x0 - shiftX, r.y0 - shiftY, rw, rh};
             SDL_SetGPUScissor(pass, &scissor);
-            const int32_t params[4] = {r.x0, r.y0, tileAt, tilesW};
+            const int32_t params[8] = {r.x0, r.y0, tileAt, tilesW, shiftX, shiftY, 0, 0};
             SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof params);
             SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         };
-        // (first what the other texture has not had yet, VRAM as it is; then the pass's draws over it)
-        for (const Rect &r : m_stale) {
-            draw(r, 0, 0);
+        if (!small) {
+            // (first what the other texture has not had yet, VRAM as it is; then the pass's draws over it)
+            for (const Rect &r : m_stale) {
+                draw(r, 0, 0);
+            }
         }
-        draw(a, static_cast<int32_t>(step.tileAt), step.tilesW);
+        for (size_t k = s; k < end; k++) {
+            draw(m_steps[k].area, static_cast<int32_t>(m_steps[k].tileAt), m_steps[k].tilesW);
+        }
         SDL_EndGPURenderPass(pass);
-        std::swap(m_vram, m_work);
-        m_stale.assign(1, a); // (now the one behind: by this pass's area)
+        if (small) {
+            // (the areas into VRAM, where they are; the other texture behind by them, as after an upload)
+            SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+            for (size_t k = s; k < end; k++) {
+                const Rect &r = m_steps[k].area;
+                SDL_GPUTextureLocation from{}, to{};
+                from.texture = m_scratch[scratch];
+                from.x = static_cast<Uint32>(r.x0 - shiftX);
+                from.y = static_cast<Uint32>(r.y0 - shiftY);
+                to.texture = m_vram;
+                to.x = static_cast<Uint32>(r.x0);
+                to.y = static_cast<Uint32>(r.y0);
+                SDL_CopyGPUTextureToTexture(copy, &from, &to, static_cast<Uint32>(r.x1 - r.x0 + 1), static_cast<Uint32>(r.y1 - r.y0 + 1), 1,
+                                            false);
+            }
+            SDL_EndGPUCopyPass(copy);
+            for (size_t k = s; k < end; k++) {
+                Stale(m_steps[k].area);
+            }
+        } else {
+            std::swap(m_vram, m_work);
+            m_stale.clear(); // (now the one behind: by this pass's areas)
+            for (size_t k = s; k < end; k++) {
+                Stale(m_steps[k].area);
+            }
+        }
+        s = end - 1;
     }
     m_steps.clear();
     m_planDraws.clear();
     m_planLists.clear();
     m_planTiles.clear();
     m_pixels.clear();
+}
+
+// A draw's source in VRAM (where it reads), as rows and columns: a source that wraps round VRAM's height reads any
+// row, one past its width any column
+static void SourceOf(const NativeDraw &d, int &sa, int &sb, int &ta, int &tb) {
+    constexpr int kW = Blitter::kVramWidth, kH = Blitter::kVramHeight;
+    const bool fx = d.flags & NativeDraw::kFlipX, fy = d.flags & NativeDraw::kFlipY;
+    sa = fx ? d.sx - d.x1 : d.sx + d.x0;
+    sb = fx ? d.sx - d.x0 : d.sx + d.x1;
+    ta = fy ? d.sy - d.y1 : d.sy + d.y0;
+    tb = fy ? d.sy - d.y0 : d.sy + d.y1;
+    if ((ta & ~(kH - 1)) != (tb & ~(kH - 1))) {
+        ta = 0;
+        tb = kH - 1;
+    } else {
+        ta &= kH - 1;
+        tb &= kH - 1;
+    }
+    if (sa < 0 || sb >= kW) {
+        sa = 0;
+        sb = kW - 1;
+    }
+}
+
+// A list's draws put into passes. A pass reads VRAM as it was before it, so a draw that reads what an earlier draw
+// writes goes in a later pass than that one; a draw that writes where an earlier one writes or reads goes in the
+// same pass or a later one (the order of blends on a pixel, and the earlier's reading what was there before). Each
+// draw takes the earliest pass those allow: the passes are as many as the longest such chain, not as many as the
+// times the list turns to read what it has just drawn (Muchi Muchi Pork: up to 149 passes a frame in the list's
+// order, each waiting on the one before, which phones' GPUs could not keep up with; a CV1000's other games, 1 to 4).
+// The pixels each pass covers are told by cells of 16 x 16 (a cell written and another part of it read is taken as a
+// read of the write: never too few passes). In a pass the draws keep the list's order, and its draws far apart are
+// drawn as separate areas (one area round them all would run the shader over everything between).
+// SPELUNK_GPU_IN_ORDER: the list's own order, a pass ended at each such read (the measure of the difference)
+void Gpu::Schedule(SDL_GPUCommandBuffer *cmd, const NativeDraw *draws, uint32_t count) {
+    constexpr int kCell = 16, kCellsW = kW / kCell, kCellsH = kH / kCell;
+    static const bool inOrder = getenv("SPELUNK_GPU_IN_ORDER") != nullptr;
+    if (m_cellWrite.empty()) {
+        m_cellWrite.assign(static_cast<size_t>(kCellsW) * kCellsH, 0);
+        m_cellRead.assign(m_cellWrite.size(), 0);
+    }
+    auto cells = [&](int x0, int y0, int x1, int y1, auto &&fn) {
+        x0 = std::clamp(x0, 0, kW - 1) / kCell;
+        x1 = std::clamp(x1, 0, kW - 1) / kCell;
+        y0 = std::clamp(y0, 0, kH - 1) / kCell;
+        y1 = std::clamp(y1, 0, kH - 1) / kCell;
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                fn(static_cast<size_t>(y) * kCellsW + x);
+            }
+        }
+    };
+    // (each cell's latest pass that wrote it and that read it, plus one: 0 none)
+    m_level.resize(count);
+    uint32_t most = 0, floor = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const NativeDraw &d = draws[i];
+        int sa, sb, ta, tb;
+        SourceOf(d, sa, sb, ta, tb);
+        uint32_t level = floor;
+        cells(sa, ta, sb, tb, [&](size_t c) { level = std::max<uint32_t>(level, m_cellWrite[c]); });
+        cells(d.x0, d.y0, d.x1, d.y1, [&](size_t c) {
+            level = std::max<uint32_t>(level, m_cellWrite[c] ? m_cellWrite[c] - 1u : 0u);
+            level = std::max<uint32_t>(level, m_cellRead[c] ? m_cellRead[c] - 1u : 0u);
+        });
+        if (inOrder && level > floor) {
+            floor = level = most + 1; // (the list's order: every later draw after this pass too)
+        }
+        if (level >= 0xFFFE) {
+            level = 0xFFFE; // (more passes than a cell counts: the rest in the last, a list no game makes)
+        }
+        m_level[i] = level;
+        most = std::max(most, level);
+        cells(d.x0, d.y0, d.x1, d.y1, [&](size_t c) {
+            if (!m_cellWrite[c] && !m_cellRead[c]) {
+                m_touched.push_back(static_cast<uint32_t>(c));
+            }
+            m_cellWrite[c] = static_cast<uint16_t>(std::max<uint32_t>(m_cellWrite[c], level + 1));
+        });
+        cells(sa, ta, sb, tb, [&](size_t c) {
+            if (!m_cellWrite[c] && !m_cellRead[c]) {
+                m_touched.push_back(static_cast<uint32_t>(c));
+            }
+            m_cellRead[c] = static_cast<uint16_t>(std::max<uint32_t>(m_cellRead[c], level + 1));
+        });
+    }
+    for (uint32_t c : m_touched) {
+        m_cellWrite[c] = m_cellRead[c] = 0;
+    }
+    m_touched.clear();
+    // Each pass's draws in the list's order (a count of each, then placed), split into areas apart
+    m_passStart.assign(most + 2, 0);
+    for (uint32_t i = 0; i < count; i++) {
+        m_passStart[m_level[i] + 1]++;
+    }
+    for (uint32_t l = 1; l <= most + 1; l++) {
+        m_passStart[l] += m_passStart[l - 1];
+    }
+    m_byPass.resize(count);
+    {
+        std::vector<uint32_t> &at = m_passAt;
+        at.assign(m_passStart.begin(), m_passStart.end() - 1);
+        for (uint32_t i = 0; i < count; i++) {
+            m_byPass[at[m_level[i]]++] = draws[i];
+        }
+    }
+    for (uint32_t l = 0; l <= most; l++) {
+        const NativeDraw *first = m_byPass.data() + m_passStart[l];
+        const uint32_t n = m_passStart[l + 1] - m_passStart[l];
+        if (n == 0) {
+            continue;
+        }
+        // (areas: each draw joined to the first area within a cell of it, then areas that came to meet joined)
+        m_areas.clear();
+        m_areaOf.resize(n);
+        auto near = [](const Rect &a, const Rect &b) {
+            return !(b.x0 > a.x1 + kCell || b.x1 < a.x0 - kCell || b.y0 > a.y1 + kCell || b.y1 < a.y0 - kCell);
+        };
+        for (uint32_t i = 0; i < n; i++) {
+            const Rect r{first[i].x0, first[i].y0, first[i].x1, first[i].y1};
+            size_t k = 0;
+            while (k < m_areas.size() && !near(m_areas[k], r)) {
+                k++;
+            }
+            if (k == m_areas.size() || m_areas.size() >= kAreasMost) {
+                if (k == m_areas.size() && m_areas.size() >= kAreasMost) {
+                    k = 0; // (past kAreasMost: into the first)
+                } else if (k == m_areas.size()) {
+                    m_areas.push_back(r);
+                }
+            }
+            Rect &a = m_areas[k];
+            a = {std::min(a.x0, r.x0), std::min(a.y0, r.y0), std::max(a.x1, r.x1), std::max(a.y1, r.y1)};
+            m_areaOf[i] = static_cast<uint32_t>(k);
+        }
+        // (areas that grew into each other: one)
+        std::vector<uint32_t> &into = m_areaInto;
+        into.resize(m_areas.size());
+        for (size_t k = 0; k < m_areas.size(); k++) {
+            into[k] = static_cast<uint32_t>(k);
+        }
+        for (bool joined = true; joined;) {
+            joined = false;
+            for (size_t a = 0; a < m_areas.size(); a++) {
+                for (size_t b = a + 1; b < m_areas.size(); b++) {
+                    if (into[a] == a && into[b] == b && near(m_areas[a], m_areas[b])) {
+                        Rect &r = m_areas[a];
+                        const Rect &o = m_areas[b];
+                        r = {std::min(r.x0, o.x0), std::min(r.y0, o.y0), std::max(r.x1, o.x1), std::max(r.y1, o.y1)};
+                        into[b] = static_cast<uint32_t>(a);
+                        joined = true;
+                    }
+                }
+            }
+        }
+        // (each area's draws, in order, planned as one part of the pass)
+        bool firstPart = true;
+        for (size_t k = 0; k < m_areas.size(); k++) {
+            if (into[k] != k) {
+                continue;
+            }
+            m_part.clear();
+            for (uint32_t i = 0; i < n; i++) {
+                uint32_t a = m_areaOf[i];
+                while (into[a] != a) {
+                    a = into[a];
+                }
+                if (a == k) {
+                    m_part.push_back(first[i]);
+                }
+            }
+            PlanDraws(cmd, m_part.data(), static_cast<uint32_t>(m_part.size()), !firstPart);
+            firstPart = false;
+        }
+    }
 }
 
 void Gpu::Run(const NativeList &list) {
@@ -562,39 +811,12 @@ void Gpu::Run(const NativeList &list) {
         if (step.upload) {
             const NativeUpload &u = list.uploads[step.first];
             if (u.width > 0 && u.height > 0) {
-                m_steps.push_back({true, {u.x, u.y, u.x + u.width - 1, u.y + u.height - 1}, 0, 0, static_cast<uint32_t>(m_pixels.size())});
+                m_steps.push_back({true, {u.x, u.y, u.x + u.width - 1, u.y + u.height - 1}, 0, 0, static_cast<uint32_t>(m_pixels.size()), false});
                 m_pixels.insert(m_pixels.end(), &list.pixels[u.pixels], &list.pixels[u.pixels] + static_cast<size_t>(u.width) * u.height);
                 uploadsRun++;
             }
-        } else {
-            // A pass ends where a draw reads from the area the pass has written so far (it must see those pixels)
-            const NativeDraw *draws = &list.draws[step.first];
-            uint32_t from = 0;
-            Rect written{kW, kH, -1, -1};
-            for (uint32_t i = 0; i < step.count; i++) {
-                const NativeDraw &d = draws[i];
-                const bool fx = d.flags & NativeDraw::kFlipX, fy = d.flags & NativeDraw::kFlipY;
-                const int sa = fx ? d.sx - d.x1 : d.sx + d.x0, sb = fx ? d.sx - d.x0 : d.sx + d.x1;
-                int ta = fy ? d.sy - d.y1 : d.sy + d.y0, tb = fy ? d.sy - d.y0 : d.sy + d.y1;
-                if ((ta & ~0xFFF) != (tb & ~0xFFF)) {
-                    ta = 0; // (the source wraps round VRAM's height: any row)
-                    tb = kH - 1;
-                } else {
-                    ta &= 0xFFF;
-                    tb &= 0xFFF;
-                }
-                const bool reads = written.x1 >= 0 && !(sb < written.x0 || sa > written.x1 || tb < written.y0 || ta > written.y1);
-                if (reads && i > from) {
-                    PlanDraws(cmd, draws + from, i - from);
-                    from = i;
-                    written = {kW, kH, -1, -1};
-                }
-                written.x0 = std::min(written.x0, d.x0);
-                written.y0 = std::min(written.y0, d.y0);
-                written.x1 = std::max(written.x1, d.x1);
-                written.y1 = std::max(written.y1, d.y1);
-            }
-            PlanDraws(cmd, draws + from, step.count - from);
+        } else if (step.count > 0) {
+            Schedule(cmd, &list.draws[step.first], step.count);
         }
     }
     Flush(cmd);

@@ -8,14 +8,17 @@
 // The draws are binned by the CPU into tiles of 16 x 16 pixels over the area they cover: `tiles` gives each tile's
 // run in `lists`, which names its draws in order; `draws` holds each draw in two texels. A frame's passes are in the
 // three textures one after another (port/gpu.cpp, Gpu::Run): a pass's tiles start at origin.z, origin.w to a row.
-// The picture goes to the other of two VRAM textures, which then becomes VRAM; origin.w 0 is a pass of no draws, which
-// brings the pixels of an area that the other texture does not have yet (VRAM as it is, copied).
+// The picture goes to the other of two VRAM textures, which then becomes VRAM, or (a pass over a small area) to a
+// texture of the pass's own, copied into VRAM after; origin.w 0 is a pass of no draws, which brings the pixels of an
+// area that the other texture does not have yet (VRAM as it is, copied).
 layout(set = 2, binding = 0) uniform usampler2D vram;  // VRAM: bit 15 opaque, then red, green, blue (5 bits each)
 layout(set = 2, binding = 1) uniform isampler2D draws; // x0 y0 x1 y1 | sx sy flags colours
 layout(set = 2, binding = 2) uniform isampler2D tiles; // first, count
 layout(set = 2, binding = 3) uniform isampler2D lists;
 layout(set = 3, binding = 0) uniform Params {
     ivec4 origin; // the area's top left in VRAM, its first tile, its tiles across (0: VRAM as it is)
+    ivec4 shift;  // xy: where in VRAM the target's top left is (0, 0 drawing into the other VRAM texture; a pass's
+                  // own small texture: the top left of its areas)
 } u;
 layout(location = 0) out uint o_pixel;
 
@@ -50,7 +53,7 @@ int destTerm(int mode, int s, int d, int alpha) {
 }
 
 void main() {
-    const ivec2 p = ivec2(gl_FragCoord.xy);
+    const ivec2 p = ivec2(gl_FragCoord.xy) + u.shift.xy;
     int dst = int(texelFetch(vram, p, 0).r);
     if (u.origin.w == 0) {
         o_pixel = uint(dst);
