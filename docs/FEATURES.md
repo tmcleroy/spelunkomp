@@ -194,3 +194,17 @@ The match has the host's board settings and free play; the training tools are of
 One launcher for every game: finds each game's ROM set in a folder of them (or a set dropped on its window), lists
 the games by name, release date or board, and has the Features, Controllers (keys and two gamepads, remapped) and
 Online pages. In English, Spanish and Brazilian Portuguese.
+
+## Portable mode
+
+Keeps the settings, saves, save states, each board's memory and the logs with the download instead of in your user
+folder, so the whole folder can go on a usb drive and be carried to another computer. To turn it on, put an empty
+file named `portable.txt` in the folder the download was unpacked to:
+
+- Windows and Linux: beside the launcher (for an AppImage, beside the AppImage).
+- macOS: beside `Spelunkomp.app`, in the folder it is in (never inside the app).
+
+Everything then goes in a `user/` folder there. The first time, the launcher offers to copy what is already in your
+user folder (nothing is moved or deleted). The folder must be one you can write to: not a read-only drive or Program
+Files. Take `portable.txt` away to go back to your user folder, as it was. The launcher's Tools page shows which
+folder is in use, with a button that opens it. Not on Android.
