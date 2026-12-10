@@ -120,6 +120,10 @@ bool GpuBase::Open(SDL_Window *window) {
         fprintf(stderr, "gpu: %s\n", SDL_GetError());
         return false;
     }
+#ifdef __ANDROID__
+    m_awayWindow = nullptr;
+    SDL_AddEventWatch(AppEvent, this);
+#endif
     // The GPU and driver SDL chose, once, into the output (the launcher's logs/game.log): what a player can tell us
     static bool told = false;
     if (!told) {
@@ -229,6 +233,7 @@ bool GpuBase::SetWindow(SDL_Window *window) {
         SDL_ReleaseWindowFromGPUDevice(m_device, m_window);
         m_window = nullptr;
     }
+    m_awayWindow = nullptr; // (given another, or none: not the one let go as the app went)
     if (!window) {
         return true;
     }
@@ -245,7 +250,35 @@ bool GpuBase::SetScreenShader(SDL_GPUShader *screen) {
     return screen && MakeWindowPipelines();
 }
 
+bool SDLCALL GpuBase::AppEvent(void *self, SDL_Event *event) {
+    GpuBase &gpu = *static_cast<GpuBase *>(self);
+    if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND && gpu.m_device && gpu.m_window) {
+        gpu.m_awayWindow = gpu.m_window;
+        gpu.m_awayVsync = gpu.m_vsync;
+        SDL_WaitForGPUIdle(gpu.m_device);
+        SDL_ReleaseWindowFromGPUDevice(gpu.m_device, gpu.m_window);
+        gpu.m_window = nullptr; // (nothing is presented until it is back)
+    } else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND && gpu.m_device && gpu.m_awayWindow && !gpu.m_window) {
+        SDL_Window *window = gpu.m_awayWindow;
+        gpu.m_awayWindow = nullptr;
+        const SDL_GPUTextureFormat before = gpu.m_swapFormat;
+        if (gpu.Claim(window)) {
+            gpu.SetVsync(gpu.m_awayVsync);
+            if (gpu.m_swapFormat != before) {
+                gpu.MakeWindowPipelines();
+            }
+        } else {
+            gpu.m_swapFormat = before;
+        }
+    }
+    return true;
+}
+
 void GpuBase::Close() {
+#ifdef __ANDROID__
+    SDL_RemoveEventWatch(AppEvent, this);
+    m_awayWindow = nullptr;
+#endif
     if (!m_device) {
         return;
     }
