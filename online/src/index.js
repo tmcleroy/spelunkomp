@@ -22,12 +22,14 @@
 //                                                                     joiners: ["T ADDRESS ADDRESS", ...], viewers, watchers}
 //   POST /v1/join/CODE           {game, build, addresses, people}  -> {addresses, ticket} | 404 | 409 {error}
 //   POST /v1/watch/CODE          {game, build, version, protocol, addresses, token?} -> {addresses, token}
-//   GET  /v1/lobby/GAME?protocol=N                                 -> {matches: [{code, name, waiting}]}
+//   GET  /v1/lobby/GAME?protocol=N                                 -> {matches: [{code, name, waiting, ping?}]}
 //   GET  /v1/code/CODE                                             -> {game, title, version, protocol, players, room} | 404 (which
 //                                                                     game a code is for, while it has room: the launcher's Join)
-//   GET  /v1/lobby?protocol=N                                      -> {matches: [{game, title, version, code, name, waiting}]}
+//   GET  /v1/lobby?protocol=N                                      -> {matches: [{game, title, version, code, name, waiting, ping?}]}
+//                                                                     (ping: a guess in ms from where Cloudflare places the
+//                                                                     asker and the host, when it places both: pingGuess)
 //   POST /v1/room                {secret, name, country, games, protocol, version, invitable, blocked, lobby}
-//                                                                  -> {id, players: [{id, name, games, country, version}], others: [as players, on another version], invitations: [{code, from,
+//                                                                  -> {id, players: [{id, name, games, country, version, ping?}], others: [as players, on another version], invitations: [{code, from,
 //                                                                     name, game, title, version}], matches}   (the waiting room:
 //                                                                     below; with `lobby: true`, also every game's open matches,
 //                                                                     as GET /v1/lobby says them: one request for the Online page)
@@ -93,6 +95,36 @@ function cleanName(text) {
   return name || "A player";
 }
 
+// Where a request came from, roughly: the city Cloudflare places its IP in (request.cf), to a tenth of a degree, or
+// null. Only the service keeps it, for the ping guess (pingGuess); it is never sent to anyone.
+function whereFrom(request) {
+  const lat = Number(request.cf && request.cf.latitude), lon = Number(request.cf && request.cf.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat !== 0 || lon !== 0)
+    ? { lat: Math.round(lat * 10) / 10, lon: Math.round(lon * 10) / 10 } : null;
+}
+function cleanWhere(where) {
+  return where && Number.isFinite(where.lat) && Number.isFinite(where.lon) ? { lat: where.lat, lon: where.lon } : null;
+}
+// (the asker's place as the lobby's list is asked for with it: "&lat=..&lon=..", or "")
+function whereQuery(request) {
+  const where = whereFrom(request);
+  return where ? `&lat=${where.lat}&lon=${where.lon}` : "";
+}
+
+// The ping two players would see, guessed from how far apart they are (ms, there and back): light in fibre covers
+// about 100 km a millisecond each way, routes run about 1.4 times the straight line, and each end's own network adds
+// some 10 ms. Within a few ms of what a real ping says inside one continent; a guess, which the launcher marks "~".
+function pingGuess(a, b) {
+  if (!a || !b) {
+    return null;
+  }
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  const km = 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+  return Math.round(10 + (km * 1.4 * 2) / 200);
+}
+
 const kSeen = 25 * 1000; // (a listed host that has not asked for this long is not shown)
 const kTell = 3 * 1000; // (a match's host asking: the lobby told it is still there, at most this often)
 const kHere = 15 * 1000; // (a player in the waiting room, or an invitation, not seen for this long is gone)
@@ -150,11 +182,14 @@ export default {
       } catch {
         return json({ error: "not JSON" }, 400);
       }
+      // (where the host is, for the lobby's ping guess: the service's, never what the host says)
+      asked.where = whereFrom(request);
+      const sent = JSON.stringify(asked);
       // (the host's code again: open to be joined once more, if it is theirs, or free)
       const again = typeof asked.code === "string" ? cleanCode(asked.code) : null;
       if (again && typeof asked.secret === "string") {
         const match = env.MATCHES.get(env.MATCHES.idFromName(again));
-        const answer = await match.fetch(`https://match/host?code=${again}`, { method: "POST", body: text });
+        const answer = await match.fetch(`https://match/host?code=${again}`, { method: "POST", body: sent });
         if (answer.ok) {
           return json({ code: again, secret: asked.secret });
         }
@@ -183,13 +218,20 @@ export default {
         try {
           const asked = JSON.parse(text);
           if (asked.lobby === true) {
-            lobby = env.LOBBIES.get(env.LOBBIES.idFromName("all")).fetch(`https://lobby/list?protocol=${encodeURIComponent(Number(asked.protocol) || 0)}`);
+            lobby = env.LOBBIES.get(env.LOBBIES.idFromName("all")).fetch(`https://lobby/list?protocol=${encodeURIComponent(Number(asked.protocol) || 0)}${whereQuery(request)}`);
           }
         } catch {
           // (the room says what was wrong with it)
         }
       }
-      const answer = await room.fetch(`https://room/${parts[2] || "here"}`, { method: "POST", body: text });
+      // (where the player is, for each other player's ping guess: the service's, never what the launcher says)
+      let sent = text;
+      try {
+        sent = JSON.stringify({ ...JSON.parse(text), where: whereFrom(request) });
+      } catch {
+        // (the room says what was wrong with it)
+      }
+      const answer = await room.fetch(`https://room/${parts[2] || "here"}`, { method: "POST", body: sent });
       if (!lobby || !answer.ok) {
         return answer;
       }
@@ -199,7 +241,7 @@ export default {
     if (request.method === "GET" && parts[1] === "lobby" && (parts.length === 2 || parts.length === 3)) {
       const lobby = env.LOBBIES.get(env.LOBBIES.idFromName("all"));
       const game = parts.length === 3 ? `&game=${encodeURIComponent(cleanText(parts[2]))}` : "";
-      return lobby.fetch(`https://lobby/list?protocol=${encodeURIComponent(url.searchParams.get("protocol") || "")}${game}`);
+      return lobby.fetch(`https://lobby/list?protocol=${encodeURIComponent(url.searchParams.get("protocol") || "")}${game}${whereQuery(request)}`);
     }
     const code = parts.length === 3 ? cleanCode(parts[2]) : null;
     if (!code) {
@@ -249,7 +291,7 @@ export class Match {
     await lobby.fetch(`https://lobby/${what}`, {
       method: "POST",
       body: JSON.stringify({ code, game: match.game, title: match.title, version: match.version, name: match.name, protocol: match.protocol,
-                             made: match.made, watching: !!(match.active && match.spectators) }),
+                             made: match.made, watching: !!(match.active && match.spectators), where: match.where || null }),
     });
   }
 
@@ -299,7 +341,7 @@ export class Match {
       match = { made: now, generation: crypto.randomUUID(), secret, game: cleanText(body.game), build: cleanText(body.build), host: cleanAddresses(body.addresses), joiners: [],
                 tickets, players, here,
                 listed: body.listed === true, name: cleanName(body.name), title: cleanText(body.title), version: cleanText(body.version),
-                protocol, spectators: body.spectators === true, active: false, viewers: [],
+                protocol, spectators: body.spectators === true, active: false, viewers: [], where: cleanWhere(body.where),
                 code: url.searchParams.get("code") || "",
                 invite: cleanIds([body.invite])[0] || null, from: cleanIds([body.from])[0] || "", invited: "" };
       // Commit before the Room RPC yields: a join during it must see this roster and must not have its ticket
@@ -501,13 +543,16 @@ export class Lobby {
     if (url.pathname === "/list") {
       const protocol = Number(url.searchParams.get("protocol")) || 0;
       const game = url.searchParams.get("game");
+      const lat = url.searchParams.get("lat"), lon = url.searchParams.get("lon");
+      const asker = lat !== null && lon !== null ? cleanWhere({ lat: Number(lat), lon: Number(lon) }) : null;
       const shown = [];
       for (const [code, m] of Object.entries(matches)) {
         if (now - m.seen > kSeen) {
           delete matches[code];
         } else if (m.protocol === protocol && (!game || m.game === game)) {
+          const ping = pingGuess(asker, m.where);
           shown.push({ game: m.game, title: m.title || m.game, version: m.version || "", code, name: m.name,
-                       waiting: Math.round((now - m.made) / 1000), watching: m.watching === true });
+                       waiting: Math.round((now - m.made) / 1000), watching: m.watching === true, ...(ping === null ? {} : { ping }) });
         }
       }
       shown.sort((a, b) => a.waiting - b.waiting);
@@ -519,7 +564,7 @@ export class Lobby {
     }
     if (url.pathname === "/seen") {
       matches[body.code] = { game: body.game, title: body.title, version: body.version, name: body.name, protocol: body.protocol,
-                             made: body.made, seen: now, watching: body.watching === true };
+                             made: body.made, seen: now, watching: body.watching === true, where: cleanWhere(body.where) };
     } else if (url.pathname === "/gone") {
       delete matches[body.code];
     }
@@ -533,7 +578,7 @@ export class Room {
   constructor(state, env) {
     this.state = state;
     this.env = env;
-    this.players = new Map(); // id -> {name, country, games, protocol, version, invitable, blocked, seen}
+    this.players = new Map(); // id -> {name, country, games, protocol, version, invitable, blocked, where, seen}
     this.invitations = new Map(); // the invited player's id -> Map(code -> {from, name, game, title, version, seen})
   }
 
@@ -641,6 +686,8 @@ export class Room {
       version: cleanText(body.version),
       invitable: body.invitable !== false && name !== "",
       blocked: cleanIds(body.blocked),
+      // (where the service placed this check-in, for the others' ping guess; never in any answer)
+      where: cleanWhere(body.where),
       seen: now,
     };
     this.players.set(id, me);
@@ -649,8 +696,9 @@ export class Room {
     for (const [other, player] of this.players) {
       if (other !== id && player.invitable && !this.apart(id, other)) {
         const same = player.protocol === me.protocol && player.version === me.version;
+        const ping = pingGuess(me.where, player.where);
         (same ? players : others).push({ id: other, name: player.name, games: same ? player.games : [], version: player.version,
-                                         ...(player.country ? { country: player.country } : {}) });
+                                         ...(player.country ? { country: player.country } : {}), ...(ping === null ? {} : { ping }) });
       }
     }
     players.sort((a, b) => a.name.localeCompare(b.name));
