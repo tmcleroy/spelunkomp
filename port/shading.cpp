@@ -354,9 +354,18 @@ void Shading::SetVsync(bool on) {
     }
     m_vsync = on;
     Do([&] {
-        SDL_GL_MakeCurrent(m_window, m_context);
+        MakeCurrent();
         SDL_GL_SetSwapInterval(on ? 1 : 0);
     });
+}
+
+void Shading::MakeCurrent() {
+    // (SDL does nothing when this window and context are this thread's already: after an Android app comes back, its
+    // context is let go first, so it takes the window's new surface; else its pictures go to the one let go, unseen)
+    if (m_rebind.exchange(false)) {
+        SDL_GL_MakeCurrent(m_window, nullptr);
+    }
+    SDL_GL_MakeCurrent(m_window, m_context);
 }
 
 bool SDLCALL Shading::AppEvent(void *self, SDL_Event *event) {
@@ -370,6 +379,7 @@ bool SDLCALL Shading::AppEvent(void *self, SDL_Event *event) {
         shading.Wait();
     } else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
         std::lock_guard<std::mutex> hold(shading.m_mutex);
+        shading.m_rebind = true;
         shading.m_away = false;
     }
     return true;
@@ -383,7 +393,7 @@ void Shading::Close() {
 #endif
     if (m_context) {
         Do([&] {
-            SDL_GL_MakeCurrent(m_window, m_context);
+            MakeCurrent();
             std::string error;
             if (m_chain) {
                 TheLibrary(error)->chain_free(Chain(m_chain));
@@ -452,7 +462,7 @@ bool Shading::LoadNow(const std::string &preset, std::string &error) {
     if (!library || !m_context) {
         return false;
     }
-    SDL_GL_MakeCurrent(m_window, m_context);
+    MakeCurrent();
     libra_shader_preset_t made = nullptr;
     if ((error = Message(*library, library->preset_create(preset.c_str(), &made))) != "") {
         return false;
@@ -514,7 +524,7 @@ void Shading::ShowNow(const uint32_t *pixels, int width, int height, const SDL_F
     if (!m_context || !library) {
         return;
     }
-    SDL_GL_MakeCurrent(m_window, m_context);
+    MakeCurrent();
     turn &= 3;
     if (!m_picture || width != m_width || height != m_height) {
         MakeTexture(m_picture, m_pictureFrame, width, height, GL_LINEAR);
@@ -613,7 +623,7 @@ void Shading::Texture(uint32_t &texture, int &haveWidth, int &haveHeight, const 
 }
 
 void Shading::TextureNow(uint32_t &texture, int &haveWidth, int &haveHeight, const uint32_t *pixels, int width, int height, int filter) {
-    SDL_GL_MakeCurrent(m_window, m_context);
+    MakeCurrent();
     if (!pixels) {
         if (texture) {
             gl.DeleteTextures(1, &texture);

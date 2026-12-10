@@ -20,13 +20,15 @@
 // busy (on a phone, Muchi Muchi Pork's many GPU passes made that wait alone most of a frame: 322 frames late a minute on a
 // Pixel 9). Shown as soon as drawn, as ever, and never more than one picture under way. Every other call here waits for
 // that picture first. An Android app put aside loses its window's surface: the picture under way is finished before it
-// goes (the app's WILL_ENTER_BACKGROUND, which SDL gives before the surface is let go), and none is shown until it is
-// back. Elsewhere all is done on the caller's thread (macOS's windows want theirs; Windows' not tried).
+// goes (the app's WILL_ENTER_BACKGROUND, which SDL gives before the surface is let go), none is shown until it is
+// back, and then the thread takes the new surface (MakeCurrent). Elsewhere all is done on the caller's thread (macOS's
+// windows want theirs; Windows' not tried).
 // SPELUNK_SHADE_THREAD=0: on the caller's thread too, to measure against.
 #pragma once
 
 #include <SDL3/SDL.h>
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
@@ -99,6 +101,8 @@ private:
     bool m_away = false; // (an Android app put aside, until it is back: no picture is shown)
     static bool SDLCALL AppEvent(void *self, SDL_Event *event);
     bool Away();
+    std::atomic<bool> m_rebind{false}; // (the context to be let go and taken again on the thread: MakeCurrent)
+    void MakeCurrent();
     std::thread m_thread;
     std::mutex m_mutex;
     std::condition_variable m_changed;
