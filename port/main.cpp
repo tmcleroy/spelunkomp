@@ -111,9 +111,10 @@ void SetWindowIcon(SDL_Window *window) {
 }
 
 // A player's controls as the board's input is made from them: its stick and buttons, and Rapid shot (made into
-// presses of the first button by Autofire, never given to the board as itself)
-constexpr uint32_t kBoardBits = 0xFFu | port::kRapidBit;
+// presses of button 1 / button 2 by Autofire, never given to the board as itself)
+constexpr uint32_t kBoardBits = 0xFFu | port::kRapidBit | port::kRapid2Bit;
 static_assert(port::kRapidBit == kInRapidShot, "Rapid shot's bit, the same in the port and in Autofire");
+static_assert(port::kRapid2Bit == kInRapidShot2, "Second rapid shot's bit, the same in the port and in Autofire");
 
 // The Alternative modes' Attract mode page (its Start: the port's own, every game's)
 constexpr const char *kAttractPage = "Attract mode";
@@ -454,8 +455,8 @@ struct Controls {
                 board->inputs[1] = Autofire(board->inputs[1], board->frame, *features);
             } else {
                 // (Rapid shot is never the board's: controls given as they are, the boot's scripted ones, without it)
-                board->inputs[0] &= ~kInRapidShot;
-                board->inputs[1] &= ~kInRapidShot;
+                board->inputs[0] &= ~kInRapidShots;
+                board->inputs[1] &= ~kInRapidShots;
             }
             return;
         }
@@ -474,8 +475,8 @@ struct Controls {
         board->inputs[0] = (p1 & kBoardBits) | scripted[0];
         board->inputs[1] = (p2 & kBoardBits) | scripted[1];
         if (!features) {
-            board->inputs[0] &= ~kInRapidShot;
-            board->inputs[1] &= ~kInRapidShot;
+            board->inputs[0] &= ~kInRapidShots;
+            board->inputs[1] &= ~kInRapidShots;
         }
         // (autofire: the buttons it is on for let go on some frames while held, by the board's frame number, so a
         // replay of what was read, rewind and run-ahead's frames have the same)
@@ -2401,7 +2402,8 @@ int main(int argc, char **argv) {
         }
     }
 
-    const port::BoundTable &table = port::MakeBoundTable(2, config.count("buttons") ? config["buttons"] : "");
+    const int rapidButtons = config.count("rapid_buttons") && config["rapid_buttons"] == "2" ? 2 : 1;
+    const port::BoundTable &table = port::MakeBoundTable(2, config.count("buttons") ? config["buttons"] : "", rapidButtons);
     const recomp::Bindings bindings = recomp::LoadBindings(settingsPath, table.table);
     Controls controls;
     controls.table = &table;
@@ -3570,7 +3572,7 @@ int main(int argc, char **argv) {
             bits |= port::kCoinBit;
         }
         localIn = localIn || (bits & port::kStartBit);
-        return static_cast<uint16_t>(bits & (0x3FFu | port::kRapidBit));
+        return static_cast<uint16_t>(bits & (0x3FFu | port::kRapidBit | port::kRapid2Bit));
     };
     FILE *netHashes = online.hashes.empty() ? nullptr : fopen(online.hashes.c_str(), "w");
     FILE *netLog = online.log.empty() ? nullptr : fopen(online.log.c_str(), "w");

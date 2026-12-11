@@ -190,7 +190,8 @@ launcher::Description describe_game(const char *config) {
     // (the Shader's Your own: the player's presets, in the shaders folder every game shares, beside launcher.ini)
     d.own_shaders = {"shader", spelunk::kYourOwnShader};
 #endif
-    d.bindings = port::MakeBoundTable(2, get("buttons")).table;
+    const int rapidButtons = get("rapid_buttons") == "2" ? 2 : 1;
+    d.bindings = port::MakeBoundTable(2, get("buttons"), rapidButtons).table;
     d.controls_heading = "WHILE PLAYING";
 #ifdef __ANDROID__
     d.controls = {{"Touch", "The game's buttons on the screen, with Coin, Start and Menu (beside the picture held sideways, under it "

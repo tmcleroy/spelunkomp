@@ -203,6 +203,10 @@ target_link_libraries(spelunk_game_config PUBLIC spelunk_machine)
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
 
+# Rapid shot controls and Autofire (tests/rapid_shot_test.cpp): built only when asked for
+add_executable(rapid-shot-test EXCLUDE_FROM_ALL tests/rapid_shot_test.cpp)
+target_link_libraries(rapid-shot-test spelunk_game spelunk_machine spelunk_gen spelunk_game_config SDL3::SDL3)
+
 if(HARDWARE STREQUAL pgm)
   set(GAME_GPU port/gpu_pgm.cpp)
 elseif(HARDWARE STREQUAL cave68k)
