@@ -8,6 +8,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Recording time** at the top, in a corner or off (Replays page), for the REC clock while a replay records.
+- **Today's ranking from kept** (the Board page, off by default): the CV1000 games' attract show and title have
+  only *today's* ranking, which the board makes anew from the game's own names at every power on, so a score you
+  saved was only in the test menu. On, today's begins as your kept ranking. In Mushihimesama, Espgaluda II, the
+  Futari games, Matsuri, Deathsmiles and MegaBlack Label, the Dai-Fukkatsu games, Akai Katana and SaiDaiOuJou.
 
 ## 0.10.4-beta.1
 

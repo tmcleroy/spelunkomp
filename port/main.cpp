@@ -40,6 +40,9 @@
 #include "../runtime/hit_boxes.h"
 #include "../runtime/romset.h"
 #include "../runtime/score_table.h"
+#ifndef SPELUNK_CAVE68K
+#include "../runtime/todays_ranking.h"
+#endif
 #include "../runtime/state.h"
 #include "bindings.h"
 #include "build_note.h"
@@ -999,11 +1002,26 @@ int main(int argc, char **argv) {
     }
     bool scoresOff = false; // (in an online match)
     bool replayShown = false; // (a replay playing: the board is the replay's, and nothing of it is kept)
-    // Before every frame the board runs, shown or not: the score table put back, then the game's own
+#ifndef SPELUNK_CAVE68K
+    // ... and today's ranking made the kept one's (the Board page's choice: runtime/todays_ranking.h), not after a
+    // save state is loaded until the next reset (todaysHeld)
+    TodaysRanking todays;
+    if (!todays.Declare(config.count("todays_ranking") ? config["todays_ranking"] : "")) {
+        fprintf(stderr, "game.cfg: todays_ranking cannot be read\n");
+    }
+    const size_t todaysAt = FeatureIndex(std::string("todays_ranking"));
+    bool todaysHeld = false;
+#endif
+    // Before every frame the board runs, shown or not: the score table put back, today's ranking, then the game's own
     auto beforeFrame = [&]() {
         if (scores.Any() && !scoresOff) {
             scores.BeforeFrame(hw.ScoreRam(scoreBase), scoreBase);
         }
+#ifndef SPELUNK_CAVE68K
+        if (todays.Any() && todaysAt < features.size() && features[todaysAt] && !scoresOff && !replayShown && !todaysHeld) {
+            todays.BeforeFrame(*board);
+        }
+#endif
         if (ThisGame().beforeFrame) {
             ThisGame().beforeFrame(*board, features);
         }
@@ -1996,6 +2014,9 @@ int main(int argc, char **argv) {
         if (scores.Any()) {
             scores.PutOver(hw.ScoreRam(scoreBase), scoreBase);
         }
+#ifndef SPELUNK_CAVE68K
+        todaysHeld = true; // (the state's ranking, as it was saved)
+#endif
         hw.AfterLoad();
         hw.ToolsLost();
         replayRun.lost = true;
@@ -3127,6 +3148,9 @@ int main(int argc, char **argv) {
         if (LoadSet(romFolder, config, *fresh, why)) {
             saveScores();
             scores.BoardMade();
+#ifndef SPELUNK_CAVE68K
+            todaysHeld = false;
+#endif
             hw.CarryOver(*fresh);
             Hw::StartCpu(*fresh);
             board = std::move(fresh);

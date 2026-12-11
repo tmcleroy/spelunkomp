@@ -379,6 +379,15 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
         // runtime/board_settings.h)
         const std::vector<recomp::FeatureInfo> board = BoardSettingFeatures(), autofire = AutofireFeatures();
         list.insert(list.end(), board.begin(), board.end());
+        // (a game whose attract show has today's ranking, made anew at power on: runtime/todays_ranking.h)
+        if (!GameConfigValue("todays_ranking").empty()) {
+            list.push_back({"todays_ranking", "Board", "Today's ranking from kept",
+                            "The game's attract show and title have today's ranking, which the board makes anew from the "
+                            "game's own names and scores at every power on (the ranking it keeps is in its test menu). On: "
+                            "today's begins as the kept one, your own scores and names, at power on and at Reset. Off: as the "
+                            "board. Not in an online match, a replay, or after a save state is loaded.",
+                            recomp::kFeatureOwn, {}});
+        }
         list.insert(list.end(), ToolkitFeatures().begin(), ToolkitFeatures().end());
         list.insert(list.end(), autofire.begin(), autofire.end());
         list.insert(list.end(), ProgramFeatures().begin(), ProgramFeatures().end());
