@@ -164,6 +164,11 @@ public:
     const std::string &Invitation() const {
         return invitation;
     }
+    // (hosting, --net-invite) "crossed": the invited player had invited this one to the same game first; the code of their
+    // match, which this game joins instead of waiting for them (else empty)
+    const std::string &Crossed() const {
+        return crossed;
+    }
     // (hosting) someone has come, and is being sent the game: the game waits for them now
     bool Found() const {
         return found;
@@ -275,6 +280,7 @@ private:
     uint64_t codeAt = 0; // (hosting: when the code was had, for how often it is asked about: Introduce)
     std::string secret;
     std::string invitation; // (hosting, --net-invite) what the service said came of it: Invitation()
+    std::string crossed;    // (... "crossed": the code of the invited player's match to join instead: Crossed())
     std::vector<NetAddress> candidates; // the other side's addresses
     uint64_t punchedAt = 0;
     bool Introduce(uint64_t now, std::string &error);
