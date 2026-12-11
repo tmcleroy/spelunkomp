@@ -68,6 +68,20 @@ the scores the ranking shows in a `--dump-ram`, its ends by the routine that put
 `--scores FILE` (68000, PGM), `--nand FILE` and `--eeprom FILE` (CV1000) and `--battery FILE` (PGM) keep what the saves
 folder keeps, to try a power off and on.
 
+**Today's ranking** (the CV1000 games whose attract show has only today's ranking, made anew at every power on) is
+declared for `runtime/todays_ranking.h`, the Board page's Today's ranking from kept:
+
+```
+todays_ranking = 0C244D8C 0C244E7C F0 ef0461fd
+```
+
+Today's ranking and the kept one in work RAM (the SH-3's addresses, hex), their size, and the CRC-32 of today's as
+the game makes it at power on. Both are the same at power on with a new saves folder; the kept one is found by a name
+changed in the saves folder's `eeprom.bin` (its words byte-swapped) or `nand.bin` (its sum made again: FNV-1a, as
+`machine/nand.h` keeps it), which only the kept one then has in a `--dump-ram`; today's is its twin that still has the
+game's own. Before a frame, the kept one is put over today's when today's is the game's own (the CRC) and the kept one
+differs and has been read.
+
 **Autofire** (the launcher's Controllers page, every game): a choice for each of the game's buttons (game.cfg's `buttons`), Off or 30,
 20 or 15 presses a second of the board's frames (pressed one frame of two; two of three; two of four). It is put into
 the controls the game is given by the board's frame number, where the frame reads them (`Controls::Read`), so a

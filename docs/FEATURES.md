@@ -158,7 +158,8 @@ A game's ranking is kept from one launch to the next, in the game's saves folder
 - **As the board keeps it**: the CV1000 games in the EEPROM (`eeprom.bin`) or, the later ones, the NAND flash
   (`nand.bin`: only the block the game writes, never the ROM set's file); DoDonPachi II: Bee Storm in the battery RAM
   (`eeprom.bin`). Pink Sweets and its Suicide Club keep theirs only with the Board page's **Ranking save** on: a new
-  board has it off. ("Today's" ranking, in the CV1000 games that have one, begins anew at power on, as on the board.)
+  board has it off. ("Today's" ranking, in the CV1000 games that have one, begins anew at power on, as on the board:
+  see below.)
 - **Where the game forgets it** (Cave's 68000 boards: DonPachi, DoDonPachi, Dangun Feveron, ESP Ra.De., Guwange, Air
   Gallet, Mazinger Z, whose EEPROM has only the settings; and Cave's PGM games, Dai-Ou-Jou, its Black Label and Blue
   Label, Ketsui and its IKD 2007 Special and Espgaluda, which make their ranking anew at every power on): the port keeps the table
@@ -167,6 +168,17 @@ A game's ranking is kept from one launch to the next, in the game's saves folder
   and the match's scores are not kept.
 
 Not yet: Dai-Ou-Jou Black Label's Version A (its table is not Version B's, which is the one kept).
+
+**Today's ranking from kept** (the Board page, off by default): most CV1000 games show only *today's* ranking in their
+attract show and on the title, which the board makes anew from the game's own names and scores at every power on; the
+ranking it keeps is shown only in its test menu (Mushihimesama: Back up data > Ranking display). With this on, today's
+ranking begins as the kept one at power on and at Reset, so the attract show has your own names and scores; a score
+made today goes into it as the board puts it there. Not in an online match, a replay, or after a save state is loaded
+(until the next Reset): there the ranking is the match's, the replay's or the state's. In Mushihimesama, Espgaluda II,
+Mushihimesama Futari 1.0, 1.5 and Black Label, Mushihimesama Matsuri, Deathsmiles and its MegaBlack Label,
+DoDonPachi Dai-Fukkatsu 1.0, 1.5 and Black Label, Akai Katana and SaiDaiOuJou. Muchi Muchi Pork! shows the kept
+ranking already ("up to today"). Not yet: Ibara, its Black Label, Pink Sweets and Suicide Club, whose today's ranking
+and kept one have not been found in their memory.
 
 ## Alternative modes
 
