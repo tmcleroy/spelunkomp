@@ -842,6 +842,11 @@ bool Netplay::Introduce(uint64_t now, std::string &error) {
             }
             if (answer.status == 200 && invitation.empty()) {
                 invitation = JsonText(answer.body, "invite");
+                if (invitation == "crossed") {
+                    crossed = JsonText(answer.body, "join");
+                    fprintf(stderr, "online: %s had invited this player too: joining their match %s instead\n",
+                            settings.inviteName.empty() ? "the invited player" : Printable(settings.inviteName, kNameMost).c_str(), crossed.c_str());
+                }
             }
             if (answer.status == 404) {
                 // (the code has run out (30 minutes): the same one had again, for whoever was given it, and asked on)

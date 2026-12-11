@@ -17,7 +17,8 @@ the sidebar). The launcher's **Online** page has it all, as in the user's other 
   those you give the code to can join.
 - **Waiting room**: the other players whose Online page is open now, under their names. **Invite** one to a match in
   any game: your game starts and hosts, and they see the invitation on their Online page, with **Accept** and
-  **Decline**.
+  **Decline**. If you both press Invite on each other for the same game at about the same moment, the second one's
+  game joins the first one's match instead of hosting its own, so the two connect.
 
 Each game's own page has the same in its **Online** card. Nothing needs setting up on either router. The host is player
 1.

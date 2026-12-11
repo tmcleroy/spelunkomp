@@ -4337,6 +4337,23 @@ int main(int argc, char **argv) {
             // (the wait for the other player; the match begins when Waiting says so)
             std::string why;
             const int state = netEnded.empty() ? net->Waiting(netGame, why) : 0;
+            if (state == 0 && netEnded.empty() && net->Hosting() && !net->Crossed().empty() && !net->Found()) {
+                // (the invited player had invited this one to the same game at about the same moment: their match is
+                // joined, this one let go, so that the two don't both wait for the other)
+                port::Netplay::Settings joining = online.net;
+                joining.hosting = false;
+                joining.address = net->Crossed();
+                joining.invite.clear();
+                joining.from.clear();
+                joining.inviteName.clear();
+                joining.listed = false;
+                joining.renewCode.clear();
+                joining.renewSecret.clear();
+                online.net = joining;
+                net.reset(); // (the socket closed, and the service's question about the code no longer asked)
+                netBegin(joining);
+                continue;
+            }
             if (state < 0 && hostedFromMenu) {
                 fprintf(stderr, "online: %s\n", why.c_str());
                 hostNote = "STOPPED HOSTING: " + why;
