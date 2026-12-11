@@ -40,10 +40,12 @@ function fixture(t) {
   env.ROOMS = new Namespace((state) => new Room(state, env));
   env.STATS = new Namespace((state) => new Stats(state));
   const about = { game: "mvsc", title: "Marvel vs. Capcom", build: "test-build", version: "test-version", protocol: 10 };
-  async function request(path, body) {
+  // (cf: where Cloudflare places the asker, as request.cf says it in a Worker)
+  async function request(path, body, cf) {
     const pending = [];
-    const response = await worker.fetch(new Request("https://online.test" + path,
-      body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }), env,
+    const asked = new Request("https://online.test" + path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
+    if (cf) Object.defineProperty(asked, "cf", { value: cf });
+    const response = await worker.fetch(asked, env,
       { waitUntil: (promise) => pending.push(promise) });
     await Promise.all(pending);
     return { status: response.status, body: await response.json() };
@@ -636,4 +638,47 @@ test("a running spectator-enabled match extends its lifetime on authenticated he
   assert.equal((await f.watch(host.code)).status, 200);
   f.advance(30 * 60 * 1000 + 1);
   assert.equal((await f.poll(host, "", true)).status, 404);
+});
+
+test("the lobby guesses each match's ping from where the two players are, and never says where anyone is", async (t) => {
+  const f = fixture(t);
+  const dallas = { latitude: "32.78", longitude: "-96.80" }, newYork = { latitude: "40.71", longitude: "-74.01" };
+  // (a host saying where it is himself is not believed: the service's place for its request is what counts)
+  const hosted = await f.request("/v1/host", { ...f.about, addresses: ["127.0.0.1:7000"], listed: true, name: "Host", where: { lat: 0, lon: 100 } }, dallas);
+  assert.equal(hosted.status, 200);
+  const near = (await f.request("/v1/lobby/mvsc?protocol=10", undefined, { latitude: "32.90", longitude: "-97.04" })).body.matches[0];
+  assert.ok(near.ping >= 10 && near.ping < 15, `near: ${near.ping}`);
+  const far = (await f.request("/v1/lobby?protocol=10", undefined, newYork)).body.matches[0];
+  assert.ok(far.ping > 40 && far.ping < 60, `far: ${far.ping}`);
+  // (the waiting room's check-in brings the same guess)
+  const room = await f.request("/v1/room", { secret: "0123456789abcdef0123", name: "Me", games: ["mvsc"], protocol: 10, version: "test-version", lobby: true }, newYork);
+  assert.equal(room.body.matches[0].ping, far.ping);
+  // (unplaced, no guess; and nobody's place in any answer)
+  const unknown = (await f.request("/v1/lobby?protocol=10")).body.matches[0];
+  assert.equal("ping" in unknown, false);
+  for (const text of [JSON.stringify(near), JSON.stringify(far), JSON.stringify(room.body)]) {
+    assert.doesNotMatch(text, /lat|lon|where|32\.8|96\.8/);
+  }
+  // (a host the service couldn't place: no guess for it)
+  await f.request("/v1/host", { ...f.about, addresses: ["127.0.0.1:7001"], listed: true, name: "Nowhere" });
+  const both = (await f.request("/v1/lobby?protocol=10", undefined, newYork)).body.matches;
+  assert.equal("ping" in both.find((m) => m.name === "Nowhere"), false);
+});
+
+test("the waiting room guesses each player's ping from where the two are, and never says where anyone is", async (t) => {
+  const f = fixture(t);
+  const dallas = { latitude: "32.78", longitude: "-96.80" }, newYork = { latitude: "40.71", longitude: "-74.01" };
+  const here = (secret, name, cf, more = {}) => f.request("/v1/room", { secret: secret.repeat(20), name, games: ["mvsc"], protocol: 10, version: "test-version", ...more }, cf);
+  // (a launcher saying where it is itself is not believed)
+  await here("a", "Dallas", dallas, { where: { lat: 0, lon: 100 } });
+  await here("c", "Unplaced", undefined);
+  await here("d", "Behind", newYork, { version: "older" });
+  const seen = (await here("b", "New York", newYork)).body;
+  const dal = seen.players.find((p) => p.name === "Dallas");
+  assert.ok(dal.ping > 40 && dal.ping < 60, `dallas: ${dal.ping}`);
+  assert.equal("ping" in seen.players.find((p) => p.name === "Unplaced"), false);
+  assert.ok(seen.others[0].ping >= 10 && seen.others[0].ping < 15, `others: ${seen.others[0].ping}`);
+  // (each sees the same guess for the other)
+  assert.equal((await here("a", "Dallas", dallas)).body.players.find((p) => p.name === "New York").ping, dal.ping);
+  assert.doesNotMatch(JSON.stringify(seen), /lat|lon|where|32\.7|96\.8|40\.7/);
 });
