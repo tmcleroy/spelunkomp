@@ -675,7 +675,7 @@ void Shading::ShowBlack(bool sync) {
     Do([&] { ShowBlackNow(sync); });
 }
 
-void Shading::ShowBlackNow(bool sync) {
+void Shading::ShowBlackNow(bool) {
     if (!m_context) {
         return;
     }
@@ -686,9 +686,6 @@ void Shading::ShowBlackNow(bool sync) {
     gl.ClearColor(0, 0, 0, 1);
     gl.Clear(GL_COLOR_BUFFER_BIT);
     SDL_GL_SwapWindow(m_window);
-    if (sync) {
-        gl.Finish();
-    }
 }
 
 void Shading::SetOverlay(const uint32_t *pixels, int width, int height) {

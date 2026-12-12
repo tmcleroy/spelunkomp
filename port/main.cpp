@@ -3829,6 +3829,9 @@ int main(int argc, char **argv) {
     FILE *inputs = inputLog.empty() ? nullptr : fopen(inputLog.c_str(), "w");
     FILE *states = stateLog.empty() ? nullptr : fopen(stateLog.c_str(), "w");
     const auto frameTime = Hw::kFrameTime;
+    // (for pipelined BFI: the black subframes for the previous lit frame are presented right before the next lit frame,
+    // so the game's CPU/GPU work runs during the lit refresh and the presenter/shader runs during the black refresh)
+    bool bfiNeedBlack = false;
     // (the host's own time a frame, port/host_time.h: game.log a minute at a time, and the speed readout's second number)
     port::HostTime hostTime(std::chrono::duration<double, std::milli>(frameTime).count());
     double hostShown = 0;
@@ -4518,6 +4521,7 @@ int main(int argc, char **argv) {
         }
         if (menu.IsOpen()) {
             setVsync(false);
+            bfiNeedBlack = false;
             controls.menuHeld[0] = heldBefore[0];
             controls.menuHeld[1] = heldBefore[1];
             menuWasOpen = true;
@@ -5281,8 +5285,15 @@ int main(int argc, char **argv) {
         // the next frame, its controls read where the game reads them, as late before its refresh as the work allows
         const bool paced = !bfi.OwnsFullscreenMode() && arcade.Paced(window, arcadeChoices(), net != nullptr) && !fast &&
                            speed == recomp::layout::kFull && !(stopAfter && !realTime);
-        const bool bfiActive = !paced && bfi.Cadence().active() && net == nullptr && !fast && speed == recomp::layout::kFull &&
-                               !(stopAfter && !realTime) && !unseen && !booting;
+#ifdef __APPLE__
+        // macOS WindowServer caps windowed/borderless Metal (SDL_GPU) at ~60-70 Hz even on a 120 Hz display;
+        // true SDL_WINDOW_FULLSCREEN is required for 120 Hz+ Metal BFI (OpenGL/Shading reaches 120 Hz in both).
+        const bool bfiBackendOk = shading != nullptr || !useGpu || ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0);
+#else
+        const bool bfiBackendOk = true;
+#endif
+        const bool bfiActive = !paced && bfiBackendOk && bfi.Cadence().active() && net == nullptr && !fast &&
+                               speed == recomp::layout::kFull && !(stopAfter && !realTime) && !unseen && !booting;
         setVsync(paced || bfiActive);
         arcade.WorkDone();
         const bool frameCounted = !paused && !menu.IsOpen();
@@ -5291,6 +5302,15 @@ int main(int argc, char **argv) {
             const uint64_t workTo = SDL_GetTicksNS();
             frameWorkNs = workTo - workFrom;
             hostTime.Add(frameWorkNs, workTo);
+        }
+        if (bfiActive && bfiNeedBlack) {
+            const port::BfiCadence &c = bfi.Cadence();
+            for (int i = 0; i < c.black; i++) {
+                presentBlack(false);
+            }
+            bfiNeedBlack = false;
+        } else if (!bfiActive) {
+            bfiNeedBlack = false;
         }
         presentPicture();
         if ((paced || bfiActive) && shading) {
@@ -5337,6 +5357,10 @@ int main(int argc, char **argv) {
                 static const int kCycle[] = {0, 2, 1, 0, 1, 2}; // (every change of level: 0-2, 2-1, 1-0, 0-1, 1-2, 2-0)
                 changed = autoAhead.Force(kCycle[(frameCount / static_cast<uint64_t>(aheadCycle)) % 6], hostMs);
             } else if (frameCounted && aheadMay && !fast) {
+                const double boardFrameMs = std::chrono::duration<double, std::milli>(Hw::kFrameTime).count();
+                // Double-buffered OpenGL (Shading) with BFI must finish game work within one display refresh (8.33 ms
+                // at 120 Hz) before presenting the black subframe; cap AutoAhead's budget so it never misses a refresh.
+                autoAhead.SetFrameMs((bfiActive && shading && bfi.DisplayHz() > 0) ? (1000.0 / bfi.DisplayHz()) : boardFrameMs);
                 const double inFrame = static_cast<double>(boardTime.ns - boardNsTop) / 1e6;
                 const double each = boardTime.count > boardCountSeen
                                         ? static_cast<double>(boardTime.ns - boardNsSeen) / 1e6 / static_cast<double>(boardTime.count - boardCountSeen)
@@ -5524,9 +5548,7 @@ int main(int argc, char **argv) {
             for (int i = 1; i < c.lit; i++) {
                 presentRepeat();
             }
-            for (int i = 0; i < c.black; i++) {
-                presentBlack(i + 1 == c.black);
-            }
+            bfiNeedBlack = true;
             // Safeguard: if VSync did not block (e.g. window minimized/occluded or driver forced VSync off),
             // sleep out the remaining frame time so the game never runs away uncapped.
             const auto expected = std::chrono::nanoseconds(static_cast<int64_t>(1e9 / c.effectiveHz));

@@ -203,7 +203,9 @@ void GpuBase::SetVsync(bool on) {
         mode = SDL_GPU_PRESENTMODE_MAILBOX;
     }
     SDL_SetGPUSwapchainParameters(m_device, m_window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode);
-    SDL_SetGPUAllowedFramesInFlight(m_device, on ? 1 : 2);
+    // Triple-buffering when VSync is on (BFI queues lit + black subframes back-to-back without stalling the CPU
+    // mid-frame, giving the game the full 16.67 ms budget even with run-ahead active).
+    SDL_SetGPUAllowedFramesInFlight(m_device, on ? 3 : 2);
 }
 
 bool GpuBase::MakeWindowPipelines() {
@@ -794,7 +796,7 @@ void GpuBase::PresentBlack() {
         SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &info, 1, nullptr);
         SDL_EndGPURenderPass(pass);
     }
-    EndFrame(cmd);
+    SDL_SubmitGPUCommandBuffer(cmd);
 }
 
 } // namespace spelunk
