@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
   full screen. It starts as the game played last had it.
 ### Added
 
+- **Hotdog Storm** (`hotdogst`, Marble / Ace International, 1996): Cave 1st-gen 68000 board + Z80/YM2203/OKI M6295 sound translation, free play, score table saving, and side art.
 - **Guwange Blue Label** (`guwanges`, the 2000 7/7 Special Ver. of Guwange): full Cave 68000 translation, training mode (stages 1–7, boss jump, hit boxes, rank & score-by-stage gadgets), board settings, side art, and score table saving.
 - **Online: crossed invitations connect**: when two players invite each other to the same game at about the same
   moment, the second one's game joins the first one's match instead of both hosting and waiting.
