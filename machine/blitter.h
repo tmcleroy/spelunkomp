@@ -121,7 +121,7 @@ public:
     // Run-ahead (port/main.cpp): from BeginJournal, each row of VRAM is kept as it was before it is first written;
     // Rollback puts those rows back and ends the journal. Two journals can be kept at once, each from its own moment
     // (online play's rollback: port/netplay.h); EndJournal ends one without putting anything back.
-    static constexpr int kJournals = 2;
+    static constexpr int kJournals = 4;
     void BeginJournal(int which = 0);
     void Rollback(int which = 0);
     void EndJournal(int which);

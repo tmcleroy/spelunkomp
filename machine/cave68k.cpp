@@ -154,12 +154,16 @@ void Cave68k::RunFrame() {
     pictures += bank != m_bankBefore || m_spriteWrites != 0;
     m_bankBefore = bank;
     m_spriteWrites = 0;
-    if (!noPicture) {
+    if (!noPicture && !oneFrameLess) {
         video.LatchSprites();
     }
     video.listBefore = bank; // (a sprite chip that shows a list a frame late: Mazinger Z's)
     if (map->z80) {
         RunFrameZ80();
+        if (oneFrameLess && !noPicture) {
+            video.LatchSprites();
+            video.Draw(m_picture.data());
+        }
         m_frameStart += frameCycles;
         frame++;
         return;
@@ -174,7 +178,7 @@ void Cave68k::RunFrame() {
     auto run = [&](uint64_t until, bool exact) {
         if (!drawn && blank <= until) {
             cpu.Run(blank, mode, exact); // (exactly where an interrupt follows: not past it to a block's end)
-            if (!noPicture) {
+            if (!noPicture && !oneFrameLess) {
                 video.Draw(m_picture.data());
             }
             drawn = true;
@@ -210,6 +214,10 @@ void Cave68k::RunFrame() {
         run(to, step == kSoundSteps || soundSoon);
         RunSoundTo(to);
         UpdateIrq(to);
+    }
+    if (oneFrameLess && !noPicture) {
+        video.LatchSprites();
+        video.Draw(m_picture.data());
     }
     m_frameStart += frameCycles;
     frame++;
@@ -248,7 +256,7 @@ void Cave68k::RunFrameZ80() {
                 UpdateIrq(at);
                 blankEndAt = kNever;
             } else {
-                if (!noPicture) {
+                if (!noPicture && !oneFrameLess) {
                     video.Draw(m_picture.data());
                 }
                 pictureAt = kNever;

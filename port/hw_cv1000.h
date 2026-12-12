@@ -34,6 +34,9 @@ struct Hw {
     static constexpr int kWidth = Blitter::kScreenWidth, kHeight = Blitter::kScreenHeight;
     // How many frames after its code ran a frame's picture is shown (a frame's draw list is drawn by the blitter in the next frame and shown in the one after): hit boxes are drawn that late
     static constexpr uint64_t kPictureLag = 2;
+    static constexpr bool kHasOneFrameLess = false;
+    void SetOneFrameLess(bool) {}
+    bool OneFrameLess() const { return false; }
     // The board's frame: 262 lines of 407 pixels at 6.4 MHz (60.0184 Hz)
     static constexpr std::chrono::nanoseconds kFrameTime{16661563};
     // Online play: the most frames run on guessed controls before the game waits for the other side (port/netplay.h;
@@ -343,11 +346,13 @@ struct Hw {
             gpu.SetOverlay(hud.Any() ? hud.pixels.data() : nullptr, hud.width, hud.height);
         }
     }
-    // Run-ahead: the board kept, frames run on for their picture only, and the board put back
+    // Run-ahead: the board kept, frames run on for their picture only, and the board put back (slot 2 so online
+    // run-ahead never collides with Netplay's anchors in slots 0 and 1)
+    static constexpr int kAheadSlot = 2, kEarlySlot = 3;
     void BeginAhead() {
-        board->KeepNow();
+        board->KeepNow(false, kAheadSlot);
         if (useGpu) {
-            gpu.BeginJournal();
+            gpu.BeginJournal(kAheadSlot);
             gpu.AheadWork(true);
         }
     }
@@ -362,9 +367,30 @@ struct Hw {
     void EndAhead() {
         if (useGpu) {
             gpu.AheadWork(false);
-            gpu.Rollback();
+            gpu.Rollback(kAheadSlot);
         }
-        board->PutBack(0, false);
+        board->PutBack(kAheadSlot, false);
+    }
+    // Early frame (port/early_frame.h): exact pre-frame snapshot in slot 3
+    void EarlyKeep() {
+        board->KeepNow(true, kEarlySlot);
+        if (useGpu) {
+            gpu.BeginJournal(kEarlySlot);
+        }
+    }
+    void EarlyBack() {
+        if (useGpu) {
+            gpu.Rollback(kEarlySlot);
+            gpu.BeginJournal(kEarlySlot);
+        }
+        board->PutBack(kEarlySlot, true);
+        board->blitter.BeginJournal(kEarlySlot);
+    }
+    void EarlyDrop() {
+        if (useGpu) {
+            gpu.EndJournal(kEarlySlot);
+        }
+        board->blitter.EndJournal(kEarlySlot);
     }
     // The input lag readout's looks (port/main.cpp), spread over the frames shown: the board as it is now set aside
     // twice (LookKeep: the moment both of a look's runs start from), then, a frame at a time between the game's own,

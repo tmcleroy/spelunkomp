@@ -126,8 +126,8 @@ namespace {
     enum class Share { Host, Own, Off };
     Share Shared(const recomp::FeatureInfo &feature) {
         const std::string category = feature.category, name = feature.name;
-        if (name == "run_ahead" || name == "input_lag") {
-            return Share::Off; // (on the Game and Display pages, but rollback does what they do)
+        if (name == "run_ahead" || name == "early_frame" || name == "one_frame_less" || name == "input_lag") {
+            return Share::Own; // (each player's own picture/latency; never changes the match's game state)
         }
         if (name == "keep_awake") {
             return Share::Own; // (on the Game page, but this machine's: how its processor waits)
@@ -1329,6 +1329,7 @@ bool Netplay::Ready() {
     if (!ended.empty()) {
         return false;
     }
+    SendHeld();
     // Too far ahead of the other side's controls: wait for them
     if (frame >= remoteUpTo + mostAhead) {
         waits++;
@@ -1365,20 +1366,59 @@ void Netplay::Run(NetGame &game, uint64_t at, bool shown) {
     used[at % kInputs] = at < remoteUpTo ? remoteInput[at % kInputs] : remoteUpTo ? remoteInput[(remoteUpTo - 1) % kInputs] : 0;
     players[remote] = used[at % kInputs];
     game.Step(players, shown);
+    if (shown) {
+        shownWith = {players[0], players[1]};
+        shownRan = true;
+    }
     frames++;
     if ((at + 1) % kHashEvery == 0 || controlsLog) {
         hashes[at % kInputs] = game.StateHash();
     }
 }
 
-void Netplay::Frame(NetGame &game, uint16_t controls) {
+bool Netplay::ShownFrame(uint16_t players[2]) const {
+    if (!shownRan) {
+        return false;
+    }
+    players[0] = shownWith[0];
+    players[1] = shownWith[1];
+    return true;
+}
+
+bool Netplay::Amend(NetGame &game, uint16_t controls) {
+    if (!holding || current == 0) {
+        return false;
+    }
+    const uint64_t f = current - 1;
+    localInput[(f + delay) % kInputs] = controls;
+    if (delay == 0) {
+        game.BackEarly();
+        Run(game, f, true);
+    }
+    return true;
+}
+
+void Netplay::SendHeld() {
+    if (holding) {
+        holding = false;
+        localUpTo = current + delay;
+        SendInputs();
+    }
+}
+
+void Netplay::Frame(NetGame &game, uint16_t controls, bool hold) {
+    SendHeld();
     const auto began = std::chrono::steady_clock::now();
     const uint64_t frame = current;
     localInput[(frame + delay) % kInputs] = controls;
-    localUpTo = frame + delay + 1;
     // How far ahead of the other side this side is: the frame it is on, over what the other side said last
     ahead = ahead * 0.95 + (static_cast<double>(frame) - static_cast<double>(remoteFrame)) * 0.05;
-    SendInputs();
+    if (hold) {
+        holding = true;
+    } else {
+        localUpTo = frame + delay + 1;
+        SendInputs();
+    }
     if (!anchored) {
         game.Keep(anchorAt); // (the match's first frame: the game as both sides begin it)
         anchor = frame;
@@ -1484,6 +1524,9 @@ void Netplay::Frame(NetGame &game, uint16_t controls) {
         anchorSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - keepBegan).count();
     }
     const auto shownBegan = std::chrono::steady_clock::now();
+    if (hold && delay == 0) {
+        game.KeepEarly();
+    }
     Run(game, frame, true);
     shownSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - shownBegan).count();
     current = frame + 1;
