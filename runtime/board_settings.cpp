@@ -282,17 +282,23 @@ std::vector<recomp::FeatureInfo> AutofireFeatures() {
                             0, {"Off", "30 a second", "20 a second", "15 a second"}});
     }
     if (!buttons.empty()) {
+        const bool twoRapid = GameConfigValue("rapid_buttons") == "2" && buttons.size() >= 2;
+        const std::string target = twoRapid ? (buttons[0] + " or " + buttons[1]) : buttons[0];
         // (the names begin autofire_: each player's own online, port/netplay.cpp's PlayersOwn)
         features.push_back({"autofire_rapid_pressed", "Controls", "Rapid shot: pressed",
-                            "While the Rapid shot control is held (the launcher's Controllers page; none until one is "
-                            "chosen), " + buttons[0] + " is pressed for this many of the board's frames, then let go for "
-                            "Rapid shot: let go, again and again: the PC ports' Trigger time, which shows a frame less "
-                            "(their 3 is 4 here). Held with full auto, for Mushihimesama's super shot (full auto held and "
-                            "the shot tapped quickly); players find about 6 a second best for S-Power (5 and 5), and other "
-                            "rates for other ships. Online, each player's own.",
+                            (twoRapid ? "While a Rapid shot control is held (the launcher's Controllers page; S / D on the "
+                                        "keyboard, no gamepad button until chosen), "
+                                      : "While the Rapid shot control is held (the launcher's Controllers page; none until one is "
+                                        "chosen), ") +
+                                target +
+                                " is pressed for this many of the board's frames, then let go for "
+                                "Rapid shot: let go, again and again: the PC ports' Trigger time, which shows a frame less "
+                                "(their 3 is 4 here). Held with full auto, for Mushihimesama's super shot (full auto held and "
+                                "the shot tapped quickly); players find about 6 a second best for S-Power (5 and 5), and other "
+                                "rates for other ships. Online, each player's own.",
                             0, FrameChoices(kRapidPressed)});
         features.push_back({"autofire_rapid_let_go", "Controls", "Rapid shot: let go",
-                            "The frames " + buttons[0] + " is let go between Rapid shot's presses: the PC ports' Interval, which "
+                            "The frames " + target + " is let go between Rapid shot's presses: the PC ports' Interval, which "
                             "shows a frame less (their 2 is 3 here).",
                             0, FrameChoices(kRapidLetGo)});
     }
@@ -449,15 +455,20 @@ uint32_t Autofire(uint32_t bits, uint64_t frame, const std::vector<int> &feature
             bits &= ~button;
         }
     }
-    // (Rapid shot after the buttons' own autofire: its presses are the first button's as they are, by the same frame
+    // (Rapid shot after the buttons' own autofire: its presses are button 1 / button 2 as they are, by the same frame
     // number, so the same everywhere autofire is. Shot held as well stays held)
-    if (bits & kInRapidShot) {
+    if (bits & kInRapidShots) {
         const int pressed = kRapidPressed[Choice(features, RapidPressedAt(), kRapidChoices - 1)];
         const int letGo = kRapidLetGo[Choice(features, RapidLetGoAt(), kRapidChoices - 1)];
         if (frame % static_cast<uint64_t>(pressed + letGo) < static_cast<uint64_t>(pressed)) {
-            bits |= kInButton1;
+            if (bits & kInRapidShot) {
+                bits |= kInButton1;
+            }
+            if (bits & kInRapidShot2) {
+                bits |= kInButton2;
+            }
         }
-        bits &= ~kInRapidShot;
+        bits &= ~kInRapidShots;
     }
     return bits;
 }

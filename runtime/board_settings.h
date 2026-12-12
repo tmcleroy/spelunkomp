@@ -86,16 +86,19 @@ private:
     void Learn(const SettingsStore &store); // (the store's values of the settings not put in, as the board's own)
 };
 
-// Rapid shot: a control of its own (port/bindings.h's "rapid"), never the board's. While it is held the first
-// button (Shot) is pressed for some frames and let go for some, again and again, the Controls page's "Rapid shot:
-// pressed" and "Rapid shot: let go" (the PC ports' Trigger time and Interval). Held with the game's full-auto button
-// it is what Mushihimesama's players call the super shot. Kept above the board's bits and the port's Start and coin
-// (8 and 9), so it is sent online with them; Autofire takes it out.
+// Rapid shot: a control of its own (port/bindings.h's "rapid", and "rapid2" for a game with two rapid buttons such as
+// Deathsmiles), never the board's. While it is held the first button (Shot, or Shot left; the second button, Shot
+// right, for kInRapidShot2) is pressed for some frames and let go for some, again and again, the Controls page's "Rapid
+// shot: pressed" and "Rapid shot: let go" (the PC ports' Trigger time and Interval). Held with the game's full-auto
+// button it is what Mushihimesama's players call the super shot. Kept above the board's bits and the port's Start and
+// coin (8 and 9), so they are sent online with them; Autofire takes them out.
+inline constexpr uint32_t kInRapidShot2 = 1u << 14;
 inline constexpr uint32_t kInRapidShot = 1u << 15;
+inline constexpr uint32_t kInRapidShots = kInRapidShot | kInRapidShot2;
 
 // Autofire: the buttons pressed and let go by turns while held, by the frame's number (so the same in rollback,
-// replay and run-ahead); and Rapid shot (kInRapidShot) made into the first button's presses. `bits`: a player's stick
-// and buttons (machine/inputs.h) and kInRapidShot; what comes back is the board's alone
+// replay and run-ahead); and Rapid shot (kInRapidShot / kInRapidShot2) made into button 1 / button 2 presses. `bits`:
+// a player's stick and buttons (machine/inputs.h) and kInRapidShots; what comes back is the board's alone
 uint32_t Autofire(uint32_t bits, uint64_t frame, const std::vector<int> &features);
 
 } // namespace spelunk
