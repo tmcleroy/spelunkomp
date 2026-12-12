@@ -65,19 +65,34 @@ namespace {
              0, {"Auto", "Vertical", "Horizontal"}, {"auto", "vertical", "horizontal"}, {"auto", "horizontal"}},
             // (kept by name: before Auto the numbers were Off and the frames, 0 to 4, and they still are; Auto is written
             // with no number, which an older build reads as its default, Off. port/auto_ahead.h)
-            {"run_ahead", "Game", "Run-ahead",
+            {"run_ahead", kInputLatencyPage, "Run-ahead",
              "Takes out lag the game itself has. These games show the result of a press some frames after it; with run-ahead "
              "the port runs the game that many frames further each frame, unseen, and shows that picture, so the screen answers "
              "sooner. The game plays exactly the same (the same frames, scores and slowdown); only the picture is ahead. "
-             "Too many frames shows a jump when you press; the right number is the game's own lag. Costs processor time, on "
-             "the CV1000 with Slowdown as the board a lot: on a Steam Deck 2 frames drops frames and sound, and Auto mostly stays at "
-             "0; a Steam Machine takes 1 frame (some frames "
-             "late in Deathsmiles and SDOJ, many in Akai Katana). Cave's 68000 board and the PGM take any. Auto: as many as "
-             "this machine has time for, from none to 2: fewer as soon as frames start coming late, more again once a few "
-             "seconds show the next fits, so a heavy stretch brings back a frame or two of lag instead of dropping frames "
-             "(the input lag readout shows the number in use). Online none is run, Auto or not: rollback does its work.",
+             "Never more frames than the game's own lag less one (the input lag readout finds it in play), so the first frame "
+             "of a press is never skipped. Costs processor time, on the CV1000 with Slowdown on Arcade perfect a lot; Cave's "
+             "68000 board and the PGM take any. Auto: as many as this machine has time for, from none to 3 (capped at what can "
+             "be hidden): fewer as soon as frames start coming late, more again once a few seconds show the next fits. Online "
+             "too, each player's own: the other player's moves in the frames ahead are guessed, and put right as they come.",
              0, {"Off", "Auto", "1 frame", "2 frames", "3 frames", "4 frames"}, {"off", "auto", "1", "2", "3", "4"},
              {"off", "1", "2", "3", "4"}},
+            // (early_frame: port/early_frame.h, port/main.cpp)
+            {"early_frame", kInputLatencyPage, "Early frame (experimental)",
+             "A press or a release starts the game's next frame at once, instead of waiting for the board's next one: up to a "
+             "frame (8 ms on average) taken off the input lag, beside what run-ahead takes. The frames after it keep the "
+             "board's pace, so the game's speed is the same; the picture before the press is shown for less than a frame. "
+             "What is pressed together, buttons and directions, is read together, as on the board. Online too, each player's "
+             "own, where the input delay is 0. With VSync off only (with it on, the frame still waits for the screen).",
+             0, {}},
+#if defined(SPELUNK_CAVE68K) && !defined(SPELUNK_PGM)
+            // (one_frame_less: machine/cave68k.cpp, sprites latched and layers drawn at the end of the frame)
+            {"one_frame_less", kInputLatencyPage, "One frame less (experimental)",
+             "The board normally latches the sprite list at the start of the frame, so the sprites the game writes during the "
+             "frame are not shown until the next frame. On, the sprites are latched and drawn at the end of the frame instead: "
+             "a full frame (17.4 ms) less input lag at no extra processor cost, and the game itself runs identically. Online "
+             "too, each player's own.",
+             0, {}},
+#endif
             // (port/keep_awake.h. The first choice, 0, is the default, Full, as Slowdown's On; each machine's own
             // online, port/netplay.cpp. Kept by name: before Full was the default, 0 was Light, the default, 1 Off and
             // 2 Full. An old 0, which a file has whenever another setting was changed, is read as Full, the default
@@ -154,26 +169,20 @@ namespace {
              "frame over the last second, in milliseconds. A board's frame is about 16.7 ms: a machine near or over that "
              "is too slow for the game, whose slowdown is then the machine's and not the board's.",
              0, {"Off", "On", "On, with the host's time"}},
-#ifndef SPELUNK_CAVE68K
-            // (value 0 is on: the default, as the board is. The name was "board_slowdown" when it was off unless chosen;
-            // a file that kept that one's 0 is not read as off now)
-            {"slowdown", "Game", "Slowdown as the board",
-             "The board's CPU waits on its memory when a busy scene touches more than its small cache holds, and the game "
-             "slows down: the slowdown these games are played and scored with. On: that waiting is worked out (the "
-             "SH7709S's cache, bus and pipeline, within 1.5% of a near cycle-accurate model of the chip) and the games slow "
-             "where a board does. Light: the same cache and bus, the pipeline's part an average learned from On, so busy "
-             "scenes slow down nearly as on a board (within about 2% of a board on a benchmark of it, MAME about 7.5%), "
-             "for a little over half the processor time. Lighter: only the data's place in the cache followed, the rest "
-             "averaged (about 4.5% from the board), for about 40%: for a Steam Deck, a phone or an older PC. Off: the CPU "
-             "never waits and busy scenes run at full speed, harder than the real thing.",
-             0, {"On", "Off", "Light", "Lighter"}},
-#elif defined(SPELUNK_PGM)
-            {"slowdown", "Game", "Slowdown as the board",
-             "The board's CPU waits on the video chip's memory: a little at every touch, and much longer when it touches it "
-             "while the chip is reading the text layer for the next line of the picture. Busy scenes take longer and the game "
-             "slows where it does on a board. On: those waits are worked out (as the PGM core for MiSTer describes the chip). "
-             "Off: the CPU never waits. Not yet compared with a board or that core running.",
-             0, {"On", "Off"}},
+#if !defined(SPELUNK_CAVE68K) || defined(SPELUNK_PGM)
+            // (the PGM's programs are built with SPELUNK_CAVE68K too, a 68000 board: 0.10.1-beta.1 had this as #ifndef
+            // SPELUNK_CAVE68K alone, and the PGM games had no Slowdown, so they ran without the board's waits)
+            // (value 0 is Arcade perfect: the default, as the board is. The name was "board_slowdown" when it was off
+            // unless chosen; a file that kept that one's 0 is not read as off now. The CV1000's and the PGM's are one
+            // row, the same words and choices, so a collection's launcher shows one (recomp-common merges rows that
+            // match); the PGM plays Light and Lighter as Arcade perfect, its waits costing little: port/hw_pgm.h)
+            {"slowdown", "Game", "Slowdown",
+             "Arcade perfect: the board's processor waits on its memory as on the board, so busy scenes slow down where "
+             "and as much as on a board. Light and Lighter (the CV1000 games): nearly the same slowdown (within about 2% "
+             "and 4.5% of a board) for a little over half and about 40% of the processor time, for a Steam Deck, a phone "
+             "or an older PC; the PGM games play them as Arcade perfect. None: busy scenes run at full speed, faster than "
+             "the board. Takes effect at once.",
+             0, {"Arcade perfect", "None", "Light", "Lighter"}},
 #endif
             {"online_ping", "Online", "Ping",
              "In an online match, at the bottom of the picture: the time a packet takes to the other player's machine and back.",
@@ -229,6 +238,11 @@ namespace {
             {"replay_clock", "Replays", "Replay time",
              "While a replay plays, how far into it you are and how long it is: in a box at the top in the middle, in the "
              "top left corner, or not shown. Its keys are shown at its start either way.",
+             0, {"Top", "Corner", "Off"}},
+            // (port/main.cpp's replayCorner too: only where a recording's clock is drawn, nothing of the game or the replay)
+            {"record_clock", "Replays", "Recording time",
+             "While Record replay records, how long it has been recording: in a box at the top in the middle, in the top "
+             "left corner, or not shown. That it began and that it ended are shown either way.",
              0, {"Top", "Corner", "Off"}},
         };
         return features;
@@ -380,6 +394,15 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
         // runtime/board_settings.h)
         const std::vector<recomp::FeatureInfo> board = BoardSettingFeatures(), autofire = AutofireFeatures();
         list.insert(list.end(), board.begin(), board.end());
+        // (a game whose attract show has today's ranking, made anew at power on: runtime/todays_ranking.h)
+        if (!GameConfigValue("todays_ranking").empty()) {
+            list.push_back({"todays_ranking", "Board", "Today's ranking from kept",
+                            "The game's attract show and title have today's ranking, which the board makes anew from the "
+                            "game's own names and scores at every power on (the ranking it keeps is in its test menu). On: "
+                            "today's begins as the kept one, your own scores and names, at power on and at Reset. Off: as the "
+                            "board. Not in an online match, a replay, or after a save state is loaded.",
+                            recomp::kFeatureOwn, {}});
+        }
         list.insert(list.end(), ToolkitFeatures().begin(), ToolkitFeatures().end());
         list.insert(list.end(), autofire.begin(), autofire.end());
         list.insert(list.end(), ProgramFeatures().begin(), ProgramFeatures().end());
@@ -391,9 +414,9 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
 size_t FeatureIndex(ToolkitFeature feature) {
     // (by name: the list has features only some builds have, touch_controls on Android, slowdown not on Cave's 68000
     // board, so a place in it is not the enum's)
-    static const char *const kNames[] = {"screen", "scaling", "shader", "scanline_direction", "run_ahead", "input_lag",
-                                         "practice_point", "rewind", "fast_forward", "input_display", "speed_readout",
-                                         "slowdown"};
+    static const char *const kNames[] = {"screen", "scaling", "shader", "scanline_direction", "run_ahead", "early_frame",
+                                         "one_frame_less", "input_lag", "practice_point", "rewind", "fast_forward",
+                                         "input_display", "speed_readout", "slowdown"};
     static_assert(sizeof kNames / sizeof kNames[0] == static_cast<size_t>(ToolkitFeature::Slowdown) + 1);
     static const std::vector<size_t> at = [] {
         std::vector<size_t> list;

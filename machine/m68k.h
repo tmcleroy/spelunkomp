@@ -408,6 +408,7 @@ private:
     void Exception(unsigned vector, uint32_t returnAddress, int level);
     void Execute(uint16_t op);
     void Illegal(uint16_t op, uint32_t address);
+    bool Privileged(uint32_t address);
     bool TakeInterrupt();
 
 public:

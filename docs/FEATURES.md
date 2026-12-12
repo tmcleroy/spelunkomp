@@ -5,7 +5,7 @@ title" are on to begin with, and can be turned off): with them all off a game pl
 the in-game menu while playing (Esc, F1, a gamepad's Guide, or Start and Select together; the Controllers page's
 Menu button can add the left stick's click, or leave only Start and Select), where each is under one of its tabs
 (Game, Display, Sound, Online, Training, Modes, Cheats, Capture). The launcher's **Settings** page has only what is set
-before a game starts, and what is set once: the renderer, the CRT output and screen, how the monitor stands, how the game starts and runs (Slowdown as the board, Start, Processor between frames), the match's readouts and the export sizes; a game's own board settings are a card on its page, and autofire is on the Controllers page as well as in the in-game menu. The in-game menu keeps what a player changes while playing, the most changed first. A game's program lists its own with `--list-features`.
+before a game starts, and what is set once: the renderer, the CRT output and screen, how the monitor stands, how the game starts and runs (Start, Processor between frames), the match's readouts and the export sizes; a game's own board settings are a card on its page, and autofire is on the Controllers page as well as in the in-game menu. The in-game menu keeps what a player changes while playing, the most changed first. A game's program lists its own with `--list-features`.
 
 ## The games
 
@@ -24,7 +24,7 @@ Each needs its own arcade ROM set, one version of it: the launcher's page for th
 | Game | Free play | No coins needed: Start begins a game or continues one. Off: a coin (5, or a gamepad's Select) for each credit |
 | Game | Start | Straight to the title: the board's checks, warning and logos run unseen. Or the whole boot, as the board shows it |
 | Game | Processor between frames | Full (the default): all of each frame's wait spent busy, so the processor's clock is not turned down between frames, for the most speed, using more power and battery (port/keep_awake.h; docs/LAG.md). Light: only the last 3 ms of the wait, for longer on a battery (a Steam Deck about 1.6 to 2.7 W less, with more frames late); Light is Full with run-ahead at 2 frames or more, or Auto. Off: the processor rests as it will. The same game with any |
-| Game | Slowdown as the board | On unless turned off: the board's CPU waiting on its memory worked out, so the game slows where a board does (CV1000: docs/SLOWDOWN.md; PGM: its waits). Off: busy scenes at full speed, for a slow device. Not yet compared with a board. Not on Cave's 68000 board, which has none to add |
+| Game | Slowdown | Arcade perfect unless changed: the board's CPU waiting on its memory worked out, so the game slows where a board does (CV1000: docs/SLOWDOWN.md; PGM: its waits). Light and Lighter (CV1000): nearly the same for less processor time; the PGM plays them as Arcade perfect. None: busy scenes at full speed, for a slow device. One row for both boards, in the launcher and the in-game menu, taking effect at once (online: the host's, fixed for the match). Not yet compared with a board. Not on Cave's 68000 board, which has none to add |
 | Graphics | Screen | Stood up for an ordinary screen, or as the cabinet sends it, for a screen turned on its side (top to the left or right) |
 | Graphics | Menu orientation | Auto: the menu, the notes (SCREENSHOT SAVED, STOPPED) and the readouts turn with the picture, so As the cabinet on a monitor on its side they read upright there too. Upright: never turned, as before. Or turned to the right, upside down or to the left, for a monitor turned another way. The stick, the arrows, the mouse and a finger work the turned menu as it stands |
 | Graphics | Scaling | Whole pixels (the largest whole multiple that fits), a fixed multiple, or fill the window |
@@ -40,7 +40,7 @@ Each needs its own arcade ROM set, one version of it: the launcher's page for th
 | Arcade monitor | CRT picture | A command (Display > Arcade monitor; Windows, with the CRT output on): the picture's size and place on the CRT, set on the CRT itself with a test grid, the d-pad or arrows moving it and the shoulders or Q and E sizing it; kept for every game on this computer |
 | Sound | Sound filter | Softens the treble of what is played: Soft (from about 8 kHz) or Softer (about 5 kHz), a second-order low-pass on the sound as it is handed to the system only; the game, recordings and online play are as before. Each player's own online (port/sound_filter.h) |
 | Controls | Autofire | For each of the game's buttons: Off, or pressed and let go 30, 20 or 15 times a second while held (by the board's frames: every other frame, two of three, two of four), as a cabinet's autofire board. The same in a replay, rewind and run-ahead; online each player's own (docs/ONLINE.md) |
-| Controls | Rapid shot | A control of its own, Rapid shot (hold; S on the keyboard, no gamepad button until one is chosen): while held, the first button is pressed for some frames and let go for some, again and again, as the PC ports' Rapid Shot. Rapid shot: pressed (1 to 8 of the board's frames, at first 4) and Rapid shot: let go (1 to 8, at first 3) are their Trigger time and Interval, which those ports show a frame less (their usual 3 and 2). Held with the game's full auto, for Mushihimesama's super shot (full auto held, the shot tapped quickly). By the board's frame number, so the same in a replay, rewind and run-ahead; online each player's own (runtime/board_settings.h) |
+| Controls | Rapid shot | A control of its own, Rapid shot (hold; S on the keyboard, no gamepad button until one is chosen): while held, the first button is pressed for some frames and let go for some, again and again, as the PC ports' Rapid Shot. Deathsmiles and Deathsmiles MegaBlack Label have two: Rapid shot left (hold; S) and Rapid shot right (hold; D), pulsing Shot left and Shot right. Rapid shot: pressed (1 to 8 of the board's frames, at first 4) and Rapid shot: let go (1 to 8, at first 3) are their Trigger time and Interval, which those ports show a frame less (their usual 3 and 2). Held with the game's full auto, for Mushihimesama's super shot (full auto held, the shot tapped quickly). By the board's frame number, so the same in a replay, rewind and run-ahead; online each player's own (runtime/board_settings.h) |
 | Controls | Run-ahead | Takes out the frames of lag the game itself has: the game plays the same, only the picture is ahead (docs/LAG.md). Off, Auto (0 to 2 frames as the machine keeps up, fewer as soon as frames come late and more again once the next fits: port/auto_ahead.h), or 1 to 4 frames. Online none is run (rollback does its work), Auto or not |
 | Controls | Input lag readout | The game's own frames from a press to the picture, what run-ahead takes off, and the port's own time; at the foot of the picture, moved above the input display and the speed readout where they leave it no room |
 | Training mode | Practice point | The game kept as it is and brought back at once, as often as you like; a replay of your last attempt from it |
@@ -135,6 +135,7 @@ declarations: docs/TOOLKIT.md.
 | Mushihimesama Futari Ver 1.0 (`futari10`) | Difficulty, Ship stock, Continue, Demo sound, Rank display |
 | Mushihimesama Futari Ver 1.5 (`futari15`) | Difficulty, Ship stock, Continue, Demo sound, Rank display |
 | Guwange (`guwange`) | Game difficulty, Damage level, C button, Continue, Advertise sound |
+| Guwange Blue Label (`guwanges`) | Game difficulty, Damage level, C button, Continue, Advertise sound |
 | Ibara (`ibara`) | Difficulty 1, Difficulty 2, Extend, Player counts, Continue play, Demo sound |
 | Ibara Kuro Black Label (`ibarablk`) | Difficulty, Extend, Player counts, Continue play, Demo sound |
 | Ketsui (`ket`) | Difficulty, Extend, Ship stock, Rapid fire (shot C), Continue, Demo sound, Rank display |
@@ -158,7 +159,8 @@ A game's ranking is kept from one launch to the next, in the game's saves folder
 - **As the board keeps it**: the CV1000 games in the EEPROM (`eeprom.bin`) or, the later ones, the NAND flash
   (`nand.bin`: only the block the game writes, never the ROM set's file); DoDonPachi II: Bee Storm in the battery RAM
   (`eeprom.bin`). Pink Sweets and its Suicide Club keep theirs only with the Board page's **Ranking save** on: a new
-  board has it off. ("Today's" ranking, in the CV1000 games that have one, begins anew at power on, as on the board.)
+  board has it off. ("Today's" ranking, in the CV1000 games that have one, begins anew at power on, as on the board:
+  see below.)
 - **Where the game forgets it** (Cave's 68000 boards: DonPachi, DoDonPachi, Dangun Feveron, ESP Ra.De., Guwange, Air
   Gallet, Mazinger Z, whose EEPROM has only the settings; and Cave's PGM games, Dai-Ou-Jou, its Black Label and Blue
   Label, Ketsui and its IKD 2007 Special and Espgaluda, which make their ranking anew at every power on): the port keeps the table
@@ -167,6 +169,17 @@ A game's ranking is kept from one launch to the next, in the game's saves folder
   and the match's scores are not kept.
 
 Not yet: Dai-Ou-Jou Black Label's Version A (its table is not Version B's, which is the one kept).
+
+**Today's ranking from kept** (the Board page, off by default): most CV1000 games show only *today's* ranking in their
+attract show and on the title, which the board makes anew from the game's own names and scores at every power on; the
+ranking it keeps is shown only in its test menu (Mushihimesama: Back up data > Ranking display). With this on, today's
+ranking begins as the kept one at power on and at Reset, so the attract show has your own names and scores; a score
+made today goes into it as the board puts it there. Not in an online match, a replay, or after a save state is loaded
+(until the next Reset): there the ranking is the match's, the replay's or the state's. In Mushihimesama, Espgaluda II,
+Mushihimesama Futari 1.0, 1.5 and Black Label, Mushihimesama Matsuri, Deathsmiles and its MegaBlack Label,
+DoDonPachi Dai-Fukkatsu 1.0, 1.5 and Black Label, Akai Katana and SaiDaiOuJou. Muchi Muchi Pork! shows the kept
+ranking already ("up to today"). Not yet: Ibara, its Black Label, Pink Sweets and Suicide Club, whose today's ranking
+and kept one have not been found in their memory.
 
 ## Alternative modes
 
@@ -194,3 +207,17 @@ The match has the host's board settings and free play; the training tools are of
 One launcher for every game: finds each game's ROM set in a folder of them (or a set dropped on its window), lists
 the games by name, release date or board, and has the Features, Controllers (keys and two gamepads, remapped) and
 Online pages. In English, Spanish and Brazilian Portuguese.
+
+## Portable mode
+
+Keeps the settings, saves, save states, each board's memory and the logs with the download instead of in your user
+folder, so the whole folder can go on a usb drive and be carried to another computer. To turn it on, put an empty
+file named `portable.txt` in the folder the download was unpacked to:
+
+- Windows and Linux: beside the launcher (for an AppImage, beside the AppImage).
+- macOS: beside `Spelunkomp.app`, in the folder it is in (never inside the app).
+
+Everything then goes in a `user/` folder there. The first time, the launcher offers to copy what is already in your
+user folder (nothing is moved or deleted). The folder must be one you can write to: not a read-only drive or Program
+Files. Take `portable.txt` away to go back to your user folder, as it was. The launcher's Tools page shows which
+folder is in use, with a button that opens it. Not on Android.

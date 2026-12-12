@@ -7,6 +7,82 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - **Full screen is one setting for every game** in the collection: switched on for one game, every game starts
   full screen. It starts as the game played last had it.
+### Added
+
+- **Guwange Blue Label** (`guwanges`, the 2000 7/7 Special Ver. of Guwange): full Cave 68000 translation, training mode (stages 1–7, boss jump, hit boxes, rank & score-by-stage gadgets), board settings, side art, and score table saving.
+- **Online: crossed invitations connect**: when two players invite each other to the same game at about the same
+  moment, the second one's game joins the first one's match instead of both hosting and waiting.
+- **Online: ping for open matches and waiting room players**: the lobby shows "Ping ~38 ms" for each open match, and
+  the waiting room beside each player's flag, a guess from where each of you is, so you can pick whom to join or invite.
+- **Recording time** at the top, in a corner or off (Replays page), for the REC clock while a replay records.
+- **Today's ranking from kept** (the Board page, off by default): the CV1000 games' attract show and title have
+  only *today's* ranking, which the board makes anew from the game's own names at every power on, so a score you
+  saved was only in the test menu. On, today's begins as your kept ranking. In Mushihimesama, Espgaluda II, the
+  Futari games, Matsuri, Deathsmiles and MegaBlack Label, the Dai-Fukkatsu games, Akai Katana and SaiDaiOuJou.
+
+## 0.10.4-beta.1
+
+Muchi Muchi Pork! runs at full speed on phones and handhelds whose GPU slowed it down.
+
+### Fixed
+
+- **Muchi Muchi Pork! slowed down on phones** (a Retroid Pocket Flip 2, and a Pixel 9 at its bosses: 42 to 58 frames
+  a second, falling as it went on), whatever the Slowdown setting: its screen effects draw a frame in up to 150 steps,
+  each of which went over all of the board's video memory on a phone's GPU. The steps now go over only what they
+  draw, and as many run at once as can: Pork's boss on the Pixel 9 is a steady 60. The picture is the same, pixel
+  for pixel (the renderer's check, on six games).
+
+## 0.10.3-beta.1
+
+Every system: Slowdown is one row (Arcade perfect, None, Light, Lighter) and is in the in-game menu too, where it
+takes effect at once; the launcher shows the icon; and on Android the covers download and the launcher's Settings
+page has every setting. 0.10.1-beta.1 and 0.10.2-beta.1 were Android only; this brings their changes to macOS,
+Linux and Windows.
+
+### Fixed
+
+- **Covers on Android**: Filter & Sort > Pictures > Cover downloaded nothing there, and the Tools tab's Covers card
+  had no Download (recomp-common #177).
+
+### Changed
+
+- **Slowdown is one row** for the CV1000 and the PGM games alike, Arcade perfect, None, Light or Lighter (the PGM
+  plays Light and Lighter as Arcade perfect), and it is in the in-game menu as well as the launcher, taking effect
+  at once (from 0.10.1-beta.1 on Android).
+- **The launcher shows the icon** beside the name in the top bar.
+- Online, the in-game menu leaves the match's own settings (free play, the slowdown, the board's) as they are for
+  the match: changed on one side, the two games came apart.
+- recomp-common synced to #177 (with #175's button panel layouts, which this port doesn't use).
+
+## 0.10.2-beta.1
+
+Android only: the PGM games (Dai-Ou-Jou, its Black Label and Blue versions, Ketsui, Ketsui IKD 2007 Special,
+Espgaluda, DoDonPachi II) have their Slowdown again. The macOS, Linux and Windows downloads are still 0.10.0-beta.1's.
+
+### Fixed
+
+- **The PGM games ran without their board's slowdown in 0.10.1-beta.1**, and had no Slowdown setting: the one
+  Slowdown row of that release was left out of their programs.
+
+## 0.10.1-beta.1
+
+Android only: its launcher's Settings page shows the settings set before a game starts (Slowdown among them),
+Slowdown is one row for every game and is in the in-game menu too, and the launcher shows the icon. The macOS,
+Linux and Windows downloads are 0.10.0-beta.1's; those changes come to them with the next release.
+
+### Fixed
+
+- **Android's launcher showed none of the settings that are set before a game starts** (Slowdown, Start, the
+  renderer and the others on the launcher's Settings page): its list from the game's library had none of them marked
+  as the launcher's.
+
+### Changed
+
+- **Slowdown is one row**, Arcade perfect, None, Light or Lighter, for the CV1000 and the PGM games alike (the PGM
+  plays Light and Lighter as Arcade perfect), and it is in the in-game menu too: it takes effect at once.
+- **The launcher shows the icon** beside the name in the top bar.
+- Online, the in-game menu leaves the match's own settings (free play, the slowdown, the board's) as they are for
+  the match: changed on one side, the two games came apart.
 
 ## 0.10.0-beta.1
 

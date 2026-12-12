@@ -184,6 +184,13 @@ private:
     SDL_GPUShader *m_pictureShader = nullptr, *m_overlayShader = nullptr, *m_screenShader = nullptr;
     bool Claim(SDL_Window *window);
     bool MakeWindowPipelines();
+    // An Android app put aside loses its window's surface, and a swapchain left on it shows nothing when the app comes
+    // back (or SDL, making it again, crashes): the window is let go as the app goes (SDL's WILL_ENTER_BACKGROUND, sent
+    // on the game's thread while it pumps its events, before it stops) and claimed again when it is back
+    // (DID_ENTER_FOREGROUND), its vsync as it was
+    static bool SDLCALL AppEvent(void *self, SDL_Event *event);
+    SDL_Window *m_awayWindow = nullptr;
+    bool m_awayVsync = false;
     void Draw(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target, bool clear, SDL_GPUGraphicsPipeline *pipeline, SDL_GPUTexture *texture,
               const int32_t *params, const SDL_FRect *to, bool overlay, const SDL_FRect *whole = nullptr);
 };

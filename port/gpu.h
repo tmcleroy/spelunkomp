@@ -36,7 +36,7 @@ public:
     // Run-ahead: from BeginJournal the areas written are kept first as they were; Rollback puts them back. Two journals
     // can be kept at once, each from its own moment (online play's rollback: port/netplay.h); EndJournal ends one
     // without putting anything back
-    static constexpr int kJournals = 2;
+    static constexpr int kJournals = 4;
     void BeginJournal(int which = 0);
     void Rollback(int which = 0);
     void EndJournal(int which);
@@ -74,7 +74,7 @@ private:
     // two are the same but in m_stale, the areas the other one has not had yet (the last pass's, and what was written
     // into VRAM since), which the next pass brings first; m_staleAll: all of it (one copy). Everything that reads VRAM
     // reads m_vram, whichever texture it is now
-    SDL_GPUTexture *m_vram = nullptr, *m_work = nullptr, *m_backup = nullptr, *m_backup2 = nullptr;
+    SDL_GPUTexture *m_vram = nullptr, *m_work = nullptr, *m_backup[kJournals] = {};
     std::vector<Rect> m_stale;
     bool m_staleAll = true;
     void Stale(const Rect &area);
@@ -85,12 +85,24 @@ private:
         Rect area;
         int tilesW;
         uint32_t tileAt, pixelsAt; // (the pass's first tile; an upload's pixels in m_pixels)
+        bool join;                 // (drawn in the same render pass as the step before: another area of its pass)
     };
     std::vector<Step> m_steps;
     std::vector<NativeDraw> m_planDraws;
     std::vector<int32_t> m_planLists, m_planTiles;
     std::vector<uint16_t> m_pixels;
-    void PlanDraws(SDL_GPUCommandBuffer *cmd, const NativeDraw *draws, uint32_t count);
+    void PlanDraws(SDL_GPUCommandBuffer *cmd, const NativeDraw *draws, uint32_t count, bool join);
+    // A list's draws put into the fewest passes their reads and writes allow (Gpu::Schedule in gpu.cpp)
+    void Schedule(SDL_GPUCommandBuffer *cmd, const NativeDraw *draws, uint32_t count);
+    static constexpr size_t kAreasMost = 32;
+    // (a small pass's own target, made when first needed: the smallest of these that holds the pass's areas)
+    static constexpr int kScratches = 3;
+    static constexpr int kScratchSize[kScratches] = {256, 1024, 2048};
+    SDL_GPUTexture *m_scratch[kScratches] = {}; // (a pass's areas apart: past this, into its first)
+    std::vector<uint16_t> m_cellWrite, m_cellRead;
+    std::vector<uint32_t> m_touched, m_level, m_passStart, m_passAt, m_areaOf, m_areaInto;
+    std::vector<NativeDraw> m_byPass, m_part;
+    std::vector<Rect> m_areas;
     void Flush(SDL_GPUCommandBuffer *cmd);
     // (each aside with a work texture of its own and what that is behind by, traded with VRAM's: a look's frames,
     // VRAM and an aside by turns each frame, then copy no more than their passes' areas)

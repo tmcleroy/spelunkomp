@@ -21,6 +21,7 @@
 // Input lag (docs/LAG.md): the host's devices are read when the game reads its ports (once a frame, in its vertical
 // sync interrupt), not at the top of the host's loop, and each frame is shown as soon as it is done.
 #include "auto_ahead.h"
+#include "early_frame.h"
 #include "keep_awake.h"
 #include "../machine/read_file.h"
 #include "../machine/board.h"
@@ -40,6 +41,9 @@
 #include "../runtime/hit_boxes.h"
 #include "../runtime/romset.h"
 #include "../runtime/score_table.h"
+#ifndef SPELUNK_CAVE68K
+#include "../runtime/todays_ranking.h"
+#endif
 #include "../runtime/state.h"
 #include "bindings.h"
 #include "build_note.h"
@@ -108,9 +112,10 @@ void SetWindowIcon(SDL_Window *window) {
 }
 
 // A player's controls as the board's input is made from them: its stick and buttons, and Rapid shot (made into
-// presses of the first button by Autofire, never given to the board as itself)
-constexpr uint32_t kBoardBits = 0xFFu | port::kRapidBit;
+// presses of button 1 / button 2 by Autofire, never given to the board as itself)
+constexpr uint32_t kBoardBits = 0xFFu | port::kRapidBit | port::kRapid2Bit;
 static_assert(port::kRapidBit == kInRapidShot, "Rapid shot's bit, the same in the port and in Autofire");
+static_assert(port::kRapid2Bit == kInRapidShot2, "Second rapid shot's bit, the same in the port and in Autofire");
 
 // The Alternative modes' Attract mode page (its Start: the port's own, every game's)
 constexpr const char *kAttractPage = "Attract mode";
@@ -129,13 +134,16 @@ constexpr const char *kInLauncher[] = {
     "crt_output", "crt_display",                                                         // the arcade monitor's mode
     "online_ping", "online_delay", "online_hide_names",                                  // how a match shows
     "screen", "menu_orientation", "scanline_direction",                                  // how the monitor stands
-    "slowdown", "boot", "keep_awake",                                                    // how the game starts and runs
+    "boot", "keep_awake",                                                                // how the game starts and runs
     "scene_clip_length",                                                                 // export sizes
     "display_borderless",                                                                // how full screen is made
 };
 // ... and those both have: the shader, chosen in the menu while playing and on the launcher's Settings page, where
-// Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there)
-constexpr const char *kInBoth[] = {"shader"};
+// Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there); and
+// the slowdown, which takes effect on the next frame (setTiming, before each one), so a slow device can try Light or
+// Lighter in a busy scene (the user, 2026-12-09). Online it is the host's, and fixed for the match
+// (fixedForMatch)
+constexpr const char *kInBoth[] = {"shader", "slowdown"};
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
@@ -146,7 +154,8 @@ bool InGameMenu(const recomp::FeatureInfo &feature) {
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
-        "free_play", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
+        "free_play", "slowdown", "run_ahead", "early_frame", "one_frame_less",                      // Game
+        "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6",
         "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag",                // Display
         "sound_filter",                                                                              // Sound
         "start_stage", "to_boss", "out_of_harm", "endless_ships", "endless_bombs", "practice_point", "rewind", "fast_forward",
@@ -234,8 +243,13 @@ const std::vector<HitBox> &ShownHitBoxes(const Board &board) {
     now.frame = board.frame;
     now.boxes.clear();
     ThisGame().hitBoxes(board, now.boxes);
-    const Kept &then = kept[(board.frame - Hw::kPictureLag) % 8];
-    return then.frame == board.frame - Hw::kPictureLag ? then.boxes : now.boxes;
+#if defined(SPELUNK_CAVE68K) && !defined(SPELUNK_PGM)
+    const uint64_t picLag = board.oneFrameLess ? 0 : Hw::kPictureLag;
+#else
+    const uint64_t picLag = Hw::kPictureLag;
+#endif
+    const Kept &then = kept[(board.frame - picLag) % 8];
+    return then.frame == board.frame - picLag ? then.boxes : now.boxes;
 }
 
 // The game's hit boxes (Game::hitBoxes) drawn on the tools' picture: turned as the picture is, at its scale, each kind
@@ -447,8 +461,8 @@ struct Controls {
                 board->inputs[1] = Autofire(board->inputs[1], board->frame, *features);
             } else {
                 // (Rapid shot is never the board's: controls given as they are, the boot's scripted ones, without it)
-                board->inputs[0] &= ~kInRapidShot;
-                board->inputs[1] &= ~kInRapidShot;
+                board->inputs[0] &= ~kInRapidShots;
+                board->inputs[1] &= ~kInRapidShots;
             }
             return;
         }
@@ -467,8 +481,8 @@ struct Controls {
         board->inputs[0] = (p1 & kBoardBits) | scripted[0];
         board->inputs[1] = (p2 & kBoardBits) | scripted[1];
         if (!features) {
-            board->inputs[0] &= ~kInRapidShot;
-            board->inputs[1] &= ~kInRapidShot;
+            board->inputs[0] &= ~kInRapidShots;
+            board->inputs[1] &= ~kInRapidShots;
         }
         // (autofire: the buttons it is on for let go on some frames while held, by the board's frame number, so a
         // replay of what was read, rewind and run-ahead's frames have the same)
@@ -602,14 +616,7 @@ int main(int argc, char **argv) {
             // (what the launcher shows, all else being the in-game menu's alone: what has to be set before the game starts,
             // recomp-common settings.h's kFeatureLauncher. The board's own settings are a card on the game's page, and
             // the autofire is the Controllers page's: launcher/src/description.cpp)
-            std::vector<recomp::FeatureInfo> list = AllFeatures();
-            for (recomp::FeatureInfo &f : list) {
-                if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; }) ||
-                    std::any_of(std::begin(kInBoth), std::end(kInBoth), [&f](const char *name) { return f.name == name; })) {
-                    f.flags |= recomp::kFeatureLauncher;
-                }
-            }
-            fputs(port::FeatureListFor(list).c_str(), stdout); // (the launcher's Settings page, and its note)
+            fputs(port::LauncherFeatureList().c_str(), stdout); // (the launcher's Settings page, and its note)
             return 0;
         }
         if (a == "--game" && i + 1 < argc) {
@@ -961,12 +968,20 @@ int main(int argc, char **argv) {
 
     // The EEPROM (the game's settings and scores): from the saves folder when there, written back when it changes
     const std::string eepromPath = savesFolder.empty() ? std::string() : savesFolder + "/eeprom.bin";
+    // A board with no EEPROM kept yet: the game writes its settings into it as new on its first boot, a piece at a time
+    // (Espgaluda II from about frame 1000 to 1800 of it). Nothing is written to the saves folder until the board is
+    // past that, at game.cfg's title_frame: closed or crashed in the middle, a file of the header alone would be kept,
+    // which the game then trusts on every boot (its coin mode 0xFF: no coin and no Start ever counted). Not kept, the
+    // next boot makes it whole again
+    bool eepromKept = false;
+    const uint64_t eepromWhole = config.count("title_frame") ? strtoull(config["title_frame"].c_str(), nullptr, 0) : 3600;
     if (!eepromPath.empty()) {
         std::vector<uint8_t> data;
         size_t size = 0;
         uint8_t *saved = hw.Saved(size);
         if (ReadWholeFile(eepromPath, data) && data.size() == size) {
             std::memcpy(saved, data.data(), size);
+            eepromKept = true;
         }
     }
     // ... and the CV1000's NAND flash, the blocks the game has written (nand.bin)
@@ -994,11 +1009,28 @@ int main(int argc, char **argv) {
     }
     bool scoresOff = false; // (in an online match)
     bool replayShown = false; // (a replay playing: the board is the replay's, and nothing of it is kept)
-    // Before every frame the board runs, shown or not: the score table put back, then the game's own
+#ifndef SPELUNK_CAVE68K
+    // ... and today's ranking made the kept one's (the Board page's choice: runtime/todays_ranking.h), not after a
+    // save state is loaded until the next reset (todaysHeld)
+    TodaysRanking todays;
+    if (!todays.Declare(config.count("todays_ranking") ? config["todays_ranking"] : "")) {
+        fprintf(stderr, "game.cfg: todays_ranking cannot be read\n");
+    }
+    const size_t todaysAt = FeatureIndex(std::string("todays_ranking"));
+    bool todaysHeld = false;
+#endif
+    // Before every frame the board runs, shown or not: the score table put back, today's ranking, then the game's own
     auto beforeFrame = [&]() {
+        const size_t oneLessAt = FeatureIndex(ToolkitFeature::OneFrameLess);
+        hw.SetOneFrameLess(oneLessAt < features.size() && features[oneLessAt] != 0);
         if (scores.Any() && !scoresOff) {
             scores.BeforeFrame(hw.ScoreRam(scoreBase), scoreBase);
         }
+#ifndef SPELUNK_CAVE68K
+        if (todays.Any() && todaysAt < features.size() && features[todaysAt] && !scoresOff && !replayShown && !todaysHeld) {
+            todays.BeforeFrame(*board);
+        }
+#endif
         if (ThisGame().beforeFrame) {
             ThisGame().beforeFrame(*board, features);
         }
@@ -1094,6 +1126,9 @@ int main(int argc, char **argv) {
         if (eepromPath.empty() || !hw.SavedChanged() || netGuest || replayShown) {
             return;
         }
+        if (!eepromKept && board->frame < eepromWhole) {
+            return; // (the game's first boot not yet past its making of the EEPROM)
+        }
         const std::string temp = eepromPath + ".new";
         if (FILE *f = fopen(temp.c_str(), "wb")) {
             size_t size = 0;
@@ -1104,6 +1139,7 @@ int main(int argc, char **argv) {
             fclose(f);
             if (wrote && std::rename(temp.c_str(), eepromPath.c_str()) == 0) {
                 hw.SavedChanged() = false;
+                eepromKept = true;
             }
         }
     };
@@ -1828,7 +1864,7 @@ int main(int argc, char **argv) {
 
     std::string note;
     int noteFrames = 0;
-    std::string replayCorner; // (a replay's time this frame, in the top left corner: Replay time's Corner)
+    std::string replayCorner; // (a replay's or recording's time this frame, in the top left corner: Replay time's or Recording time's Corner)
     auto say = [&](const std::string &words) {
         note = words;
         noteFrames = 90;
@@ -1987,6 +2023,9 @@ int main(int argc, char **argv) {
         if (scores.Any()) {
             scores.PutOver(hw.ScoreRam(scoreBase), scoreBase);
         }
+#ifndef SPELUNK_CAVE68K
+        todaysHeld = true; // (the state's ranking, as it was saved)
+#endif
         hw.AfterLoad();
         hw.ToolsLost();
         replayRun.lost = true;
@@ -2189,6 +2228,9 @@ int main(int argc, char **argv) {
             }
         }
     };
+    // (online: whether a feature is fixed for the match, as both sides have it: the Game page's, the host's, and the ones
+    // turned off for it. Set where `net` is: changed in the menu mid-match, the two games would come apart)
+    std::function<bool(size_t)> fixedForMatch = [](size_t) { return false; };
     {
         recomp::MenuConfig &mc = menuConfig;
         for (const size_t i : rowFeature) {
@@ -2202,6 +2244,10 @@ int main(int argc, char **argv) {
         ownMenuRow();
         // (in attract mode, the features it turns off are shown and set as the player's, for after it)
         auto setFeature = [&](size_t i, int v) {
+            if (fixedForMatch(i)) {
+                say("NOT IN AN ONLINE MATCH");
+                return;
+            }
             (attract && attractOff(i) ? attractOwn[i] : features[i]) = v;
             if (!settingsPath.empty()) {
                 recomp::Ini ini(settingsPath);
@@ -2302,6 +2348,8 @@ int main(int argc, char **argv) {
                             false});
         mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the game's own resolution: set on the launcher."});
 #endif
+        // (the Input latency page under Game: Run-ahead, Early frame, and One frame less on Cave 68000)
+        mc.pages.push_back({kInputLatencyPage, "Game", "Less input lag than the board, each its own way. The game plays the same with any of them.", false});
         // (the Replays page, the Capture tab's with Scene export)
         mc.pages.push_back({kReplaysPage, "Game", "Your play recorded and played again exactly, a replay in each of its slots (not the save states').", false});
         // (the Scene export page under Game: port/scene.h)
@@ -2364,7 +2412,8 @@ int main(int argc, char **argv) {
         }
     }
 
-    const port::BoundTable &table = port::MakeBoundTable(2, config.count("buttons") ? config["buttons"] : "");
+    const int rapidButtons = config.count("rapid_buttons") && config["rapid_buttons"] == "2" ? 2 : 1;
+    const port::BoundTable &table = port::MakeBoundTable(2, config.count("buttons") ? config["buttons"] : "", rapidButtons);
     const recomp::Bindings bindings = recomp::LoadBindings(settingsPath, table.table);
     Controls controls;
     controls.table = &table;
@@ -2438,7 +2487,7 @@ int main(int argc, char **argv) {
     struct Lag {
         int found[kLagTries] = {}, tries = 0, game = 0; // (game: 0 until found)
         uint64_t nextAt = 0;
-        bool wasOn = false;
+        bool wasOn = false, wasOneFrameLess = false;
         uint64_t pressedAt = 0; // (ns; 0: no press waiting to be shown)
         double portMs = 0;
         int presses = 0;
@@ -3111,6 +3160,9 @@ int main(int argc, char **argv) {
         if (LoadSet(romFolder, config, *fresh, why)) {
             saveScores();
             scores.BoardMade();
+#ifndef SPELUNK_CAVE68K
+            todaysHeld = false;
+#endif
             hw.CarryOver(*fresh);
             Hw::StartCpu(*fresh);
             board = std::move(fresh);
@@ -3393,6 +3445,7 @@ int main(int argc, char **argv) {
 
     // ---- Online play (port/netplay.h, port/online.h): Netplay runs the match's frames through netGame ----
     std::unique_ptr<port::Netplay> net;
+    fixedForMatch = [&net](size_t i) { return net && i < AllFeatures().size() && !port::Netplay::OwnFeature(AllFeatures()[i]); };
     // (hosting from the in-game menu: the match waited for while the game is the player's own, offline; when someone
     // comes it becomes `net`, and after the match the player's game goes on alone, their features as they were)
     std::unique_ptr<port::Netplay> waitingHost;
@@ -3471,9 +3524,15 @@ int main(int argc, char **argv) {
         bootUnseen(net.get());
         localIn = false;
     };
+    struct {
+        uint64_t ns = 0, count = 0;
+    } boardTime; // (the board's frames run, the game's own, rollbacks and those ahead, and their time: Auto's measure)
     netGame.keepAt = [&](int which) { hw.NetKeep(which); };
     netGame.back = [&](int which) { hw.NetBack(which); };
     netGame.drop = [&](int which) { hw.NetDrop(which); };
+    netGame.keepEarly = [&]() { hw.EarlyKeep(); };
+    netGame.backEarly = [&]() { hw.EarlyBack(); };
+    netGame.dropEarly = [&]() { hw.EarlyDrop(); };
     netGame.hash = [&]() {
         const uint64_t h = board->StateHash();
         return static_cast<uint32_t>(h ^ (h >> 32));
@@ -3493,6 +3552,7 @@ int main(int argc, char **argv) {
         controls.forced = forced;
         controls.readThisFrame = false;
         beforeFrame();
+        const uint64_t netBoardFrom = SDL_GetTicksNS();
         if (shown) {
             hw.BeforeFrame();
             board->RunFrame();
@@ -3502,6 +3562,8 @@ int main(int argc, char **argv) {
             hw.NetFrame();
             hw.Sound().resize(sound);
         }
+        boardTime.ns += SDL_GetTicksNS() - netBoardFrom;
+        boardTime.count++;
         if (!controls.readThisFrame) {
             controls.Read();
         }
@@ -3529,7 +3591,7 @@ int main(int argc, char **argv) {
             bits |= port::kCoinBit;
         }
         localIn = localIn || (bits & port::kStartBit);
-        return static_cast<uint16_t>(bits & (0x3FFu | port::kRapidBit));
+        return static_cast<uint16_t>(bits & (0x3FFu | port::kRapidBit | port::kRapid2Bit));
     };
     FILE *netHashes = online.hashes.empty() ? nullptr : fopen(online.hashes.c_str(), "w");
     FILE *netLog = online.log.empty() ? nullptr : fopen(online.log.c_str(), "w");
@@ -3818,14 +3880,46 @@ int main(int argc, char **argv) {
     bool autoWas = false;
     const int aheadCycle = getenv("SPELUNK_AHEAD_FORCE_CYCLE") ? atoi(getenv("SPELUNK_AHEAD_FORCE_CYCLE")) : 0;
     const bool aheadLog = getenv("SPELUNK_AHEAD_LOG") != nullptr;
-    struct {
-        uint64_t ns = 0, count = 0;
-    } boardTime; // (the board's frames run, the game's own and those ahead, and their time: Auto's measure)
     uint64_t boardNsTop = 0, boardNsSeen = 0, boardCountSeen = 0;
-    // (the frames ahead as set: the setting's, or Auto's level)
+    const size_t earlyFrameAt = FeatureIndex(ToolkitFeature::EarlyFrame);
+    auto earlyFrameOn = [&]() { return earlyFrameAt < features.size() && features[earlyFrameAt] != 0; };
+    auto hideable = [&]() { return lag.game > 0 ? lag.game - 1 : -1; };
+    // (the frames ahead as set: the setting's, or Auto's level, capped at what can be hidden)
     auto aheadSet = [&]() {
         const int set = features[FeatureIndex(ToolkitFeature::RunAhead)];
-        return set == spelunk::kRunAheadAuto ? autoAhead.Level() : spelunk::RunAheadFrames(set);
+        return spelunk::AheadFrames(set, autoAhead.Level(), hideable());
+    };
+    struct Early {
+        bool started = false, pending = false;
+        uint64_t before = 0, read = 0;
+        uint32_t readPads[3] = {};
+        uint16_t netRead = 0;
+        size_t attemptSize = 0, replaySize = 0;
+        uint64_t frames = 0, agains = 0;
+    } early;
+    auto earlySettle = [&]() {
+        if (early.pending) {
+            early.pending = false;
+            hw.EarlyDrop();
+        }
+        if (net) {
+            net->SendHeld();
+        }
+    };
+    auto anyAutofire = [&]() {
+        const auto &all = AllFeatures();
+        for (size_t i = 0; i < features.size() && i < all.size(); i++) {
+            if (features[i] != 0 && all[i].name.rfind("autofire_", 0) == 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    auto earlyMay = [&]() {
+        return !checkVideo && !paused && !menu.IsOpen() && speed == recomp::layout::kFull && !booting &&
+               !(ThisGame().unseen && ThisGame().unseen(*board, features) >= 0) &&
+               !replaying && !replayRun.playing && !rollbackTest && !attract &&
+               !(controls.touch && controls.touch->Shown()) && !anyAutofire();
     };
     // (the scripted controls, --press and --system, as they are at frame `f`: checks)
     auto scriptAt = [&](uint64_t f) {
@@ -3836,12 +3930,12 @@ int main(int argc, char **argv) {
             }
         }
     };
-    // (whether the board may run on kept: run-ahead 1 and nothing else wanting the game's own frames, or the board)
+    // (whether the board may run on kept: run-ahead 1 or 2 and nothing else wanting the game's own frames, or the board)
     auto aheadKeepable = [&]() {
         const bool toolsOn = features[FeatureIndex(ToolkitFeature::PracticePoint)] || features[FeatureIndex(ToolkitFeature::Rewind)] ||
                              features[FeatureIndex(ToolkitFeature::FastForward)];
-        return aheadKeep && (aheadSet() == 1 || aheadSet() == 2) && !checkVideo && !paused && !menu.IsOpen() &&
-               speed == recomp::layout::kFull && !toolsOn && !lagOn() && !rollbackTest && !replaying && !net && !waitingHost &&
+        return aheadKeep && (aheadSet() == 1 || aheadSet() == 2) && !earlyFrameOn() && !checkVideo && !paused && !menu.IsOpen() &&
+               speed == recomp::layout::kFull && !toolsOn && !lag.look && !rollbackTest && !replaying && !net && !waitingHost &&
                !replayWanted && !replayRun.recording && !replayRun.playing &&
                !attract && !booting && !(ThisGame().unseen && ThisGame().unseen(*board, features) >= 0);
     };
@@ -4320,6 +4414,23 @@ int main(int argc, char **argv) {
             // (the wait for the other player; the match begins when Waiting says so)
             std::string why;
             const int state = netEnded.empty() ? net->Waiting(netGame, why) : 0;
+            if (state == 0 && netEnded.empty() && net->Hosting() && !net->Crossed().empty() && !net->Found()) {
+                // (the invited player had invited this one to the same game at about the same moment: their match is
+                // joined, this one let go, so that the two don't both wait for the other)
+                port::Netplay::Settings joining = online.net;
+                joining.hosting = false;
+                joining.address = net->Crossed();
+                joining.invite.clear();
+                joining.from.clear();
+                joining.inviteName.clear();
+                joining.listed = false;
+                joining.renewCode.clear();
+                joining.renewSecret.clear();
+                online.net = joining;
+                net.reset(); // (the socket closed, and the service's question about the code no longer asked)
+                netBegin(joining);
+                continue;
+            }
             if (state < 0 && hostedFromMenu) {
                 fprintf(stderr, "online: %s\n", why.c_str());
                 hostNote = "STOPPED HOSTING: " + why;
@@ -4686,10 +4797,14 @@ int main(int argc, char **argv) {
             replaying = false;
             say("YOURS FROM HERE");
         }
-        // (the input lag readout's look at the game, in play, now and then)
-        if (lagOn() != lag.wasOn) {
+        // (the input lag readout's look at the game, in play, now and then: also runs when Run-ahead is on so its cap knows the game's lag)
+        const bool lagSearchOn = lagOn() || features[FeatureIndex(ToolkitFeature::RunAhead)] != 0;
+        const size_t oneLessAt = FeatureIndex(ToolkitFeature::OneFrameLess);
+        const bool oneFrameLessNow = oneLessAt < features.size() && features[oneLessAt] != 0;
+        if (lagSearchOn != lag.wasOn || oneFrameLessNow != lag.wasOneFrameLess) {
             lag = {};
-            lag.wasOn = lagOn();
+            lag.wasOn = lagSearchOn;
+            lag.wasOneFrameLess = oneFrameLessNow;
             hw.LookDrop();
         }
         if (lag.wasOn && !unseen && !booting && !replaying && !replayRun.playing && !fast && !checkVideo) {
@@ -4706,6 +4821,9 @@ int main(int argc, char **argv) {
             }
         }
         bool lateFrame = false;
+        const bool earlyRun = early.started && earlyMay();
+        early.started = false;
+        earlySettle();
         const bool frameTaken = aheadKept.taken && !netOn;
         if (frameTaken) {
             // (the frame ahead, run last time, is this one: its sound now)
@@ -4713,7 +4831,11 @@ int main(int argc, char **argv) {
             lateFrame = aheadKept.took.late;
             hw.Sound().insert(hw.Sound().end(), aheadKept.took.sound.begin(), aheadKept.took.sound.end());
         } else if (netOn) {
-            net->Frame(netGame, netControls()); // (online: rollback first if a guess was wrong, then the frame: netGame.step)
+            early.netRead = netControls();
+            net->Frame(netGame, early.netRead, earlyRun); // (online: rollback first if a guess was wrong, then the frame: netGame.step)
+            if (earlyRun) {
+                early.pending = true;
+            }
             if (net->Resets() != netResetsSeen) {
                 // (Reset game was done before this frame, on both sides alike: who asked, said where the chat is)
                 netResetsSeen = net->Resets();
@@ -4849,11 +4971,20 @@ int main(int argc, char **argv) {
                 }
             }
         }
-        if (replayRun.recording && noteFrames <= 2) {
-            // (while it records, how long so far: after the note that it began, until it ends)
+        if (replayRun.recording) {
+            // (while it records, how long so far: after the note that it began, until it ends; where Recording time
+            // puts it: at the top as the notes are (0), in the top left corner (1), or not shown (2))
+            const size_t clockAt = FeatureIndex("record_clock");
+            const int where = clockAt < features.size() ? features[clockAt] : 0;
             const int at = static_cast<int>(replayRun.frames.size() * std::chrono::duration<double>(Hw::kFrameTime).count());
-            note = "REC  " + std::to_string(at / 60) + ":" + (at % 60 < 10 ? "0" : "") + std::to_string(at % 60);
-            noteFrames = 2;
+            char words[32];
+            snprintf(words, sizeof words, "REC  %d:%02d", at / 60, at % 60);
+            if (where == 1) {
+                replayCorner = words;
+            } else if (where == 0 && noteFrames <= 2) {
+                note = words;
+                noteFrames = 2;
+            }
         }
         controls.forced = unseen         ? unseenControls.held
                           : replaying    ? replay[replayAt++].held
@@ -4880,6 +5011,12 @@ int main(int argc, char **argv) {
             hw.NetDrop(0);
             controls.forced = before;
         }
+        if (earlyRun) {
+            hw.EarlyKeep();
+            early.attemptSize = attempt.size();
+            early.replaySize = replayRun.frames.size();
+            early.pending = true;
+        }
         controls.readThisFrame = false;
         beforeFrame();
         const uint64_t boardFrom = SDL_GetTicksNS();
@@ -4889,6 +5026,11 @@ int main(int argc, char **argv) {
         boardTime.ns += SDL_GetTicksNS() - boardFrom;
         boardTime.count++;
         }
+        early.before = early.read;
+        early.readPads[0] = board->inputs[0];
+        early.readPads[1] = board->inputs[1];
+        early.readPads[2] = board->system;
+        early.read = port::PackEarlyControls(board->inputs[0], board->inputs[1]);
         // (the game's own speed: whether it had a new picture this frame, over the last second)
         lateFrames -= late[lateAt];
         late[lateAt] = lateFrame;
@@ -5016,6 +5158,7 @@ int main(int argc, char **argv) {
             hw.NetBack(aheadKept.frames.front().place);
             aheadForget();
         }
+        bool aheadBegun = false;
         if (keepAhead) {
             // (the frames ahead run as the game's own, each kept before it is run, and the board left at the last:
             // aheadKept. Those still ahead from the last frame are kept as they are: their controls are these)
@@ -5023,13 +5166,32 @@ int main(int argc, char **argv) {
                 aheadRun(aheadHeld);
             }
         } else if (ahead > 0) {
-            hw.BeginAhead();
-            for (int i = 0; i < ahead; i++) {
-                beforeFrame();
-                const uint64_t from = SDL_GetTicksNS();
-                hw.AheadFrame();
-                boardTime.ns += SDL_GetTicksNS() - from;
-                boardTime.count++;
+            uint16_t netShown[2] = {};
+            if (!netOn || net->ShownFrame(netShown)) {
+                hw.BeginAhead();
+                aheadBegun = true;
+                for (int i = 0; i < ahead; i++) {
+                    uint32_t forcedNet[3];
+                    const uint32_t *forcedWas = controls.forced;
+                    if (netOn) {
+                        const int me = net->Local();
+                        const std::vector<int> &theirs = net->TheirFeatures();
+                        forcedNet[0] = Autofire(netShown[0] & kBoardBits, board->frame, me == 0 ? features : theirs);
+                        forcedNet[1] = Autofire(netShown[1] & kBoardBits, board->frame, me == 1 ? features : theirs);
+                        forcedNet[2] = ((netShown[0] & port::kStartBit) ? kSysStart1 : 0u) | ((netShown[1] & port::kStartBit) ? kSysStart2 : 0u) |
+                                       ((netShown[0] & port::kCoinBit) ? kSysCoin1 : 0u) | ((netShown[1] & port::kCoinBit) ? kSysCoin2 : 0u);
+                        controls.forced = forcedNet;
+                        controls.readThisFrame = false;
+                    }
+                    beforeFrame();
+                    const uint64_t from = SDL_GetTicksNS();
+                    hw.AheadFrame();
+                    boardTime.ns += SDL_GetTicksNS() - from;
+                    boardTime.count++;
+                    if (netOn) {
+                        controls.forced = forcedWas;
+                    }
+                }
             }
         }
         // What is written over the picture (the tools' notes), from the frame shown (with run-ahead, the frame ahead)
@@ -5063,8 +5225,9 @@ int main(int argc, char **argv) {
             if (lagOn() && !replaying && !replayRun.playing) {
                 hud.Line(lagLine(ahead, features[FeatureIndex(ToolkitFeature::RunAhead)] == spelunk::kRunAheadAuto).c_str());
             }
-            if (replayRun.playing && !replayCorner.empty()) {
-                hud.Text(0.015f, 0.015f, -1, replayCorner); // (a replay's time, where Replay time puts it: a corner)
+            if ((replayRun.playing || replayRun.recording) && !replayCorner.empty()) {
+                hud.Text(0.015f, 0.015f, -1, replayCorner); // (a replay's or recording's time, where Replay time or
+                                                             // Recording time puts it: a corner)
             }
             if (fpsAt < features.size() && features[fpsAt]) {
                 char words[16];
@@ -5210,16 +5373,17 @@ int main(int argc, char **argv) {
                 lag.presses++;
             }
         }
-        if (ahead > 0 && aheadKept.frames.empty()) {
+        if (aheadBegun) {
             hw.EndAhead();
         }
         // (run-ahead's Auto: its level for the frames from the next on, from this frame's time, port/auto_ahead.h. Only
         // here, between frames: the frames still ahead are kept or put back at the next as at a change in the menu)
-        if (features[FeatureIndex(ToolkitFeature::RunAhead)] == spelunk::kRunAheadAuto && !net) {
+        if (features[FeatureIndex(ToolkitFeature::RunAhead)] == spelunk::kRunAheadAuto) {
             if (!autoWas) {
                 autoAhead.Reset();
                 autoWas = true;
             }
+            autoAhead.Cap(spelunk::AutoCap(hideable()));
             const double hostMs = static_cast<double>(frameWorkNs) / 1e6;
             bool changed = false;
             if (aheadCycle > 0) {
@@ -5420,7 +5584,114 @@ int main(int argc, char **argv) {
         next += fast ? frameTime / 6 : frameTime * rate.ticks / rate.frames;
         const auto now = std::chrono::steady_clock::now();
         if (next > now) {
-            if (!aheadKept.frames.empty() && aheadEarlyOn) {
+            if (earlyFrameOn() && !fast && speed == recomp::layout::kFull) {
+                // Early frame (port/early_frame.h): start the next frame as soon as the controls change (at most a
+                // frame early, keeping the board's clock), and run an early frame again if chords arrive before due
+                const auto earliest = next - frameTime;
+                const auto slice = std::chrono::microseconds(500);
+                for (auto at = now; at < next; at = std::chrono::steady_clock::now()) {
+                    const bool due = at >= earliest;
+                    if (due || early.pending) {
+                        uint32_t sampled[3] = {};
+                        const bool sampledOk = controls.Sample(sampled);
+                        const uint64_t heldPacked = sampledOk ? port::PackEarlyControls(sampled[0], sampled[1]) : early.read;
+                        const port::EarlyStep step = port::EarlyLook(early.before, early.read, heldPacked, early.pending, due, sampledOk && earlyMay());
+                        if (step == port::EarlyStep::Again) {
+                            const uint64_t amended = port::EarlyAmendedAll(early.before, early.read, heldPacked);
+                            if (amended != early.read) {
+                                uint32_t players[3] = {static_cast<uint32_t>(amended & 0xFFu),
+                                                       static_cast<uint32_t>((amended >> 16) & 0xFFu), early.readPads[2]};
+                                early.read = amended;
+                                early.readPads[0] = players[0];
+                                early.readPads[1] = players[1];
+                                early.agains++;
+                                const size_t soundBefore = hw.Sound().size();
+                                if (netOn) {
+                                    const uint16_t netCtrl = static_cast<uint16_t>((early.netRead & ~0xFFu) | (players[net->Local()] & 0xFFu));
+                                    early.netRead = netCtrl;
+                                    net->Amend(netGame, netCtrl);
+                                    hw.Sound().resize(soundBefore);
+                                } else {
+                                    hw.EarlyBack();
+                                    const uint32_t *forcedWas = controls.forced;
+                                    controls.forced = players;
+                                    controls.readThisFrame = false;
+                                    beforeFrame();
+                                    hw.BeforeFrame();
+                                    board->RunFrame();
+                                    hw.AfterFrame(false);
+                                    if (!controls.readThisFrame) {
+                                        controls.Read();
+                                    }
+                                    if (ThisGame().afterFrame) {
+                                        ThisGame().afterFrame(*board, features);
+                                    }
+                                    controls.forced = forcedWas;
+                                    hw.Sound().resize(soundBefore);
+                                    if (attempt.size() > early.attemptSize) {
+                                        attempt.back() = {{players[0], players[1], players[2]}};
+                                    }
+                                    if (replayRun.recording && replayRun.frames.size() > early.replaySize) {
+                                        replayRun.frames.back() = {{players[0], players[1], players[2]}};
+                                    }
+                                }
+                                bool amendAheadBegun = false;
+                                if (ahead > 0) {
+                                    uint16_t netShown[2] = {};
+                                    if (!netOn || net->ShownFrame(netShown)) {
+                                        hw.BeginAhead();
+                                        amendAheadBegun = true;
+                                        for (int i = 0; i < ahead; i++) {
+                                            uint32_t forcedNet[3];
+                                            const uint32_t *forcedWas = controls.forced;
+                                            if (netOn) {
+                                                const int me = net->Local();
+                                                const std::vector<int> &theirs = net->TheirFeatures();
+                                                forcedNet[0] = Autofire(netShown[0] & kBoardBits, board->frame, me == 0 ? features : theirs);
+                                                forcedNet[1] = Autofire(netShown[1] & kBoardBits, board->frame, me == 1 ? features : theirs);
+                                                forcedNet[2] = ((netShown[0] & port::kStartBit) ? kSysStart1 : 0u) | ((netShown[1] & port::kStartBit) ? kSysStart2 : 0u) |
+                                                               ((netShown[0] & port::kCoinBit) ? kSysCoin1 : 0u) | ((netShown[1] & port::kCoinBit) ? kSysCoin2 : 0u);
+                                                controls.forced = forcedNet;
+                                                controls.readThisFrame = false;
+                                            }
+                                            beforeFrame();
+                                            hw.AheadFrame();
+                                            if (netOn) {
+                                                controls.forced = forcedWas;
+                                            }
+                                        }
+                                    }
+                                }
+                                turnPicture(wantPixels);
+                                presentPicture();
+                                if (amendAheadBegun) {
+                                    hw.EndAhead();
+                                }
+                                boardNsSeen = boardTime.ns;
+                                boardCountSeen = boardTime.count;
+                            }
+                            if (due) {
+                                earlySettle();
+                            }
+                            continue;
+                        }
+                        if (due && early.pending) {
+                            earlySettle();
+                        }
+                        if (step == port::EarlyStep::Start) {
+                            early.frames++;
+                            early.started = true;
+                            break;
+                        }
+                    }
+                    const auto to = std::min(next, std::chrono::steady_clock::now() + slice);
+                    if (awake::Mode() >= 2 || (awake::Mode() == 1 && to > next - std::chrono::milliseconds(3))) {
+                        awake::SpinWhile([&]() { return std::chrono::steady_clock::now() >= to; });
+                    } else {
+                        std::this_thread::sleep_until(to);
+                    }
+                }
+            } else if (!aheadKept.frames.empty() && aheadEarlyOn) {
                 waitAhead(next); // (the same, and the frames ahead run again early if the controls change)
             } else {
                 awake::PaceUntil(next); // (slept, or the last of it spun: Processor between frames, port/keep_awake.h)
@@ -5428,6 +5699,11 @@ int main(int argc, char **argv) {
         } else if (now - next > frameTime * 4) {
             next = now; // (fell behind: start again from now)
         }
+    }
+    earlySettle();
+    if (early.frames) {
+        fprintf(stderr, "early frame: %llu frames started early by a press (%llu amended)\n",
+                static_cast<unsigned long long>(early.frames), static_cast<unsigned long long>(early.agains));
     }
     arcade.Close(); // (the desktop's mode as it was)
     sceneExport.StopClip(true); // (a scene clip still recording: its frames so far kept, its writers done before the end)
@@ -5509,4 +5785,18 @@ int main(int argc, char **argv) {
         fprintf(stderr, "input: %llu reads in %llu frames\n", static_cast<unsigned long long>(controls.reads), static_cast<unsigned long long>(frameCount));
     }
     return result;
+}
+
+// The features as the launcher has them (--list-features here, RecompListFeatures on Android: port/android.cpp), those
+// it shows marked: kInLauncher's and kInBoth's. (Android's list once had none marked, so its launcher showed none of
+// them, Slowdown among them: the user's testers, 2026-12-09)
+std::string port::LauncherFeatureList() {
+    std::vector<recomp::FeatureInfo> list = AllFeatures();
+    for (recomp::FeatureInfo &f : list) {
+        if (std::any_of(std::begin(kInLauncher), std::end(kInLauncher), [&f](const char *name) { return f.name == name; }) ||
+            std::any_of(std::begin(kInBoth), std::end(kInBoth), [&f](const char *name) { return f.name == name; })) {
+            f.flags |= recomp::kFeatureLauncher;
+        }
+    }
+    return FeatureListFor(list);
 }

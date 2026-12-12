@@ -36,6 +36,9 @@ struct Hw {
     // How many frames after its code ran a frame's picture is shown (none: the boxes lined up with a moving ship as they
     // are read after the frame): hit boxes are drawn that late
     static constexpr uint64_t kPictureLag = 0;
+    static constexpr bool kHasOneFrameLess = false;
+    void SetOneFrameLess(bool) {}
+    bool OneFrameLess() const { return false; }
     // The board's frame: 264 lines of 64 microseconds (59.18 Hz)
     static constexpr std::chrono::nanoseconds kFrameTime{Pgm::kFrameNanoseconds};
     // Online play: the most frames run on guessed controls before the game waits for the other side (port/netplay.h;
@@ -100,7 +103,9 @@ struct Hw {
     std::vector<int16_t> &Sound() {
         return board->sound.out;
     }
-    void SetTiming(int choice) { // (the Slowdown feature's: 0 on, 1 off; the PGM has no light model)
+    // The Slowdown feature's choice: 1 none; 0 Arcade perfect, and the CV1000's Light and Lighter (2, 3) the same: the
+    // PGM has no light model, and its waits cost little
+    void SetTiming(int choice) {
         board->SetBoardTiming(choice != 1);
     }
 
@@ -415,8 +420,9 @@ struct Hw {
             gpu.SetOverlay(hud.Any() ? hud.pixels.data() : nullptr, hud.width, hud.height);
         }
     }
+    static constexpr int kAheadSlot = 2, kEarlySlot = 3;
     void BeginAhead() {
-        board->KeepNow();
+        board->KeepNow(false, kAheadSlot);
         if (useGpu) {
             gpu.AheadWork(true);
         }
@@ -429,8 +435,17 @@ struct Hw {
         if (useGpu) {
             gpu.AheadWork(false);
         }
-        board->PutBack();
+        board->PutBack(kAheadSlot);
     }
+    // Early frame (port/early_frame.h): exact pre-frame snapshot in slot 3
+    void EarlyKeep() {
+        board->KeepNow(true, kEarlySlot);
+    }
+    void EarlyBack() {
+        board->PutBack(kEarlySlot);
+        renderedFrame = ~0ull;
+    }
+    void EarlyDrop() {}
     // The input lag readout's looks (port/main.cpp), spread over the frames shown: the board as it is now set aside
     // twice (LookKeep: the moment both of a look's runs start from), then, a frame at a time between the game's own,
     // the board and one of them changing places (LookIn), a frame run unseen with the sound chip held and its picture

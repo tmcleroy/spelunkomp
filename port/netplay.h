@@ -60,6 +60,9 @@ struct NetGame {
     virtual void Keep(int which) = 0;
     virtual void BackTo(int which) = 0;
     virtual void Drop(int which) = 0;
+    virtual void KeepEarly() {}
+    virtual void BackEarly() {}
+    virtual void DropEarly() {}
     virtual void Step(const uint16_t players[2], bool shown) = 0;
     virtual uint32_t StateHash() = 0;
     virtual double FrameSeconds() const = 0; // (the board's frame)
@@ -164,6 +167,11 @@ public:
     const std::string &Invitation() const {
         return invitation;
     }
+    // (hosting, --net-invite) "crossed": the invited player had invited this one to the same game first; the code of their
+    // match, which this game joins instead of waiting for them (else empty)
+    const std::string &Crossed() const {
+        return crossed;
+    }
     // (hosting) someone has come, and is being sent the game: the game waits for them now
     bool Found() const {
         return found;
@@ -191,7 +199,10 @@ public:
     // (tests: --net-log FILE) every confirmed frame's controls, both players', and its hash (dearer: every frame hashed)
     FILE *controlsLog = nullptr;
     // The frame, with this side's player's controls: rollback first if a guess was wrong, then the frame itself
-    void Frame(NetGame &game, uint16_t controls);
+    void Frame(NetGame &game, uint16_t controls, bool hold = false);
+    bool Amend(NetGame &game, uint16_t controls);
+    void SendHeld();
+    bool ShownFrame(uint16_t players[2]) const;
     // Before the match's first frame, while the game runs frames of its own (the boot, run unseen on both sides): this
     // side's controls so far sent and the other side's taken, so neither thinks the other has gone
     void KeepAlive();
@@ -275,6 +286,7 @@ private:
     uint64_t codeAt = 0; // (hosting: when the code was had, for how often it is asked about: Introduce)
     std::string secret;
     std::string invitation; // (hosting, --net-invite) what the service said came of it: Invitation()
+    std::string crossed;    // (... "crossed": the code of the invited player's match to join instead: Crossed())
     std::vector<NetAddress> candidates; // the other side's addresses
     uint64_t punchedAt = 0;
     bool Introduce(uint64_t now, std::string &error);
@@ -356,6 +368,10 @@ private:
     uint64_t saidAt = 0;
     std::vector<std::string> heard;
     void SendChat(uint64_t now);
+
+    bool holding = false;
+    std::array<uint16_t, 2> shownWith{};
+    bool shownRan = false;
 
     void Send(const std::vector<uint8_t> &packet);
     void SendTo(const NetAddress &to, const std::vector<uint8_t> &packet);

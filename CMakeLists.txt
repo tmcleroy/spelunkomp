@@ -158,8 +158,12 @@ endif()
 
 # The ARM7 interpreter's self-test (tests/arm7_test.cpp; tools/check_arm.sh runs it): built only when asked for
 add_executable(arm7-test EXCLUDE_FROM_ALL tests/arm7_test.cpp machine/arm7.cpp)
+# The 68000 interpreter's self-test (tests/m68k_test.cpp: issue #198's cases): built only when asked for
+add_executable(m68k-test EXCLUDE_FROM_ALL tests/m68k_test.cpp machine/m68k.cpp runtime/no_blocks68k.cpp)
 # Run-ahead's Auto on made-up frame times (tests/auto_ahead_test.cpp, port/auto_ahead.h): built only when asked for
 add_executable(auto-ahead-test EXCLUDE_FROM_ALL tests/auto_ahead_test.cpp)
+# Early frame's chord and pacing rules (tests/early_frame_test.cpp, port/early_frame.h): built only when asked for
+add_executable(early-frame-test EXCLUDE_FROM_ALL tests/early_frame_test.cpp)
 # A set checked as the launcher checks it (tests/romset_test.cpp; tools/check_split_sets.sh runs it): built only when
 # asked for
 add_executable(romset-test EXCLUDE_FROM_ALL tests/romset_test.cpp)
@@ -200,6 +204,10 @@ target_link_libraries(spelunk_game_config PUBLIC spelunk_machine)
 # The game program and the launcher need SDL3; without it only the board, the headless runner and the checks are built
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
+
+# Rapid shot controls and Autofire (tests/rapid_shot_test.cpp): built only when asked for
+add_executable(rapid-shot-test EXCLUDE_FROM_ALL tests/rapid_shot_test.cpp)
+target_link_libraries(rapid-shot-test spelunk_game spelunk_machine spelunk_gen spelunk_game_config SDL3::SDL3)
 
 if(HARDWARE STREQUAL pgm)
   set(GAME_GPU port/gpu_pgm.cpp)

@@ -224,13 +224,16 @@ def directly(insn, mem, nxt):
     if not insn.interp or insn.text == "?":
         return None
     op = (mem[insn.addr] << 8) | mem[insn.addr + 1]
+    # (rte and move to sr are privileged: in user mode the interpreter takes the privilege violation)
     if op == 0x4E73:  # rte
-        return ["c.ReturnFromException();", "c.cycles += 20;"]
+        return ["if (!c.supervisor) {", "    c.Interpret(0x%Xu);" % insn.addr, "    return;", "}",
+                "c.ReturnFromException();", "c.cycles += 20;"]
     if op & 0xFFF0 == 0x4E40:  # trap #n
         return ["c.Trap(%d, 0x%Xu);" % (op & 15, nxt), "c.cycles += 38;"]
     if op == 0x46FC:  # move #value,sr
         value = (mem[insn.addr + 2] << 8) | mem[insn.addr + 3]
-        return ["c.pc = 0x%Xu;" % nxt, "c.MoveToSR(0x%04X);" % value, "c.cycles += 16;"]
+        return ["if (!c.supervisor) {", "    c.Interpret(0x%Xu);" % insn.addr, "    return;", "}",
+                "c.pc = 0x%Xu;" % nxt, "c.MoveToSR(0x%04X);" % value, "c.cycles += 16;"]
     return None
 
 def emit_routine(out, head, members, blocks, mem, hooks=(), watches=()):

@@ -134,6 +134,9 @@ public:
     }
     // While set no picture is made (frames run only for what the game does: a game run unseen)
     bool noPicture = false;
+    // One frame less (Input latency): latch sprites and draw layers at the end of the frame instead of the start,
+    // showing the newly written sprite list a frame sooner without changing any board state.
+    bool oneFrameLess = false;
 
     // A hash of what the game can see (work RAM, the CPU's registers, the video's memory, the EEPROM), for comparing two runs
     uint64_t StateHash() const;
@@ -179,7 +182,7 @@ private:
     Part m_parts[256] = {};
     uint8_t m_which[256] = {};
     std::vector<uint32_t> m_picture;
-    std::vector<uint8_t> m_kept[2], m_traded;
+    std::vector<uint8_t> m_kept[4], m_traded;
     bool m_vblankIrq = false, m_otherIrq = false;
     // The block checker's side run reads without changing anything: what its own reads would have changed
     struct Side {

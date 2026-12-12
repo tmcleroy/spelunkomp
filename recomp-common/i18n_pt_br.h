@@ -180,6 +180,7 @@ inline constexpr Entry kPortuguese[] = {
     {"waiting {} min", "esperando há {} min"},
     {". Version {}", ". Versão {}"},
     {". Ping ~{} ms", ". Ping ~{} ms"},
+    {"Ping ~{} ms", "Ping ~{} ms"},
     {" (you have {}): both need the same version to play.", "(você tem {}): os dois precisam da mesma versão para jogar."},
     {". Add your {} {} to join.", ". Adicione {2} de {1} para entrar."},
     {"Add…", "Adicionar…"},
@@ -200,10 +201,16 @@ inline constexpr Entry kPortuguese[] = {
     {"With a name, the matches you host are listed in the lobby under it. Without one, they're joined only by their code.", "Com um nome, as partidas que você hospeda aparecem no lobby com ele. Sem nome, só se entra nelas pelo código."},
     {"No game to host yet", "Nenhum jogo para hospedar ainda"},
     {"Choose a game's ROM set on its page first.", "Primeiro escolha o conjunto de ROMs de um jogo na página dele."},
+    {"{} is already hosting a match. A computer hosts one match at a time (a second one is never reached), so close it first. To play while you wait for someone, host one game with Arcade while waiting on.", "{} já está hospedando uma partida. Um computador hospeda uma partida por vez (ninguém chega a uma segunda), então feche-o primeiro. Para jogar enquanto espera alguém, hospede um só jogo com Arcade enquanto espera ligado."},
+    {"{} is in an online match: close it first.", "{} está em uma partida online: feche-o primeiro."},
+    {"You're hosting a match in {}. It's listed above for others to join, under your name.", "Você está hospedando uma partida em {}. Ela aparece acima para outros entrarem, com o seu nome."},
     {"In the game chosen. It's listed above for others to join, under your name.", "No jogo escolhido. Ela aparece acima para outros entrarem, com o seu nome."},
     {"IN A MATCH", "EM PARTIDA"},
     {"INVITATIONS", "CONVITES"},
     {"{} invites you to {}", "{} convida você para {}"},
+    {"{} invites you to {} of {}", "{} convida você para {} de {}"},
+    {"a casual match", "uma partida casual"},
+    {"a first-to-{} set", "uma série de {} vitórias"},
     {"Your version of {} hasn't {}: update to play it.", "Sua versão de {} não tem {}: atualize para jogar."},
     {"Accept starts the game and joins their match.", "Aceitar inicia o jogo e entra na partida dele."},
     {"Add your {} {} to accept.", "Adicione {2} de {1} para aceitar."},
@@ -683,6 +690,7 @@ inline constexpr Entry kPortuguese[] = {
     {"For every game", "Para todos os jogos"},
     {"Everything on this page is shared by all {} games. A game's own settings are in the THIS GAME ONLY box beside it in the Library, and in its in-game menu.", "Tudo nesta página vale para os {} jogos. As configurações próprias de um jogo ficam no quadro SÓ ESTE JOGO ao lado dele na Biblioteca, e no menu do jogo."},
     {"Training, cheats, stages, the modes and every other option are in the game's own menu while playing (Esc, or the menu button on a gamepad), and what you change there is kept for this game.", "Treino, trapaças, cenários, os modos e todas as outras opções estão no menu do próprio jogo durante a partida (Esc, ou o botão de menu do controle), e o que você muda lá fica guardado para este jogo."},
+    {"Series: {}", "Série: {}"},
 };
 
 } // namespace recomp::i18n

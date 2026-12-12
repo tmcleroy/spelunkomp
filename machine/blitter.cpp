@@ -491,7 +491,10 @@ void Blitter::EndJournal(int which) {
     }
     j.keptRows.clear();
     j.on = false;
-    m_journal = m_journals[0].on || m_journals[1].on;
+    m_journal = false;
+    for (const Journal &k : m_journals) {
+        m_journal = m_journal || k.on;
+    }
 }
 
 void Blitter::Rollback(int which) {
