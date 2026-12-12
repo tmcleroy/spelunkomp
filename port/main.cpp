@@ -44,6 +44,7 @@
 #include "../runtime/todays_ranking.h"
 #endif
 #include "../runtime/state.h"
+#include "bfi.h"
 #include "bindings.h"
 #include "build_note.h"
 #include "crash_log.h"
@@ -155,7 +156,7 @@ int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
         "free_play", "slowdown", "run_ahead",                                                        // Game
         "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6",
-        "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag",                // Display
+        "shader", "aspect", "scaling", "black_frame_insertion", "overlay_opacity", "fps_counter", "input_lag", // Display
         "sound_filter",                                                                              // Sound
         "start_stage", "to_boss", "out_of_harm", "endless_ships", "endless_bombs", "practice_point", "rewind", "fast_forward",
         "input_display", "speed_readout", "readouts", "hit_boxes",                                   // Training
@@ -938,6 +939,12 @@ int main(int argc, char **argv) {
     // The arcade monitor (recomp-common/arcade_screen.h): the window's full screen in the board's mode, the frames
     // synced to the screen's refreshes there with a frame delay, and the desktop's mode put back at the end
     recomp::sdl::ArcadeScreen arcade(kArcadeBoard);
+    port::Bfi bfi;
+    const size_t bfiAt = FeatureIndex("black_frame_insertion");
+    auto bfiMode = [&]() -> port::BfiMode {
+        const int v = bfiAt < features.size() ? features[bfiAt] : 0;
+        return v == 2 ? port::BfiMode::Brighter : v == 1 ? port::BfiMode::Sharpest : port::BfiMode::Off;
+    };
     // Full screen as the Display page's "Full screen as" says: SDL's full screen, or a window with no edges as large as
     // the screen (recomp-common/borderless.h). Never with the arcade monitor's modes, which always take the screen over
     recomp::sdl::BorderlessWindow borderless;
@@ -1391,6 +1398,7 @@ int main(int argc, char **argv) {
         SDL_GetWindowPosition(window, &x, &y);
         SDL_GetWindowSize(window, &w, &h);
         const bool full = isFullScreen(window);
+        bfi.ResetWindow();
         SDL_DestroyWindow(window);
         window = makeWindow(opengl, x, y, w, h, full);
         return window != nullptr;
@@ -1497,6 +1505,8 @@ int main(int argc, char **argv) {
             running = false;
         }
     };
+    // Whether the window is full screen in an arcade monitor's mode (not a high-refresh BFI mode)
+    auto onArcade = [&]() { return !bfi.OwnsFullscreenMode() && arcade.OnArcade(window); };
     // Where in the window the picture goes, in the shape shapeNow gives. The Scaling feature: 0 the largest whole
     // multiple that fits, 1 as large as fits, 2 up a fixed multiple. A multiple is of the shape's long side, which is
     // the board's own pixels (with the PGM's 4:3 the short side is then stretched to the shape, its pixels whole
@@ -1504,7 +1514,7 @@ int main(int argc, char **argv) {
     auto place = [&]() {
         // (full screen at an arcade monitor's mode: the picture fills it, the monitor giving it its shape; a mode of
         // more lines than the board's, a super resolution of 240 for the PGM's 224, has them one for one in its middle)
-        if (arcade.OnArcade(window)) {
+        if (onArcade()) {
             int ow = 0, oh = 0;
             SDL_GetWindowSizeInPixels(window, &ow, &oh);
             return recomp::sdl::ArcadeLines(SDL_FRect{0, 0, static_cast<float>(ow), static_cast<float>(oh)}, oh, Hw::kHeight);
@@ -2625,7 +2635,7 @@ int main(int argc, char **argv) {
     // (Start and Select of one gamepad held together: they open the menu, and close it)
     recomp::sdl::MenuChord chord;
     // (compact on the CRT itself, by itself: recomp-common/arcade_sdl.h)
-    auto compactMenu = [&]() { return arcade.OnArcade(window); };
+    auto compactMenu = [&]() { return onArcade(); };
     // The menu's own picture: the picture under it (frozen) turned back by the menu's turn, so the menu lays itself out
     // for the screen as the player has it (a monitor turned on its side: taller than wide); drawn there, then turned
     // onto the picture as shown (shown, frozenW x frozenH). Not turned: drawn on frozen as it is
@@ -2656,7 +2666,7 @@ int main(int argc, char **argv) {
     auto openMenu = [&]() {
         readScreen(picture.data());
         canvasSize(frozenW, frozenH); // (the picture's shape as shown, three times the board's size: room for the text)
-        if (arcade.OnArcade(window)) {
+        if (onArcade()) {
             // (on an arcade monitor, on the board's own pixels and lines, which a super resolution stretches across as it
             // does the game's: the compact menu's letters as the monitor shows the game's, not shrunk to a third)
             frozenW = Hw::kWidth;
@@ -3788,6 +3798,33 @@ int main(int argc, char **argv) {
             show(turned, turnedW, turnedH);
         }
     };
+    auto presentRepeat = [&]() {
+        if (shading) {
+            shading->Repeat();
+        } else if (useGpu) {
+            hw.PresentScreen(turnNow(), place());
+        } else if (renderer && texture) {
+            const SDL_FRect to = place();
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+            SDL_RenderTexture(renderer, texture, nullptr, &to);
+            if (touchTexture) {
+                SDL_RenderTexture(renderer, touchTexture, nullptr, nullptr);
+            }
+            SDL_RenderPresent(renderer);
+        }
+    };
+    auto presentBlack = [&](bool sync) {
+        if (shading) {
+            shading->ShowBlack(sync);
+        } else if (useGpu) {
+            hw.gpu.PresentBlack();
+        } else if (renderer) {
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+            SDL_RenderPresent(renderer);
+        }
+    };
     FILE *pictures = pictureLog.empty() ? nullptr : fopen(pictureLog.c_str(), "w");
     FILE *inputs = inputLog.empty() ? nullptr : fopen(inputLog.c_str(), "w");
     FILE *states = stateLog.empty() ? nullptr : fopen(stateLog.c_str(), "w");
@@ -4272,6 +4309,7 @@ int main(int argc, char **argv) {
             }
         }
 #endif
+        bfi.Follow(window, bfiMode(), arcadeChoices().mode != recomp::sdl::ArcadeMode::Off);
         if (!running) {
             break;
         }
@@ -4479,6 +4517,7 @@ int main(int argc, char **argv) {
             continue;
         }
         if (menu.IsOpen()) {
+            setVsync(false);
             controls.menuHeld[0] = heldBefore[0];
             controls.menuHeld[1] = heldBefore[1];
             menuWasOpen = true;
@@ -5240,9 +5279,11 @@ int main(int argc, char **argv) {
         // Paced by the screen (full screen at an arcade monitor's mode, Keep the board's pace off, not online; at the
         // board's speed, not a check's run): the picture waits for the screen's refresh, and the frame delay then holds
         // the next frame, its controls read where the game reads them, as late before its refresh as the work allows
-        const bool paced = arcade.Paced(window, arcadeChoices(), net != nullptr) && !fast && speed == recomp::layout::kFull &&
-                           !(stopAfter && !realTime);
-        setVsync(paced);
+        const bool paced = !bfi.OwnsFullscreenMode() && arcade.Paced(window, arcadeChoices(), net != nullptr) && !fast &&
+                           speed == recomp::layout::kFull && !(stopAfter && !realTime);
+        const bool bfiActive = !paced && bfi.Cadence().active() && net == nullptr && !fast && speed == recomp::layout::kFull &&
+                               !(stopAfter && !realTime) && !unseen && !booting;
+        setVsync(paced || bfiActive);
         arcade.WorkDone();
         const bool frameCounted = !paused && !menu.IsOpen();
         uint64_t frameWorkNs = 0;
@@ -5252,7 +5293,7 @@ int main(int argc, char **argv) {
             hostTime.Add(frameWorkNs, workTo);
         }
         presentPicture();
-        if (paced && shading) {
+        if ((paced || bfiActive) && shading) {
             shading->Wait(); // (the screen's refresh is what paces the game)
         }
         fpsFrames++;
@@ -5329,7 +5370,8 @@ int main(int argc, char **argv) {
         if (audio && !muted && !fast && !unseen && !booting) {
             // (a device taking bigger blocks, Android's, needs more waiting: a block must find what it takes)
             const double kAudioWaiting = audioFrames > 256 ? 0.006 + audioFrames / 48000.0 : 0.010, kAudioMost = std::max(0.045, kAudioWaiting + 0.035);
-            const double pace = paused ? 1.0 : static_cast<double>(rate.frames) / rate.ticks;
+            const double bfiScale = bfiActive && bfi.Cadence().effectiveHz > 0 ? bfi.Cadence().effectiveHz / kArcadeBoard.rate : 1.0;
+            const double pace = paused ? 1.0 : static_cast<double>(rate.frames) / rate.ticks * bfiScale;
             const double waiting = SDL_GetAudioStreamQueued(audio) / (2.0 * audioRate) / pace;
             audioSeen.empty += audioSteady > 60 && waiting <= 0;
             if (waiting > kAudioMost) {
@@ -5477,6 +5519,26 @@ int main(int argc, char **argv) {
         if ((stopAfter && !realTime && !netOn && !waitingHost) || unseen) {
             continue; // (checks run as fast as the machine goes, but --real-time's; an online match's at the board's speed)
         }
+        if (bfiActive) {
+            const port::BfiCadence &c = bfi.Cadence();
+            for (int i = 1; i < c.lit; i++) {
+                presentRepeat();
+            }
+            for (int i = 0; i < c.black; i++) {
+                presentBlack(i + 1 == c.black);
+            }
+            // Safeguard: if VSync did not block (e.g. window minimized/occluded or driver forced VSync off),
+            // sleep out the remaining frame time so the game never runs away uncapped.
+            const auto expected = std::chrono::nanoseconds(static_cast<int64_t>(1e9 / c.effectiveHz));
+            const auto now = std::chrono::steady_clock::now();
+            if (now - next < expected * 3 / 4) {
+                std::this_thread::sleep_until(next + expected);
+                next = std::chrono::steady_clock::now();
+            } else {
+                next = now;
+            }
+            continue;
+        }
         if (paced) {
             arcade.Shown(); // (the frame delay's wait)
             next = std::chrono::steady_clock::now();
@@ -5485,7 +5547,7 @@ int main(int argc, char **argv) {
         if (fast || speed != recomp::layout::kFull) {
             arcade.Menu(); // (not the board's pace: nothing measured)
         } else {
-            arcade.BoardPace(arcade.OnArcade(window)); // (in an arcade mode, the rate as measured goes in the log)
+            arcade.BoardPace(onArcade()); // (in an arcade mode, the rate as measured goes in the log)
         }
         next += fast ? frameTime / 6 : frameTime * rate.ticks / rate.frames;
         const auto now = std::chrono::steady_clock::now();
