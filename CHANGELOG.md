@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Full screen is one setting for every game** in the collection: switched on for one game, every game starts
+  full screen. It starts as the game played last had it.
 ### Added
 
 - **Guwange Blue Label** (`guwanges`, the 2000 7/7 Special Ver. of Guwange): full Cave 68000 translation, training mode (stages 1–7, boss jump, hit boxes, rank & score-by-stage gadgets), board settings, side art, and score table saving.
