@@ -7,6 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Guwange Blue Label** (`guwanges`, the 2000 7/7 Special Ver. of Guwange): full Cave 68000 translation, training mode (stages 1–7, boss jump, hit boxes, rank & score-by-stage gadgets), board settings, side art, and score table saving.
 - **Online: crossed invitations connect**: when two players invite each other to the same game at about the same
   moment, the second one's game joins the first one's match instead of both hosting and waiting.
 - **Online: ping for open matches and waiting room players**: the lobby shows "Ping ~38 ms" for each open match, and
