@@ -15,6 +15,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -134,6 +136,10 @@ namespace {
         GL_PACK_ALIGNMENT = 0x0D05,
         GL_VERTEX_SHADER = 0x8B31, GL_FRAGMENT_SHADER = 0x8B30, GL_BLEND = 0x0BE2, GL_ONE_MINUS_SRC_ALPHA = 0x0303, GL_SRC_ALPHA = 0x0302,
         GL_TRIANGLES = 0x0004, GL_TEXTURE0 = 0x84C0, GL_FRAMEBUFFER = 0x8D40,
+        GL_VENDOR = 0x1F00, GL_RENDERER = 0x1F01, GL_VERSION = 0x1F02, GL_SAMPLES = 0x80A9, GL_VIEWPORT = 0x0BA2,
+        GL_MAX_TEXTURE_SIZE = 0x0D33, GL_MAX_VIEWPORT_DIMS = 0x0D3A, GL_FRAMEBUFFER_COMPLETE = 0x8CD5,
+        GL_DRAW_FRAMEBUFFER_BINDING = 0x8CA6, GL_READ_FRAMEBUFFER_BINDING = 0x8CAA, GL_CURRENT_PROGRAM = 0x8B8D,
+        GL_FRAMEBUFFER_SRGB = 0x8DB9, GL_COLOR_WRITEMASK = 0x0C23, GL_BACK = 0x0405, GL_DRAW_BUFFER = 0x0C01,
     };
     struct Gl {
         void(GL_CALL *GenTextures)(GLsizei, GLuint *);
@@ -173,6 +179,13 @@ namespace {
         void(GL_CALL *BlendFunc)(GLenum, GLenum);
         void(GL_CALL *ActiveTexture)(GLenum);
         void(GL_CALL *Viewport)(GLint, GLint, GLsizei, GLsizei);
+        // (shader-diag: what the frame's steps left)
+        GLenum(GL_CALL *GetError)();
+        const unsigned char *(GL_CALL *GetString)(GLenum);
+        void(GL_CALL *GetIntegerv)(GLenum, GLint *);
+        GLenum(GL_CALL *CheckFramebufferStatus)(GLenum);
+        void(GL_CALL *Finish)();
+        unsigned char(GL_CALL *IsEnabled)(GLenum);
         bool Load() {
             bool all = true;
             auto take = [&](auto &function, const char *symbol) {
@@ -215,6 +228,12 @@ namespace {
             take(BlendFunc, "glBlendFunc");
             take(ActiveTexture, "glActiveTexture");
             take(Viewport, "glViewport");
+            take(GetError, "glGetError");
+            take(GetString, "glGetString");
+            take(GetIntegerv, "glGetIntegerv");
+            take(CheckFramebufferStatus, "glCheckFramebufferStatus");
+            take(Finish, "glFinish");
+            take(IsEnabled, "glIsEnabled");
             return all;
         }
     } gl;
@@ -243,6 +262,114 @@ namespace {
         gl.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     }
 } // namespace
+
+// Shader diagnostics (a test build for a black window with a shader at some window sizes): what each step of a
+// frame left, on stderr (the game's logs/game.log), whenever the frame's sizes change and on every OpenGL error; the
+// window's pixels as drawn, before the swap, as a .bmp beside the program each time the sizes change. Switches, as
+// words in shader-diag.txt beside the program: noshade (the game's picture not through the preset), lay (the picture
+// copied to the window by drawing, never glBlitFramebuffer), nolayer (no overlay or window layer), finish (glFinish
+// before the swap), noshots (no .bmp), quiet (no log but errors)
+namespace diag {
+    struct Switches {
+        bool noshade = false, lay = false, nolayer = false, finish = false, noshots = false, quiet = false;
+    };
+    const Switches &On() {
+        static const Switches on = [] {
+            Switches s;
+            std::string path = "shader-diag.txt";
+            if (const char *base = SDL_GetBasePath()) {
+                path = std::string(base) + path;
+            }
+            std::ifstream in(path);
+            std::string word;
+            while (in >> word) {
+                s.noshade |= word == "noshade";
+                s.lay |= word == "lay";
+                s.nolayer |= word == "nolayer";
+                s.finish |= word == "finish";
+                s.noshots |= word == "noshots";
+                s.quiet |= word == "quiet";
+            }
+            fprintf(stderr, "shader-diag: switches from %s: noshade=%d lay=%d nolayer=%d finish=%d noshots=%d quiet=%d\n", path.c_str(), s.noshade,
+                    s.lay, s.nolayer, s.finish, s.noshots, s.quiet);
+            return s;
+        }();
+        return on;
+    }
+    int errorsLogged = 0;
+    bool verbose = false; // (this frame's sizes are new: every step logged)
+    std::string steps;    // (this frame's steps, logged at its end if verbose or one failed)
+    bool failed = false;
+    void Step(const char *what) {
+        GLenum e = 0, first = 0;
+        int n = 0;
+        while ((e = gl.GetError()) != 0 && n < 8) {
+            first = first ? first : e;
+            n++;
+        }
+        char line[160];
+        if (first) {
+            snprintf(line, sizeof line, " %s:ERR0x%04X", what, first);
+            failed = true;
+        } else if (verbose) {
+            snprintf(line, sizeof line, " %s:ok", what);
+        } else {
+            return;
+        }
+        steps += line;
+    }
+    void Note(const std::string &text) {
+        if (verbose || failed) {
+            steps += " " + text;
+        }
+    }
+    void Shot(const char *why, int width, int height) {
+        static int count = 0;
+        if (On().noshots || count >= 40 || width <= 0 || height <= 0) {
+            return;
+        }
+        std::vector<uint8_t> rows(static_cast<size_t>(width) * height * 4);
+        gl.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        gl.PixelStorei(GL_PACK_ALIGNMENT, 4);
+        gl.ReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rows.data());
+        Step("readback");
+        size_t lit = 0;
+        for (size_t i = 0; i < rows.size(); i += 4) {
+            lit += (rows[i] | rows[i + 1] | rows[i + 2]) > 16;
+        }
+        std::string path = "shader-diag-" + std::to_string(++count) + "-" + why + "-" + std::to_string(width) + "x" +
+                           std::to_string(height) + ".bmp";
+        if (const char *base = SDL_GetBasePath()) {
+            path = std::string(base) + path;
+        }
+        // (a 32-bit .bmp, its rows from the foot up as OpenGL reads them)
+        const uint32_t image = static_cast<uint32_t>(rows.size()), file = 54 + image;
+        uint8_t head[54] = {'B', 'M'};
+        auto put = [&](int at, uint32_t v) {
+            for (int i = 0; i < 4; i++) {
+                head[at + i] = static_cast<uint8_t>(v >> (8 * i));
+            }
+        };
+        put(2, file);
+        put(10, 54);
+        put(14, 40);
+        put(18, static_cast<uint32_t>(width));
+        put(22, static_cast<uint32_t>(height));
+        head[26] = 1;
+        head[28] = 32;
+        put(34, image);
+        for (size_t i = 0; i < rows.size(); i += 4) {
+            std::swap(rows[i], rows[i + 2]); // (RGBA to BGRA)
+        }
+        if (FILE *f = fopen(path.c_str(), "wb")) {
+            fwrite(head, 1, sizeof head, f);
+            fwrite(rows.data(), 1, rows.size(), f);
+            fclose(f);
+        }
+        fprintf(stderr, "shader-diag: back buffer before the swap (%s): %.1f%% of its pixels lit, %s\n", why,
+                100.0 * static_cast<double>(lit) / static_cast<double>(static_cast<size_t>(width) * height), path.c_str());
+    }
+} // namespace diag
 
 namespace {
     libra_gl_filter_chain_t *Chain(void *&chain) {
@@ -340,6 +467,26 @@ bool Shading::Open(SDL_Window *window, std::string &error) {
 #endif
     }
 #endif
+    if (loaded) {
+        diag::On();
+        auto text = [](GLenum what) {
+            const unsigned char *t = gl.GetString(what);
+            return t ? reinterpret_cast<const char *>(t) : "?";
+        };
+        GLint samples = -1, maxTexture = -1, viewport[2] = {-1, -1};
+        gl.GetIntegerv(GL_SAMPLES, &samples);
+        gl.GetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexture);
+        gl.GetIntegerv(GL_MAX_VIEWPORT_DIMS, viewport);
+        int ww = 0, wh = 0, pw = 0, ph = 0;
+        SDL_GetWindowSize(window, &ww, &wh);
+        SDL_GetWindowSizeInPixels(window, &pw, &ph);
+        fprintf(stderr, "shader-diag: OpenGL %s | %s | %s; window's samples %d, largest texture %d, viewport %dx%d; window %dx%d points, "
+                        "%dx%d pixels, density %.3f, display scale %.3f; threaded %d\n",
+                text(GL_VENDOR), text(GL_RENDERER), text(GL_VERSION), samples, maxTexture, viewport[0], viewport[1], ww, wh, pw, ph,
+                SDL_GetWindowPixelDensity(window), SDL_GetWindowDisplayScale(window), m_threaded);
+        while (gl.GetError()) {
+        }
+    }
     if (!loaded) {
         error = "the window's OpenGL is too old for shaders (3.3, or OpenGL ES 3, is needed)";
         Close();
@@ -526,16 +673,37 @@ void Shading::ShowNow(const uint32_t *pixels, int width, int height, const SDL_F
     }
     MakeCurrent();
     turn &= 3;
+    const diag::Switches &sw = diag::On();
+    if (sw.noshade) {
+        shade = false;
+    }
+    // (shader-diag: every step logged when the frame's sizes or kind change)
+    {
+        static std::string lastKey;
+        char key[200];
+        snprintf(key, sizeof key, "window %dx%d where %.1f,%.1f %.1fx%.1f picture %dx%d shade %d turn %d", m_windowWidth, m_windowHeight,
+                 where.x, where.y, where.w, where.h, width, height, shade ? 1 : 0, turn);
+        diag::verbose = !sw.quiet && key != lastKey;
+        diag::failed = false;
+        diag::steps.clear();
+        if (key != lastKey) {
+            lastKey = key;
+            fprintf(stderr, "shader-diag: frame %zu: %s\n", m_frame, key);
+        }
+    }
+    diag::Step("before");
     if (!m_picture || width != m_width || height != m_height) {
         MakeTexture(m_picture, m_pictureFrame, width, height, GL_LINEAR);
         m_width = width;
         m_height = height;
+        diag::Step("make-picture");
     }
     gl.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
     gl.PixelStorei(GL_UNPACK_ROW_LENGTH, width);
     gl.BindTexture(GL_TEXTURE_2D, m_picture);
     gl.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     gl.BindTexture(GL_TEXTURE_2D, 0);
+    diag::Step("upload");
 
     const int windowWidth = m_windowWidth, windowHeight = m_windowHeight;
     gl.Disable(GL_SCISSOR_TEST);
@@ -543,9 +711,11 @@ void Shading::ShowNow(const uint32_t *pixels, int width, int height, const SDL_F
     gl.Viewport(0, 0, windowWidth, windowHeight);
     gl.ClearColor(0, 0, 0, 1);
     gl.Clear(GL_COLOR_BUFFER_BIT);
+    diag::Step("clear");
     if (m_backdrop && where.w >= 1 && where.h >= 1) {
         Backdrop(where, turn, windowWidth, windowHeight);
         gl.Viewport(0, 0, windowWidth, windowHeight);
+        diag::Step("backdrop");
     }
     // (the window's rows count up from its foot, and the picture's first row is its top)
     const int left = static_cast<int>(std::lround(where.x)), right = static_cast<int>(std::lround(where.x + where.w));
@@ -555,6 +725,7 @@ void Shading::ShowNow(const uint32_t *pixels, int width, int height, const SDL_F
         // swapped for a quarter turn), which then goes to the window
         const int drawnWidth = turn & 1 ? top - foot : right - left, drawnHeight = turn & 1 ? right - left : top - foot;
         if (drawnWidth <= 0 || drawnHeight <= 0) {
+            fprintf(stderr, "shader-diag: frame %zu: nothing to draw into (%dx%d)\n", m_frame, drawnWidth, drawnHeight);
             SDL_GL_SwapWindow(m_window);
             return;
         }
@@ -562,6 +733,17 @@ void Shading::ShowNow(const uint32_t *pixels, int width, int height, const SDL_F
             MakeTexture(m_drawn, m_drawnFrame, drawnWidth, drawnHeight, GL_NEAREST);
             m_drawnWidth = drawnWidth;
             m_drawnHeight = drawnHeight;
+            diag::Step("make-drawn");
+            gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, m_drawnFrame);
+            const GLenum status = gl.CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
+            gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            char note[64];
+            snprintf(note, sizeof note, "drawn-%dx%d-fb0x%04X", drawnWidth, drawnHeight, status);
+            diag::Note(note);
+            if (status != GL_FRAMEBUFFER_COMPLETE) {
+                diag::failed = true;
+                diag::steps += " DRAWN-FRAMEBUFFER-INCOMPLETE";
+            }
         }
         const libra_image_gl_t in = {m_picture, GL_RGBA8, static_cast<uint32_t>(width), static_cast<uint32_t>(height)};
         const libra_image_gl_t out = {m_drawn, GL_RGBA8, static_cast<uint32_t>(drawnWidth), static_cast<uint32_t>(drawnHeight)};
@@ -574,37 +756,82 @@ void Shading::ShowNow(const uint32_t *pixels, int width, int height, const SDL_F
         options.frametime_delta = static_cast<uint32_t>(std::lround(1000.0f / framesPerSecond));
         options.brightness_nits = 200;
         const std::string failed = Message(*library, library->chain_frame(Chain(m_chain), m_frame++, in, out, &viewport, nullptr, &options));
+        diag::Step("preset");
+        if (!failed.empty()) {
+            diag::failed = true;
+            diag::steps += " PRESET-FAILED(" + failed + ")";
+        }
         // (librashader leaves its own framebuffers and scissor as they were in its last pass)
+        {
+            GLint drawFb = -1, readFb = -1, program = -1, vp[4] = {-1, -1, -1, -1}, mask[4] = {-1, -1, -1, -1};
+            gl.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFb);
+            gl.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFb);
+            gl.GetIntegerv(GL_CURRENT_PROGRAM, &program);
+            gl.GetIntegerv(GL_VIEWPORT, vp);
+            gl.GetIntegerv(GL_COLOR_WRITEMASK, mask);
+            char note[200];
+            snprintf(note, sizeof note, "after-preset[draw-fb %d read-fb %d program %d viewport %d,%d %dx%d scissor %d srgb %d blend %d mask %d%d%d%d]",
+                     drawFb, readFb, program, vp[0], vp[1], vp[2], vp[3], gl.IsEnabled(GL_SCISSOR_TEST), gl.IsEnabled(GL_FRAMEBUFFER_SRGB),
+                     gl.IsEnabled(GL_BLEND), mask[0], mask[1], mask[2], mask[3]);
+            diag::Note(note);
+            diag::Step("state-query");
+        }
         gl.Disable(GL_SCISSOR_TEST);
         gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         if (failed.empty()) {
-            if (!turn) {
+            if (!turn && !sw.lay) {
                 // (librashader's picture has its first row at the texture's start too, as it was given it)
                 gl.BindFramebuffer(GL_READ_FRAMEBUFFER, m_drawnFrame);
                 gl.BlitFramebuffer(0, 0, drawnWidth, drawnHeight, left, top, right, foot, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                diag::Step("blit-drawn");
+            } else if (!turn) {
+                // (shader-diag lay: drawn as the turned picture is, its first row at the top, as the blit puts it)
+                Lay(m_drawn, left, foot, right - left, top - foot, 0, false);
+                diag::Step("lay-drawn");
             } else {
                 Lay(m_drawn, left, foot, right - left, top - foot, turn, false);
+                diag::Step("lay-drawn-turned");
             }
         } else if (m_frame == 1) {
             fprintf(stderr, "shader: %s\n", failed.c_str());
         }
-    } else if (!turn) {
+    } else if (!turn && !sw.lay) {
         gl.BindFramebuffer(GL_READ_FRAMEBUFFER, m_pictureFrame);
         gl.BlitFramebuffer(0, 0, width, height, left, top, right, foot, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        diag::Step("blit-picture");
     } else {
         Lay(m_picture, left, foot, right - left, top - foot, turn, false);
+        diag::Step("lay-picture");
     }
     gl.BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    if (overlay && m_overlay) {
+    if (overlay && m_overlay && !sw.nolayer) {
         Lay(m_overlay, left, foot, right - left, top - foot, 0, true);
+        diag::Step("overlay");
     }
-    if (m_layer) {
+    if (m_layer && !sw.nolayer) {
         Lay(m_layer, 0, 0, windowWidth, windowHeight, 0, true);
+        diag::Step("layer");
     }
     if (keepLast) {
         Keep();
     }
-    SDL_GL_SwapWindow(m_window);
+    if (diag::verbose) {
+        diag::Shot(shade && m_chain ? "game" : "picture", windowWidth, windowHeight);
+    }
+    if (sw.finish) {
+        gl.Finish();
+        diag::Step("finish");
+    }
+    const bool swapped = SDL_GL_SwapWindow(m_window);
+    diag::Step("swap");
+    if (!swapped) {
+        diag::failed = true;
+        diag::steps += std::string(" SWAP-FAILED(") + SDL_GetError() + ")";
+    }
+    if ((diag::verbose || diag::failed) && diag::errorsLogged < 400) {
+        diag::errorsLogged += diag::failed;
+        fprintf(stderr, "shader-diag: frame %zu%s:%s\n", m_frame, diag::failed ? " FAILED" : "", diag::steps.c_str());
+    }
 }
 
 void Shading::SetOverlay(const uint32_t *pixels, int width, int height) {
