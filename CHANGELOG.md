@@ -89,6 +89,9 @@ some phones. Score by stage no longer loses its stages with Run-ahead on.
   screen. The window's shape (`shape`) is kept too: when the picture's shape, or the side art or gadgets widen it,
   changed since, only its place and height are put back and the width fits the new shape. Full screen and maximised
   windows are not kept.
+- **Ketsui: a read-only state view** ([games/ket/STATE.md](games/ket/STATE.md)): `games/ket/src/ketsui_state.h` reads
+  the verified per-frame memory of both players, the round check, Clear Bonus and all 21 bosses (with their part HP
+  slots), a base for future readouts and visualization. It changes no game behaviour.
 
 ### Changed
 
