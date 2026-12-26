@@ -282,6 +282,9 @@ bool CheckSetFor(const char *text, const std::string &path, std::string &message
     if (config["hardware"] == "seta") {
         return CheckFiles(path, config, {"program", "sprites", "tiles", "tiles_low", "sound"}, message);
     }
+    if (config["hardware"] == "linda") {
+        return CheckFiles(path, config, {"program", "z80", "layer1", "layer2", "sprites", "sound"}, message);
+    }
     if (config["hardware"] == "skns") {
         return CheckSknsSet(path, config, message);
     }

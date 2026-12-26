@@ -178,6 +178,12 @@ and colours' formats (machine/seta_video.cpp) and the X1-010's registers (machin
 `src/mame/seta/seta.cpp`, `seta_v.cpp`, `x1_001.cpp`, `x1_012.cpp` and `src/devices/sound/x1_010.cpp` (Luca Elia, David
 Haywood, Manbow-J and others) as the reference.
 
+## MAME: Face's LINDA board (BSD-3-Clause, as above)
+
+The memory map, inputs, switches, interrupt and watchdog of Nostradamus's board (machine/linda.*, machine/linda_sound.*) and its
+layers', sprites' and colours' formats (machine/linda_video.cpp) were written with MAME's `src/mame/misc/mcatadv.cpp` and
+`src/devices/video/tmap038.cpp` (Paul Priest, David Haywood, Luca Elia and others) as the reference.
+
 ## ymfm (BSD-3-Clause)
 
 Yamaha FM synthesis by Aaron Giles, [ymfm](https://github.com/aaronsgiles/ymfm) revision 81aec25, copyright (c) 2021

@@ -681,6 +681,25 @@
 		<rom name="u23" size="4194304" crc="138e2050" sha1="9e86489a4e65af5efb5495adf6d4b3e01d5b2816"/>
 		<rom name="u24" size="4194304" crc="e3d05c9f" sha1="130c3d62317da1729c85bd178bd51500edd73ada"/>
 	</game>
+	<game name="nost">
+		<description>Nostradamus</description>
+		<year>1993</year>
+		<manufacturer>Face</manufacturer>
+		<rom name="nos-pe-u.bin" size="524288" crc="4b080149" sha1="e1dbbe5bf554c7c5731cc3079850f257417e3caa"/>
+		<rom name="nos-po-u.bin" size="524288" crc="9e3cd6d9" sha1="db5351ff9a05f602eceae62c0051c16ae0e4ead9"/>
+		<rom name="nossn-00.u53" size="1048576" crc="3bd1bcbc" sha1="1bcad43792e985402db4eca122676c2c555f3313"/>
+		<rom name="nos-se-0.u82" size="1048576" crc="9d99108d" sha1="466540989d7b1b7f6dc7acbae74f6a8201973d45"/>
+		<rom name="nos-so-0.u83" size="1048576" crc="7df0fc7e" sha1="2e064cb5367b2839d736d339c4f1a44785b4eedf"/>
+		<rom name="nos-se-1.u84" size="1048576" crc="aad07607" sha1="89c51a9cb6b8d8ed3a357f5d8ac8399ff1c7ad46"/>
+		<rom name="nos-so-1.u85" size="1048576" crc="83d0012c" sha1="831d36521693891f44e7adcc2ba63fef5d493821"/>
+		<rom name="nos-se-2.u86" size="524288" crc="d99e6005" sha1="49aae72111334ff5cd0fd86500882f559ff921f9"/>
+		<rom name="nos-so-2.u87" size="524288" crc="f60e8ef3" sha1="4f7472b5a465e6cc6a5df520ebfe6a544739dd28"/>
+		<rom name="nos-b0-0.u58" size="1048576" crc="0214b0f2" sha1="678fa3dc739323bda6d7bbb1c7a573c976d69356"/>
+		<rom name="nos-b0-1.u59" size="524288" crc="3f8b6b34" sha1="94c48614782ce6405965bcf6029e3bcc24a6d84f"/>
+		<rom name="nos-b1-0.u60" size="1048576" crc="ba6fd0c7" sha1="516d6e0c4dc6fb12ec9f30877ea1c582e7440a19"/>
+		<rom name="nos-b1-1.u61" size="524288" crc="dabd8009" sha1="1862645b8d6216c3ec2b8dbf74816b8e29dea14f"/>
+		<rom name="nos-ps.u9" size="262144" crc="832551e9" sha1="86fc481b1849f378c88593594129197c69ea1359"/>
+	</game>
 	<game name="pgm" isbios="yes">
 		<description>PGM (Polygame Master) System BIOS</description>
 		<year>1997</year>

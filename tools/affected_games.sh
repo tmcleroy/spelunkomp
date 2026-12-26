@@ -52,6 +52,8 @@ for file in $changed; do
             picked="$picked $(on_board taitof2)" ;;
         machine/seta*|runtime/romset_seta.cpp|port/headless_seta.cpp|port/hw_seta.h)
             picked="$picked $(on_board seta)" ;;
+        machine/linda*|runtime/romset_linda.cpp|port/headless_linda.cpp|port/hw_linda.h)
+            picked="$picked $(on_board linda)" ;;
         *)
             echo $all
             exit 0 ;;
