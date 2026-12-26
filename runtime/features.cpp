@@ -91,8 +91,8 @@ namespace {
              0, {}},
             // (one_frame_less: machine/cave68k.cpp, sprites latched and layers drawn at the end of the frame;
             // machine/igs023.h, the list just latched drawn; machine/blitter.h, the window just drawn shown)
-#if !defined(SPELUNK_SH2) && !defined(SPELUNK_INTERPRETED_ONLY)
-            // (not on Psikyo's SH-2 boards: their picture is the frame's own already, nothing to take off)
+#if !defined(SPELUNK_SH2) && !defined(SPELUNK_INTERPRETED_ONLY) && !defined(SPELUNK_SETA)
+            // (not on Psikyo's SH-2 boards, or Seta's 68000 ones: their picture is the frame's own already, nothing to take off)
             {"one_frame_less", kInputLatencyPage, "One frame less (experimental)",
 #if defined(SPELUNK_PGM)
              "The board holds the sprite list a game has made for a whole frame before it is shown. On, it is shown at once: "
