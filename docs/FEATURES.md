@@ -65,7 +65,7 @@ Each needs its own arcade ROM set, one version of it: the launcher's page for th
 
 Always there: save states (F5 / F9, and the menu), pause (P) and a frame on (O; stopped, Tab or the right trigger too),
 the speed from 1/8 to 8x (the menu, - and =; not in an online match),
-the board's test switch (F2, or the menu's Test menu: a tap is held five seconds, as the games look for it held; on Psikyo's 68EC020 boards and Seta's 68000 one, whose games look only at power-on, the board starts again with it held) and service (F3), full screen (F11), screenshots (F12).
+the board's test switch (F2, or the menu's Test menu: a tap is held five seconds, as the games look for it held; on Psikyo's 68EC020 boards, Seta's 68000 one and Face's LINDA, whose games look only at power-on, the board starts again with it held) and service (F3), full screen (F11), screenshots (F12).
 In a window, its place and size are kept in the game's `settings.ini` (`[window]`) and put back at the next start
 where its title bar can still be grabbed on a screen; not full screen or maximised. Its shape is kept too (`shape`):
 when the picture's shape, or the side art or gadgets widen it, changed since, only the place and height are put back
@@ -100,6 +100,7 @@ backdrop in that order they make `picture.png` again, pixel for pixel. What a la
   four (`sprites-p0` to `sprites-p3`) among them.
 - **Seta's 68000 board**: `layer1`, `layer2`, `columns` (the sprites the chip draws in columns) and `sprites`, these two
   between the layers or in front of them.
+- **Face's LINDA board**: `sprites`, `layer1` and `layer2` at each priority from 0 (`sprites-p1`, `layer2-p3`).
 - **SSV**: the chip has a list, not layers: `background` (the tile rows under it all), then each run of the list's
   entries of one kind in its order (`rows-1`, `sprites-1`...).
 - **Taito F2**: `text`, `layer1`, `layer2` and the sprite groups (`sprites-p0` to `sprites-p3`), in the order the

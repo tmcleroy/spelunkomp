@@ -274,6 +274,7 @@ const launcher::Collection &launcher::describe_collection() {
                 {"psikyosh", "Psikyo SH-2"},
                 {"taitof2", "Taito F2"},
                 {"seta", "Seta 68000"},
+                {"linda", "Face LINDA"},
                 {"skns", "Kaneko Super Nova"},
                 {"seibuspi", "Seibu SPI"},
                 {"seibuv30", "Seibu V30"},

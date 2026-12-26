@@ -100,6 +100,8 @@
 #include "hw_taitof2.h"
 #elif defined(SPELUNK_SETA)
 #include "hw_seta.h"
+#elif defined(SPELUNK_LINDA)
+#include "hw_linda.h"
 #elif defined(SPELUNK_CAVE68K)
 #include "hw_cave68k.h"
 #define SPELUNK_VOICE_VOLUMES
@@ -434,9 +436,9 @@ struct ShipAsks {
 
 // What the frontend reads the host's devices into, when the game asks
 struct Controls {
-#if defined(SPELUNK_PSIKYO) || defined(SPELUNK_SETA)
-    // (Psikyo's 68EC020 boards and Seta's 68000 one: the test switch is a DIP switch the games look at only as they start,
-    // so a press of it starts the board again with it held)
+#if defined(SPELUNK_PSIKYO) || defined(SPELUNK_SETA) || defined(SPELUNK_LINDA)
+    // (Psikyo's 68EC020 boards, Seta's 68000 one and Face's LINDA: the test switch is a DIP switch the games
+    // look at only as they start, so a press of it starts the board again with it held)
     static constexpr bool kTestAtPowerOn = true;
 #else
     static constexpr bool kTestAtPowerOn = false;
@@ -456,7 +458,7 @@ struct Controls {
     // game's test menu opens, and stays open while the switch is still held)
     static constexpr int kTestPressFrames = 300;
     // (kTestAtPowerOn: held until the game has looked, however long its start-up takes. Mad Shark looks after its RAM check,
-    // some time past the 300th frame; the menu stays once let go)
+    // some time past the 300th frame, Nostradamus past its 850th; the menu stays once let go)
 #ifdef SPELUNK_PSIKYO
     static constexpr int kTestStartFrames = kTestPressFrames;
 #else
