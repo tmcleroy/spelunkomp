@@ -27,6 +27,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Score by stage past 9,999,999,999** in DoDonPachi SaiDaiOuJou, Dai-Fukkatsu (1.0, 1.5 and Black Label), Deathsmiles Mega
+  Black Label and Akai Katana: the gadget read only the score's last ten digits, so passing ten thousand million looked
+  like a new game. The stages before were lost and no best was kept, with Run-ahead on or off.
 - **Samurai Aces, Gunbird, Strikers 1945 and Tengai: the test menu opens.** F2 and the menu's Test menu did nothing: these
   games look for the test switch only as the board starts. They now start the board again in it, and Reset game leaves it.
   Its row says where the DIP switches are: on the launcher.
