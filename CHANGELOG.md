@@ -27,6 +27,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Samurai Aces, Gunbird, Strikers 1945 and Tengai: the test menu opens.** F2 and the menu's Test menu did nothing: these
+  games look for the test switch only as the board starts. They now start the board again in it, and Reset game leaves it.
+  Its row says where the DIP switches are: on the launcher.
 - **The training tools' check** (`tools/check_tools.sh`) passed a game whose scripted run never left the title; the state line now gives the stage and score where a game has them, and the check fails when neither shows play, with DoDonPachi SaiDaiOuJou's stage and score now purely read.
 
 ## 0.15.0-beta.1
