@@ -7,6 +7,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Daioh and Mad Shark**, on a new board, Seta's 68000 ([docs/SETA.md](docs/SETA.md)): with free play, the board's settings,
+  start at any stage or its boss, hit boxes, touch movement 1:1 and online play. Daioh's fourth button is the bomb of the
+  shot last held; its two-button Japanese panel is a setting.
+- **Respawn in place, by Japhei**, for Daioh and Mad Shark (the Mods tab, off unless chosen): a ship lost, or a game
+  continued, goes on where it is.
 - **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on
   a colour wheel or typed as red, green and blue or hex. **Export theme** writes them to a JSON file, which works in any of
   these ports; to import one, put it in the `menu_themes` folder or drop it on the open menu. All the games share the choice.
@@ -30,6 +35,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Score by stage past 9,999,999,999** in DoDonPachi SaiDaiOuJou, Dai-Fukkatsu (1.0, 1.5 and Black Label), Deathsmiles Mega
   Black Label and Akai Katana: the gadget read only the score's last ten digits, so passing ten thousand million looked
   like a new game. The stages before were lost and no best was kept, with Run-ahead on or off.
+- **Run-ahead, rewind and online play on the 68000 boards**: after going back, a sound could start up to a frame late, where
+  the chip is written to at a time the undone frames had left behind.
 - **Samurai Aces, Gunbird, Strikers 1945 and Tengai: the test menu opens.** F2 and the menu's Test menu did nothing: these
   games look for the test switch only as the board starts. They now start the board again in it, and Reset game leaves it.
   Its row says where the DIP switches are: on the launcher.

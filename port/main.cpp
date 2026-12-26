@@ -98,6 +98,8 @@
 #include "hw_psikyo.h"
 #elif defined(SPELUNK_TAITOF2)
 #include "hw_taitof2.h"
+#elif defined(SPELUNK_SETA)
+#include "hw_seta.h"
 #elif defined(SPELUNK_CAVE68K)
 #include "hw_cave68k.h"
 #define SPELUNK_VOICE_VOLUMES
@@ -432,9 +434,9 @@ struct ShipAsks {
 
 // What the frontend reads the host's devices into, when the game asks
 struct Controls {
-#ifdef SPELUNK_PSIKYO
-    // (Psikyo's 68EC020 boards: the test switch is a DIP switch the games look at only as they start, so a press of it
-    // starts the board again with it held)
+#if defined(SPELUNK_PSIKYO) || defined(SPELUNK_SETA)
+    // (Psikyo's 68EC020 boards and Seta's 68000 one: the test switch is a DIP switch the games look at only as they start,
+    // so a press of it starts the board again with it held)
     static constexpr bool kTestAtPowerOn = true;
 #else
     static constexpr bool kTestAtPowerOn = false;
@@ -453,6 +455,13 @@ struct Controls {
     // the way can start the count again: at 240 frames Deathsmiles MegaBlack Label could still miss it. With 300 every
     // game's test menu opens, and stays open while the switch is still held)
     static constexpr int kTestPressFrames = 300;
+    // (kTestAtPowerOn: held until the game has looked, however long its start-up takes. Mad Shark looks after its RAM check,
+    // some time past the 300th frame; the menu stays once let go)
+#ifdef SPELUNK_PSIKYO
+    static constexpr int kTestStartFrames = kTestPressFrames;
+#else
+    static constexpr int kTestStartFrames = 1200;
+#endif
     bool nineService = true; // (9 is the service switch too, unless a control has been given it)
     uint32_t scripted[2] = {0, 0}, scriptedSystem = 0; // (checks: --press and --system)
     uint64_t reads = 0;
@@ -5427,7 +5436,7 @@ int main(int argc, char **argv) {
             endAttract();
             resetBoard();
             if (testStart) {
-                controls.testFrames = controls.kTestPressFrames;
+                controls.testFrames = controls.kTestStartFrames;
                 booting = false; // (the test menu, not the title)
                 say("THE BOARD STARTS AGAIN IN ITS TEST MENU  RESET GAME LEAVES IT");
             }
