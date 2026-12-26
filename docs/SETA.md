@@ -47,6 +47,10 @@ says, and what waits it has are its own memory's. The 68000's own times are thos
 Not done: turning the picture over (the cabinet switch for a table) is not offered; the service mode's screens have not been
 looked at.
 
+The games look for the test switch only as they start, Mad Shark after its RAM check, and it is a DIP switch. So F2 and the
+menu's Test menu start the board again with it on for 20 seconds, and Reset game leaves. The settings are on the launcher (the
+game's page, Board).
+
 ## The games
 
 `games/<id>/src/<id>.h` says how each place was found. In both:
