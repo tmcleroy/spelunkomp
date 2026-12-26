@@ -82,6 +82,13 @@ setting **Buttons** on the Board page.
 - **Out of harm:** the makers' own switch (0x201CAC), which the program sets as the board starts. Its companion, a choice of
   weapon with a third button the board does not have, is left alone: the third button is not wired.
 
+### Respawn in place, by Japhei
+
+On the Mods tab, off unless chosen (`games/madshark/src/respawn.cpp`, `games/daioh/src/respawn.cpp`): a ship lost, or a game
+continued, goes on where it is and not from the last checkpoint. It is Japhei's, from their own ports of the two games. Both
+games have the way for it already, for two players; Japhei's places in the program send a player alone that way too. In Mad
+Shark the new ship also comes in as far across as the last one was. The attract show's demonstration is as the board has it.
+
 ## Adding a game
 
 Most of the family's other games have maps, interrupts, tile sizes or colour lookups of their own: `Map` in `machine/seta.h`
