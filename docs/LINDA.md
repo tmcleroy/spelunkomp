@@ -50,6 +50,8 @@ times are those measured on fx68k.
 - **Hit boxes:** caught as each object makes its test, with the ships (0x0065F2) or with their shots (0x006530), for only the
   routine that runs an object says which it does. An enemy that only the shots can touch has the ground's colour.
 - **Touch movement 1:1** and **Ships never run out**.
+- **The test menu:** the game looks for the test switch, a DIP switch, only as it starts. So F2 and the menu's Test menu start
+  the board again with it on for 20 seconds (the menu is there after about 16), and Reset game leaves.
 - **Straight to the title:** `title_frame = 2010`, past the watchdog's start and the opening.
 
 ### Respawn in place, by Japhei
