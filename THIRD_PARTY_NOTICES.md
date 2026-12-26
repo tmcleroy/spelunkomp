@@ -171,6 +171,13 @@ and its layers', sprites' and priorities' formats (machine/taitof2_video.cpp) we
 `src/mame/taito/taito_f2.cpp`, `taito_f2_v.cpp`, `tc0100scn.cpp`, `tc0360pri.cpp`, `taitoio.cpp` and `taitosnd.cpp`
 (David Graves, Bryan McPhail, Brad Oliver, Andrew Prime, Brian Troha, Nicola Salmoria) as the reference.
 
+## MAME: Seta's 68000 board (BSD-3-Clause, as above)
+
+The memory maps, inputs, switches and interrupts of Daioh's and Mad Shark's boards (machine/seta.*), their layers', sprites'
+and colours' formats (machine/seta_video.cpp) and the X1-010's registers (machine/seta_sound.*) were written with MAME's
+`src/mame/seta/seta.cpp`, `seta_v.cpp`, `x1_001.cpp`, `x1_012.cpp` and `src/devices/sound/x1_010.cpp` (Luca Elia, David
+Haywood, Manbow-J and others) as the reference.
+
 ## ymfm (BSD-3-Clause)
 
 Yamaha FM synthesis by Aaron Giles, [ymfm](https://github.com/aaronsgiles/ymfm) revision 81aec25, copyright (c) 2021
@@ -283,6 +290,9 @@ measure the port against them (docs/SLOWDOWN.md):
   counts, how each chip acknowledges the 68000, and the priority chip's blending (machine/taitof2.*,
   machine/taitof2_video.cpp), written fresh. Run (Gun Frontier, its work RAM at every blank compared with the port's:
   docs/TAITOF2.md).
+- [Arcade-Seta_MiSTer](https://github.com/ppriest/Arcade-Seta_MiSTer) (Paul Priest and contributors, GPL-3.0): `rtl/video`,
+  `docs/MAME_DIVERGENCE.md` and its README: the frame, and when the X1-012's and X1-001's memory is taken for the picture
+  (machine/seta.*), written fresh. Not run.
 
 ## recomp-common (GPL-3.0-only, the same author)
 

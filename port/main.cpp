@@ -98,6 +98,8 @@
 #include "hw_psikyo.h"
 #elif defined(SPELUNK_TAITOF2)
 #include "hw_taitof2.h"
+#elif defined(SPELUNK_SETA)
+#include "hw_seta.h"
 #elif defined(SPELUNK_CAVE68K)
 #include "hw_cave68k.h"
 #define SPELUNK_VOICE_VOLUMES
@@ -432,6 +434,14 @@ struct ShipAsks {
 
 // What the frontend reads the host's devices into, when the game asks
 struct Controls {
+#if defined(SPELUNK_PSIKYO) || defined(SPELUNK_SETA)
+    // (Psikyo's 68EC020 boards and Seta's 68000 one: the test switch is a DIP switch the games look at only as they start,
+    // so a press of it starts the board again with it held)
+    static constexpr bool kTestAtPowerOn = true;
+#else
+    static constexpr bool kTestAtPowerOn = false;
+#endif
+    bool testAsked = false; // (kTestAtPowerOn: pressed, for the loop to start the board again)
     Board *board = nullptr;
     const port::BoundTable *table = nullptr;
     const recomp::Bindings *bindings = nullptr;
@@ -445,6 +455,13 @@ struct Controls {
     // the way can start the count again: at 240 frames Deathsmiles MegaBlack Label could still miss it. With 300 every
     // game's test menu opens, and stays open while the switch is still held)
     static constexpr int kTestPressFrames = 300;
+    // (kTestAtPowerOn: held until the game has looked, however long its start-up takes. Mad Shark looks after its RAM check,
+    // some time past the 300th frame; the menu stays once let go)
+#ifdef SPELUNK_PSIKYO
+    static constexpr int kTestStartFrames = kTestPressFrames;
+#else
+    static constexpr int kTestStartFrames = 1200;
+#endif
     bool nineService = true; // (9 is the service switch too, unless a control has been given it)
     uint32_t scripted[2] = {0, 0}, scriptedSystem = 0; // (checks: --press and --system)
     uint64_t reads = 0;
@@ -578,7 +595,11 @@ struct Controls {
         }
         const bool test = keys[SDL_SCANCODE_F2];
         if (test && !testHeld) {
-            testFrames = kTestPressFrames;
+            if (kTestAtPowerOn) {
+                testAsked = true;
+            } else {
+                testFrames = kTestPressFrames;
+            }
         }
         testHeld = test;
         if (test || testFrames > 0) {
@@ -2977,7 +2998,10 @@ int main(int argc, char **argv) {
         recomp::layout::Rows rows;
         rows.actions = {recomp::MenuRow(recomp::MenuRow::Action, 1, recomp::layout::kInsertCoin, "A coin into slot 1."),
                         recomp::MenuRow(recomp::MenuRow::Action, 2, recomp::layout::kTestMenu,
-                                        "The board's test switch: the game's test menu: its settings, tests and bookkeeping.")};
+                                        Controls::kTestAtPowerOn
+                                            ? "The board starts again in its screen, controls and sound checks. Its DIP switches "
+                                              "(difficulty, lives) are on the launcher: the game's page, Board."
+                                            : "The board's test switch: the game's test menu: its settings, tests and bookkeeping.")};
         rows.resetDescription = "Starts the board again from power on.";
         // (as tabs: layout::Tabbed, which lays out the pages as Standard does as well)
         recomp::layout::Tabbed(mc, rows);
@@ -3791,8 +3815,12 @@ int main(int argc, char **argv) {
             if (chosen.id == 1) {
                 controls.coinFrames = 4;
             } else if (chosen.id == 2) {
-                controls.testFrames = controls.kTestPressFrames;
-                say("TEST SWITCH HELD  THE TEST MENU OPENS IN A FEW SECONDS");
+                if (Controls::kTestAtPowerOn) {
+                    controls.testAsked = true;
+                } else {
+                    controls.testFrames = controls.kTestPressFrames;
+                    say("TEST SWITCH HELD  THE TEST MENU OPENS IN A FEW SECONDS");
+                }
             }
             menu.Close();
             break;
@@ -5387,12 +5415,23 @@ int main(int argc, char **argv) {
         if (replayWanted == 3 && netOn) {
             replayWanted = 0; // (Record from power-on: not online)
         }
-        resetWanted = resetWanted || replayWanted == 3;
+        // (the test switch of a board that looks at it only at power-on. Any other reset asked for at once goes first)
+        const bool testStart = controls.testAsked && !netOn && !resetWanted;
+        controls.testAsked = false;
+        if (testStart && ThisGame().command) {
+            ThisGame().command(-1);
+        }
+        resetWanted = resetWanted || replayWanted == 3 || testStart;
         if (resetWanted) {
             resetWanted = false;
             controls.testFrames = 0; // (a press still under way is not the new board's)
             endAttract();
             resetBoard();
+            if (testStart) {
+                controls.testFrames = controls.kTestStartFrames;
+                booting = false; // (the test menu, not the title)
+                say("THE BOARD STARTS AGAIN IN ITS TEST MENU  RESET GAME LEAVES IT");
+            }
         }
         if (exportAt && frameCount == exportAt && hasPictures) {
             wantExport();
