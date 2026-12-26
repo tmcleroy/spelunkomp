@@ -35,6 +35,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Score by stage past 9,999,999,999** in DoDonPachi SaiDaiOuJou, Dai-Fukkatsu (1.0, 1.5 and Black Label), Deathsmiles Mega
+  Black Label and Akai Katana: the gadget read only the score's last ten digits, so passing ten thousand million looked
+  like a new game. The stages before were lost and no best was kept, with Run-ahead on or off.
 - **Run-ahead, rewind and online play on the 68000 boards**: after going back, a sound could start up to a frame late, where
   the chip is written to at a time the undone frames had left behind.
 - **Samurai Aces, Gunbird, Strikers 1945 and Tengai: the test menu opens.** F2 and the menu's Test menu did nothing: these
