@@ -93,7 +93,9 @@ namespace {
         }
     }
 
-    // Touch movement 1:1: the ship's place is two words, whole pixels, seen to before the stick's step
+    // Touch movement 1:1: the ship's place is two words, whole pixels, seen to before the stick's step. What the finger asked
+    // for past the whole pixel is kept here (up the picture, then across), or a slow finger's way would be lost each frame
+    float g_part[2] = {0, 0};
     bool Steered(const Board &board) {
         using namespace madshark;
         return InGame(board) && !Word(board, kPlayer1) && !Word(board, kPlayer1 + 0x56) && !Word(board, kRoundWon);
@@ -103,8 +105,8 @@ namespace {
         if (!Steered(board)) {
             return false;
         }
-        x = static_cast<float>(Signed(board, kPlayer1 + 0x30));
-        y = static_cast<float>(Signed(board, kPlayer1 + 0x32) - Signed(board, kView));
+        x = static_cast<float>(Signed(board, kPlayer1 + 0x30)) + g_part[0];
+        y = static_cast<float>(Signed(board, kPlayer1 + 0x32) - Signed(board, kView)) + g_part[1];
         return true;
     }
     bool MoveShip(Board &board, float &x, float &y, bool put) {
@@ -112,11 +114,12 @@ namespace {
         if (!Steered(board)) {
             return false;
         }
-        const int up = std::clamp(static_cast<int>(std::lround(x)), kUpEdges[0], kUpEdges[1]);
-        const int across = std::clamp(static_cast<int>(std::lround(y)), kAcrossEdges[0], kAcrossEdges[1]);
-        x = static_cast<float>(up);
-        y = static_cast<float>(across);
+        x = std::clamp(x, float(kUpEdges[0]), float(kUpEdges[1]));
+        y = std::clamp(y, float(kAcrossEdges[0]), float(kAcrossEdges[1]));
         if (put) {
+            const int up = static_cast<int>(std::lround(x)), across = static_cast<int>(std::lround(y));
+            g_part[0] = x - static_cast<float>(up);
+            g_part[1] = y - static_cast<float>(across);
             Put(board, kPlayer1 + 0x30, up);
             Put(board, kPlayer1 + 0x32, across + Signed(board, kView));
         }
@@ -160,6 +163,7 @@ const Game &ThisGame() {
         };
         g.moveShip = MoveShip;
         g.shipAt = ShipAt;
+        g.shipKept = [](Archive &ar) { ar.Pod(g_part); };
         g.playing = [](Board &board) { return Playing(board); };
         g.score = [](const Board &board) {
             return Playing(board) ? static_cast<long long>(Word(board, kScore)) << 16 | Word(board, kScore + 2) : -1LL;
