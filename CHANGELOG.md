@@ -13,8 +13,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - **Daioh and Mad Shark**, on a new board, Seta's 68000 ([docs/SETA.md](docs/SETA.md)): with free play, the board's settings,
   start at any stage or its boss, hit boxes, touch movement 1:1 and online play. Daioh's fourth button is the bomb of the
   shot last held; its two-button Japanese panel is a setting.
-- **Respawn in place, by Japhei**, for Daioh and Mad Shark (the Mods tab, off unless chosen): a ship lost, or a game
-  continued, goes on where it is.
+- **Respawn in place, by Japhei**, for Daioh, Mad Shark and Nostradamus (the Mods tab, off unless chosen): a ship lost, or a
+  game continued, goes on where it is.
 - **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on
   a colour wheel or typed as red, green and blue or hex. **Export theme** writes them to a JSON file, which works in any of
   these ports; to import one, put it in the `menu_themes` folder or drop it on the open menu. All the games share the choice.

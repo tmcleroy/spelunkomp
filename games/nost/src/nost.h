@@ -47,4 +47,12 @@ constexpr int kBossTunes[] = {0x19, 0x1C, 0x20};
 // The ships left besides the one flown (a byte each, decimal), and the scores (a long each, decimal, in hundreds)
 constexpr uint32_t kShips = 0x1000FC, kScore = 0x100010;
 
+// A new ship comes in (0085C2): its place across the stage is set, 0040 for player 1 and 00A0 for player 2, and the view's
+// added, in three places; and past each
+constexpr uint32_t kPlaced1 = 0x00863E, kPlaced1End = 0x008646, kPlaced2 = 0x008654, kPlaced2End = 0x00865C;
+constexpr uint32_t kViewAdded = 0x008676, kViewAddedEnd = 0x00867A;
+// The continue's countdown, in the game's own loop: on to the frame's end, past the stage's own step and every object's;
+// and that step
+constexpr uint32_t kStageHeld = 0x006E54, kStageRuns = 0x006E76;
+
 } // namespace spelunk::nost

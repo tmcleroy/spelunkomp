@@ -4,6 +4,7 @@
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/shmup.h"
 #include "nost.h"
+#include "respawn.h"
 
 #include <algorithm>
 #include <cmath>
@@ -173,14 +174,20 @@ const Game &ThisGame() {
         f.hitBoxes = HitBoxes;
         f.hitKinds |= 1u << HitBox::Ground | 1u << HitBox::Shot;
         Game g = shmup::MakeGame(kCredits, f);
+        // Japhei's option, after the game's own
+        static const size_t respawnAt = g.features.size();
+        g.features.push_back(RespawnFeature());
+        g.easier.push_back("respawn_in_place");
         static void (*const shared)(Board &, const std::vector<int> &) = g.beforeFrame;
         g.beforeFrame = [](Board &board, const std::vector<int> &values) {
             g_tested[board.frame % std::size(g_tested)].frame = ~0ull; // (a frame run again: caught anew)
+            SetRespawn(respawnAt < values.size() && values[respawnAt] != 0);
             shared(board, values);
         };
         static void (*const install)(Board &) = g.start;
         g.start = [](Board &board) {
             install(board);
+            InstallRespawn();
             g_board = &board;
             AddHook(shmup::HookAt(kTestShips), "nost: an object tests the ships", [](M68K &c) { return Caught(c, true); });
             AddHook(shmup::HookAt(kTestShots), "nost: an object tests the shots", [](M68K &c) { return Caught(c, false); });

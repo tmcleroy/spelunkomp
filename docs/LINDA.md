@@ -52,6 +52,12 @@ times are those measured on fx68k.
 - **Touch movement 1:1** and **Ships never run out**.
 - **Straight to the title:** `title_frame = 2010`, past the watchdog's start and the opening.
 
+### Respawn in place, by Japhei
+
+On the Mods tab, off unless chosen (`games/nost/src/respawn.cpp`): a new ship comes in as far across as the last one was lost,
+and the stage goes on under the continue's countdown, where the game holds it still. It is Japhei's, from their own port of
+Nostradamus. The attract show's demonstration is as the board has it.
+
 ## Adding a game
 
 The other game on Face's boards, Magical Cat Adventure, has another memory map and is not here: `machine/linda.cpp` reads and
