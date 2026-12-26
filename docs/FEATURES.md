@@ -98,6 +98,8 @@ backdrop in that order they make `picture.png` again, pixel for pixel. What a la
   `sprites-p0`, `back`, `sprites-p1`, `middle`, `sprites-p2`, `front`, `sprites-p3`, `text`.
 - **Super Kaneko Nova System**: the two tile maps by their tiles' priorities (`layer1-p2`, `layer2-p5`), the sprites'
   four (`sprites-p0` to `sprites-p3`) among them.
+- **Seta's 68000 board**: `layer1`, `layer2`, `columns` (the sprites the chip draws in columns) and `sprites`, these two
+  between the layers or in front of them.
 - **SSV**: the chip has a list, not layers: `background` (the tile rows under it all), then each run of the list's
   entries of one kind in its order (`rows-1`, `sprites-1`...).
 - **Taito F2**: `text`, `layer1`, `layer2` and the sprite groups (`sprites-p0` to `sprites-p3`), in the order the
@@ -110,7 +112,7 @@ where the board puts its sprites together before the layers, as Super Kaneko's a
 another sprite is in no layer), has the picture's where it is the one seen (blends and shadows in it), and a colour no
 layer drew, other than the backdrop's, is a layer `backdrop` at the back. Nothing of this runs until a scene is asked
 for. A clip takes each frame apart as it is drawn. A still is made when asked: on the Psikyo and Toaplan boards the
-picture is drawn again from the board's memory; on the Seibu, SSV, Taito F2 and Super Kaneko ones, which change that
+picture is drawn again from the board's memory; on the Seibu, SSV, Seta, Taito F2 and Super Kaneko ones, which change that
 memory while or after they draw, one frame is run unseen and unheard and the board put back exactly as it was, so the
 still is of the next frame.
 
