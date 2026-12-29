@@ -302,12 +302,12 @@ settings, the launcher), kept by tools/sync-common.sh. Its own notices apply and
 - `recomp-common/lzma/`: the 7z decoder of Igor Pavlov's **LZMA SDK 26.06** (https://www.7-zip.org/sdk.html),
   **public domain**, its files unchanged; it reads the ROM sets kept as .7z (`recomp-common/archive.h`).
 - `recomp-common/text.h`: a generic 5x7 dot-matrix font, typed in for that project.
-- Downloaded when a Windows game program is built and inside it: **Switchres 2.2.2**
+- Downloaded when a Windows or Linux game program is built and inside it: **Switchres 2.2.2**
   (https://github.com/antonioginer/switchres, **GPL-2.0-or-later**, used here under GPL-3.0; Copyright 2010-2021
-  Chris Kennedy, Antonio Giner, Alexandre Wodarczyk, Gil Delescluse): its common and Windows sources, as published
+  Chris Kennedy, Antonio Giner, Alexandre Wodarczyk, Gil Delescluse): its common sources and that system's, as published
   (checked against their SHA-256: `recomp-common/switchres.cmake`), compiled into the program for the Arcade monitor
   page's modes made at the board's exact rate (`recomp-common/arcade_screen.h`). Its sources state their licence
-  (it ships no licence file); the Windows download's programs are under the GPL-3.0 in its `LICENSE.txt`.
+  (it ships no licence file); the downloads' programs are under the GPL-3.0 in its `LICENSE.txt`.
 
 ### The Japhei Label's lettering
 
