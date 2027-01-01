@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Windows: a log saved from the launcher is shown in its folder.** Explorer opened Documents instead, and the file, in Downloads, looked lost.
 - **Armed Police Batrider: the Japanese version**, and every other region: Region on the Board page, taken as the game starts. One
   ROM set plays them all, and a set of the Japanese B version, or the European, Korean or Chinese one, now works by itself.
 - **Ghost** (Capture, Replays): a recorded run's ship flies over your game, in step with you in every stage it played, with its path, bombs
