@@ -5,6 +5,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+- **Your own clip in Big Picture**: Tools, Saved scenes: Use in Big Picture on a recorded clip plays it there for that game.
+  Remove from Big Picture goes back.
+- **The launcher shows "Loading games…" as it opens**, not a black window while it finds them.
 - **Rotate screen** in the in-game menu (Display): turn a vertical game right or left while you play, its menu with it. It was
   Screen, in the launcher alone. Cyvern, Hotdog Storm, Mazinger Z and Sengeki Striker now turn the same way as the other games.
 - **Armed Police Batrider: the Japanese version**, and every other region: Region on the Board page, taken as the game starts. One
